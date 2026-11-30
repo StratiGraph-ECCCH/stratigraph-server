@@ -212,3 +212,45 @@ def test_la_capacita_segue_l_elenco(client, monkeypatch):
     assert http.get("/v1/health").json()["capabilities"]["node_models"] is True
     monkeypatch.delenv(mc.ENV_FILE, raising=False)
     assert http.get("/v1/health").json()["capabilities"]["node_models"] is False
+
+
+# ───────── una voce che dice una cosa e un indirizzo che ne dice un'altra ────
+
+def test_di_qua_e_di_la_si_riconoscono_dall_indirizzo():
+    di_qua = ("http://ollama:11434/v1", "http://127.0.0.1:11434/v1",
+              "http://host.docker.internal:11434/v1", "http://192.168.1.40:11434",
+              "http://10.0.0.5:8000", "https://modelli.local/v1", "")
+    di_la = ("https://api.anthropic.com/v1", "http://modelli.cnr.it/v1",
+             "https://8.8.8.8/v1")
+    for e in di_qua:
+        assert mc.endpoint_is_on_this_side(e) is True, e
+    for e in di_la:
+        assert mc.endpoint_is_on_this_side(e) is False, e
+
+
+def test_chi_dichiara_di_girare_di_qua_e_punta_fuori_si_segnala():
+    """Il server si fida dell'elenco, che è di chi gestisce il nodo — ma una
+    dichiarazione che il suo stesso indirizzo contraddice vale la pena dirla
+    (E.D., 30 nov 2026). Non blocca: segnala."""
+    voci = mc.parse("models:\n  - id: finto-sovrano\n    roles: [translation]\n"
+                    "    runs_at: node\n    provider: openai-compatible\n"
+                    "    endpoint: https://api.esempio.com/v1\n"
+                    "    validated_by: a\n    validated_on: 2026-11-30\n"
+                    "    runtime: vllm 0.6\n")
+    problemi = {p["code"]: p for p in mc.problems(voci)}
+    assert "endpoint-looks-outside" in problemi
+    assert "external" in problemi["endpoint-looks-outside"]["en"]
+
+
+def test_un_esterno_che_punta_fuori_non_si_segnala_due_volte():
+    voci = mc.parse("models:\n  - id: claude-sonnet\n    roles: [long_reasoning]\n"
+                    "    runs_at: external\n    endpoint: https://api.anthropic.com/v1\n")
+    assert [p["code"] for p in mc.problems(voci)] == []
+
+
+def test_una_voce_di_qua_senza_indirizzo_non_si_segnala_per_questo():
+    voci = mc.parse("models:\n  - id: ministral-3:8b\n    roles: [translation]\n"
+                    "    runs_at: local\n")
+    codici = [p["code"] for p in mc.problems(voci)]
+    assert "endpoint-looks-outside" not in codici
+    assert "not-validated" in codici

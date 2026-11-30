@@ -642,6 +642,14 @@ what can be installed and measured stays where it is maintained,
 `stx-engine/config/models.json`: two files with two jobs, joined by the `id`,
 rather than one file in two copies that drift apart.
 
+**The node trusts the list, and says when the list disagrees with itself.**
+Whether a model runs on this side is a declaration by whoever keeps the list,
+not something the server can verify — a private address can still lead to a
+tunnel out. What the node can notice is a contradiction: an entry that says
+`runs_at: node` and points at an address plainly on the open internet. That
+comes back among the problems, with the sentence; nothing is blocked, because
+the person who keeps the list knows things the server does not.
+
 One family is excluded from the validated list by decision of 30 November 2026
 (Qwen). An entry of that family is read — a node that will not start because
 somebody wrote one line too many is worse than the problem it avoids — never

@@ -137,6 +137,43 @@ def denied_for(model_id: str) -> str:
     return ""
 
 
+#: I nomi e gli indirizzi che stanno DI QUA: la macchina stessa, la rete del
+#: compose (un nome senza punti è un servizio), le reti private e i nomi di
+#: casa. Il gemello è `node_kind._public_name_is_local`, che risponde a una
+#: domanda diversa (l'indirizzo pubblico del nodo) e per questo non ha le reti
+#: private: qui servono, perché un modello su una VM dell'istituto è di qua.
+_CASA = ("localhost", "127.0.0.1", "::1", "host.docker.internal")
+_SUFFISSI = (".localhost", ".local", ".test", ".lan", ".internal", ".home.arpa")
+
+
+def endpoint_is_on_this_side(endpoint: str) -> bool:
+    """L'indirizzo è raggiungibile sulla rete di casa, o esce su internet?
+
+    Non è una prova di sovranità e non pretende di esserlo: un indirizzo
+    privato può portare a una galleria verso il mondo, e questa funzione non
+    lo saprà mai. Serve a una cosa sola, e onesta: accorgersi di una voce che
+    **dichiara** di girare di qua e punta a un indirizzo che chiaramente non
+    è di qua. Il nodo lo dice fra i problemi e non impedisce niente — chi
+    tiene l'elenco sa cose che il server non sa.
+    """
+    import ipaddress
+    import urllib.parse
+
+    host = (urllib.parse.urlsplit(endpoint or "").hostname or "").strip().lower()
+    if not host:
+        return True                   # nessun indirizzo: niente da dire qui
+    if host in _CASA or host.endswith(_SUFFISSI):
+        return True
+    if "." not in host and ":" not in host:
+        return True                   # `ollama`, cioè un nome di servizio
+    try:
+        indirizzo = ipaddress.ip_address(host)
+    except ValueError:
+        return False                  # un nome con un punto: è del mondo
+    return bool(indirizzo.is_private or indirizzo.is_loopback
+                or indirizzo.is_link_local)
+
+
 def is_sovereign(entry: Dict[str, Any]) -> bool:
     """DERIVED, never written by hand: not external, validated with a runtime,
     and not in an excluded family."""
@@ -308,6 +345,25 @@ def problems(entries: Optional[List[Dict[str, Any]]]) -> List[Dict[str, str]]:
                         "en": f"{entry['id']} is excluded from the validated list "
                               f"(E.D., 30 November 2026): it stays non-sovereign even "
                               f"with a validation written next to it."})
+        elif (entry["runs_at"] != "external"
+              and not endpoint_is_on_this_side(entry.get("endpoint", ""))):
+            # LA VOCE DICE UNA COSA E L'INDIRIZZO NE DICE UN'ALTRA. Il server
+            # si fida dell'elenco, che è di chi gestisce il nodo — ma una
+            # dichiarazione che l'indirizzo contraddice vale la pena dirla
+            # (chiesto da E.D. il 30 nov 2026, dopo la domanda di Nicolò
+            # Paraciani: «come fa a inviare il prompt al modello se non gira
+            # in locale?»).
+            out.append({"level": "warn", "code": "endpoint-looks-outside",
+                        "it": f"{entry['id']} dichiara di girare «{entry['runs_at']}», "
+                              f"cioè di qua, e il suo indirizzo esce su internet: "
+                              f"se è davvero un servizio di terzi la voce va marcata "
+                              f"`runs_at: external`, altrimenti la sovranità che "
+                              f"dichiara non è vera.",
+                        "en": f"{entry['id']} says it runs «{entry['runs_at']}», that "
+                              f"is on this side, and its address goes out to the "
+                              f"internet: if it really is a third party's service the "
+                              f"entry belongs as `runs_at: external`, and otherwise "
+                              f"the sovereignty it claims is not true."})
         elif not entry["sovereign"] and entry["runs_at"] != "external":
             out.append({"level": "warn", "code": "not-validated",
                         "it": f"{entry['id']} gira sull'infrastruttura dell'ecosistema "
