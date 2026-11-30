@@ -651,6 +651,76 @@ becomes sovereign, and is reported among the problems.
 with StratiField, where they are compiled. This door says what the node knows
 of itself; the two join when the node exposes its MCP surface.
 
+## Asking a model something
+
+Decision of E.D., 30 November 2026, built the same day. A client asks the node
+for a **role** — translation, sheet and commands, long reasoning,
+transcription, image reading — and the node picks the model that covers it
+here and now, **sovereign first**. Nobody has to know a model's name to use
+one, and nobody has to guess where their sentence went.
+
+```
+POST /v1/ask
+{"role": "translation", "text": "strato di terra bruna con inclusi di laterizio",
+ "room": "saggio-iii"}
+```
+
+```json
+{"answer": "a layer of brown earth with brick inclusions",
+ "answered_by": {"id": "mistral-small:24b", "runs_at": "node",
+                 "sovereign": true, "provider": "ollama"},
+ "role": "translation", "seconds": 1.84,
+ "tokens": {"in": 23, "out": 11}}
+```
+
+**The answer always says who answered.** That is the half of the sovereignty
+rule a client can act on: `sovereign: true` means nothing left the ecosystem,
+and the id is what a person cites a year later when they ask where a sentence
+came from.
+
+A `room` is optional and is what makes the count readable per excavation.
+Asking in a room's name takes a role in that room, and **a question never
+opens a room**: a room that does not exist answers «there is no such room»,
+the way the reads do.
+
+**Counted always, limited rarely.** Every call is counted — by person, room,
+model, role and standing — including the ones that fail, because a model that
+did not answer is still a model somebody waited for. Counted even when every
+model is local, because that is how a person knows how much they ask and how
+the node's manager knows whether the node holds.
+
+```
+GET /v1/ask/usage
+```
+
+```json
+{"day": "2026-11-30", "everybody": false,
+ "rows": [{"person": "0000-0002-5065-7970", "room": "saggio-iii",
+           "model": "mistral-small:24b", "role": "translation",
+           "sovereign": true, "calls": 14, "failed": 1,
+           "tokens_in": 412, "tokens_out": 230, "seconds": 23.8}],
+ "store": "directory (beside the ACLs)"}
+```
+
+Everybody reads their own. An operator may ask for `everybody=true`, which is
+the question «how much is this node asking, and how much of it leaves».
+
+**What is refused, and why.** A role the node knows nothing about is a 400
+that lists the roles. A role with no model is a 503 saying so. A model named
+by the client and absent from the node's list is a 400. A provider that does
+not answer, or answers something that is not an OpenAI-compatible reply, is a
+502 — and the call is counted all the same. **A role covered only by a third
+party's service is refused for now**, with the model named: calling one takes
+the warning before the call, the provenance in the DTC and the count of what
+it spends, and those three are built together. A call that left before they
+existed would not be an advance, it would be a hole.
+
+**The keys are the node's.** They are read from the node's secrets
+(`EM_MODEL_KEY_<PROVIDER>`, the provider's name in upper case) and appear in
+no answer, no error and no log. A person who wants to use their own model
+opens their own client with their own key: the spending stays theirs, and the
+node keeps nobody else's secrets.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -665,6 +735,8 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/node` | What this node offers: its services and where they live *(meta)* | — |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |
+| `POST /v1/ask` | Ask the model that covers a role, and count the call *(node)* | yes |
+| `GET /v1/ask/usage` | How much was asked of the models, and of which ones *(node)* | yes |
 | `GET /v1/whoami` | Who this token says you are *(meta)* | yes |
 | `POST /v1/health/reach` | Knock now on every dependency, and refresh the health *(meta)* | yes |
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |

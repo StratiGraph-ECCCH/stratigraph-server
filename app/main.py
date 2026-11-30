@@ -60,6 +60,7 @@ from . import accredited as accredited_module
 from . import people as people_module
 from . import keycloak_admin
 from . import models_catalog as models_module
+from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
 from . import numbers as numbers_module
 from . import transfer as transfer_module
@@ -6105,6 +6106,126 @@ def node_models(request: Request) -> ModelsOut:
         file=(told["file"] if is_op else ""),
         problems=list(told["problems"]),
     )
+
+
+class AskIn(BaseModel):
+    """What a client asks of a model: a ROLE, and what to say."""
+
+    #: one of `app/models_catalog.py`'s roles — never a model name
+    role: str
+    #: the short way: one question
+    text: str = ""
+    #: …or the long way, a conversation in the OpenAI shape
+    messages: List[Dict[str, str]] = Field(default_factory=list)
+    #: the room this is asked for, so the count can be read per excavation.
+    #: Asking in a room's name takes a role in that room.
+    room: str = ""
+    #: a model from this node's list, when the caller has a reason to pick
+    model: str = ""
+    temperature: Optional[float] = None
+
+
+class AnsweredBy(BaseModel):
+    """Who answered — never guessed by the client."""
+
+    id: str
+    runs_at: str = ""
+    sovereign: bool = False
+    provider: str = ""
+
+
+class AskOut(BaseModel):
+    answer: str
+    answered_by: AnsweredBy
+    role: str = ""
+    seconds: float = 0.0
+    tokens: Dict[str, int] = Field(default_factory=dict)
+
+
+class UsageRow(BaseModel):
+    person: str = ""
+    room: str = ""
+    model: str = ""
+    role: str = ""
+    sovereign: bool = False
+    calls: int = 0
+    failed: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    seconds: float = 0.0
+
+
+class UsageOut(BaseModel):
+    day: str
+    #: true when the caller is seeing the whole node rather than their own
+    everybody: bool = False
+    rows: List[UsageRow] = Field(default_factory=list)
+    store: str = ""
+
+
+@v1.post("/ask", summary="Ask the model that covers a role, and count the call",
+         response_model=AskOut, tags=["node"])
+async def ask_a_model(request: Request, body: AskIn = Body(...)) -> AskOut:
+    """Ask for a **role**, not for a model: translation, sheet and commands,
+    long reasoning, transcription, image reading. The node picks what covers
+    that role here and now, **sovereign first**, and the answer says who
+    answered — so a sentence can be cited, and a person knows whether anything
+    left the ecosystem.
+
+    Every call is counted (`GET /v1/ask/usage`), including the ones that fail:
+    counted always, limited rarely. A role covered only by a third party's
+    service is refused for now with the reason, because the warning before the
+    call and the provenance in the DTC are built together with it.
+
+    The keys are the node's and stay in the node's secrets.
+    """
+    principal = authenticator.require_token(request)
+    who = _ws._identity(principal) or ""
+    room_id = (body.room or "").strip()
+    if room_id:
+        # A QUESTION DOES NOT OPEN A ROOM: read it the way the reads do.
+        room = await _room_to_read(room_id)
+        role_here = authorize(room, who, dev_mode=bool(principal.get("em_dev_mode")))
+        if role_here is None:
+            raise HTTPException(
+                status_code=403,
+                detail=f"asking in the name of {room_id} takes a role in that room")
+    try:
+        told = switchboard_module.SWITCHBOARD.ask(
+            (body.role or "").strip(), person=who, text=body.text,
+            messages=body.messages, room=room_id, wanted=(body.model or "").strip(),
+            temperature=body.temperature)
+    except switchboard_module.SwitchboardError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from None
+    return AskOut(answer=told["answer"],
+                  answered_by=AnsweredBy(**told["answered_by"]),
+                  role=told["role"], seconds=told["seconds"],
+                  tokens={"in": told["tokens"]["in"], "out": told["tokens"]["out"]})
+
+
+@v1.get("/ask/usage", summary="How much was asked of the models, and of which ones",
+        response_model=UsageOut, tags=["node"])
+def ask_usage(request: Request, day: str = Query(default="", description="a day, 2026-11-30; today when empty"),
+              everybody: bool = Query(default=False, description="the whole node (operators)")) -> UsageOut:
+    """The count of one day, by person, room, model, role and standing.
+
+    Everybody reads **their own**; an operator may read the node's, which is
+    the question «how much is this node asking, and how much of it leaves».
+    Counted even when every model is local, because that is how a person knows
+    how much they ask.
+    """
+    principal = authenticator.require_token(request)
+    who = _ws._identity(principal) or ""
+    is_op = ops.is_operator(principal)
+    if everybody and not is_op:
+        raise HTTPException(
+            status_code=403,
+            detail="the whole node's count is for operators; yours is here without `everybody`")
+    when = (day or "").strip() or switchboard_module._today()
+    rows = switchboard_module.LEDGER.rows(day=when, person="" if everybody else who)
+    return UsageOut(day=when, everybody=bool(everybody),
+                    rows=[UsageRow(**row) for row in rows],
+                    store=switchboard_module.describe(switchboard_module.USAGE_STORE))
 
 
 @v1.get("/admin/trusted-nodes", summary="The nodes whose people packages this node accepts (operators)",
