@@ -765,6 +765,8 @@ services:
     # Misurato da questo contenitore su Colima: `host.docker.internal:5173/em/
     # studio/` → 200 anche senza questa riga; su Linux nativo il nome non esiste
     # se non lo si dichiara — la stessa ragione della riga gemella in `caddy`.
+    # DAL 30 NOVEMBRE serve anche al centralino dei modelli: gli endpoint di
+    # `models.yaml` puntano all'Ollama che gira sulla macchina di chi sviluppa.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -919,6 +921,12 @@ services:
       # `accredited`) and the name an offline sign-in is attested by
       # (`attested_by`; empty → the authority of EM_PUBLIC_BASE).
       EM_ACCREDITED_FILE: "/srv/em-node/accredited.yaml"
+      # QUALI MODELLI OFFRE QUESTO NODO (30 nov 2026): `GET /v1/models` col
+      # token, i soli ruoli sulla pubblica `GET /v1/node`. Gli endpoint del
+      # file del dev stack puntano all'Ollama che gira sulla macchina dello
+      # sviluppatore (`host.docker.internal`): un dev stack non scarica
+      # cinque gigabyte per dimostrare che una catena funziona.
+      EM_MODELS_FILE: "/srv/em-node/models.yaml"
       EM_NODE_NAME: "${EM_NODE_NAME:-}"
       # che nodo è (app/node_kind.py): personal | field | institutional
       EM_NODE_KIND: "${EM_NODE_KIND:-field}"
@@ -1052,6 +1060,11 @@ services:
       - ../app:/srv/em-server/app:ro
       - ../../s3Dgraphy/src:/srv/s3dgraphy-src:ro
       - ./accredited.yaml:/srv/em-node/accredited.yaml:ro
+      # …e l'elenco dei modelli che questo nodo offre (30 nov 2026): la
+      # stessa forma dell'elenco degli accreditati, letto dallo stesso
+      # tipo di lettore severo. Senza questa riga il file esiste e il
+      # nodo risponde «non offro modelli», che è vero e inutile.
+      - ./models.yaml:/srv/em-node/models.yaml:ro
     restart: unless-stopped
 
   # =======================================================================
@@ -1475,7 +1488,46 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # =======================================================================
+  # UN MODELLO DENTRO LO STACK — facoltativo, per chi non ne ha già uno
+  # =======================================================================
+  #
+  # Per difetto questo servizio NON parte, e `dev-stack/models.yaml` punta
+  # all'Ollama che gira già sulla macchina di chi sviluppa: scaricare cinque
+  # gigabyte per dimostrare che una catena funziona è una cattiva prima
+  # impressione, e chi lavora qui un modello ce l'ha.
+  #
+  # Chi NON ce l'ha — un collega che installa il nodo per la prima volta, il
+  # nodo di un partner — lo accende così:
+  #
+  #     docker compose --profile modello up -d ollama
+  #     docker compose exec ollama ollama pull ministral-3:8b
+  #
+  # …e poi in `models.yaml` sostituisce `host.docker.internal:11434` con
+  # `ollama:11434`, che è il nome del servizio sulla rete di compose.
+  #
+  # Il modello NON è validato per questo: la validazione è un atto di chi
+  # gestisce i modelli, e un elenco che se la scrive da solo è esattamente la
+  # bugia che tutto questo meccanismo esiste per evitare.
+  ollama:
+    image: ollama/ollama:0.12.3
+    container_name: em-dev-ollama
+    profiles: ["modello"]
+    ports:
+      # solo in locale: un modello aperto sulla rete è una porta senza nome
+      - "127.0.0.1:${EM_OLLAMA_PORT:-11435}:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+
 volumes:
+  ollama_models:     # i pesi scaricati — grandi e riscaricabili, non dati di studio
   pyarchinit_data:   # sqlite, secret.key, media, backup — dati di scavo, non derivati
   em_catalog_data:   # the SQLite index — derivable, so losing it costs a reindex
   couchdb_data:

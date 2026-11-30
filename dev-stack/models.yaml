@@ -9,8 +9,8 @@
 # around it and in the tools it can reach.
 #
 # Everything else — a third party's service reached with a key, or an entry nobody
-# has validated — is offered just the same and SIGNALLED: the person is told before
-# the call, the product carries the model in its DTC, and the call is counted.
+# has validated — is offered just the same and SIGNALLED: whoever asks is told,
+# the product carries the model in its DTC, and the call is counted.
 #
 # Qwen is excluded from the validated list (E.D., 30 November 2026). An entry of
 # that family is read, never becomes sovereign, and is reported among the problems.
@@ -34,7 +34,11 @@
 #   licence       the model's own licence, separate from this repository's
 #   validated_by / validated_on / runtime
 #                 the three TOGETHER, or none: who validated the entry, when, and
-#                 with which program running it.
+#                 with which program running it. **NOBODY WRITES THESE THREE FOR
+#                 SOMEBODY ELSE**: a validation is an act, and a line claiming one
+#                 that never happened is the exact lie this whole file exists to
+#                 prevent. An entry without them is offered and signalled, which is
+#                 an honest state, not a broken one.
 #
 # THE KEYS OF EXTERNAL SERVICES ARE NOT HERE and never will be: they live in the
 # node's secrets (environment or the orchestrator's secret store), never in em.json,
@@ -45,32 +49,51 @@
 # on it, because out there the network is a hope; an institutional node offers what
 # its manager chose.
 #
-# DEV STACK: the entries below are the ones of the development stack. On a real node
-# this file belongs to the node's manager.
+# DEV STACK, 30 November 2026: the two entries below are models that are ALREADY on
+# the developer's own machine, reached through the Ollama that is already running
+# there (`host.docker.internal`) — a development stack should not download five
+# gigabytes to prove that a pipeline works. Neither is validated yet: the European
+# bench (Mistral Small 3.2 24B · EuroLLM-22B · Apertus-70B on BM01+BM03) is what
+# will say whether they are good enough for a role, and the three lines of the
+# validation get written the day somebody measures them.
+#
+# On a real node this file belongs to the node's manager.
 models:
-  # The local model of the dev stack, for the sheet and the short commands of
-  # StratiField. Validated here on the day the list was born.
-  - id: mistral-small:24b
+  # Apertus 8B — weights, data and training recipes open, European. The entry that
+  # best matches what this project says about sovereignty, which is a reason to
+  # measure it carefully rather than a reason to trust it early.
+  - id: MichelRosselli/apertus:8b-instruct-2509-q4_k_m
     roles: [sheet_and_commands, translation]
-    runs_at: node
-    provider: ollama
-    endpoint: http://ollama:11434/v1
-    licence: Apache-2.0
-    size_class: medium
-    validated_by: 0000-0002-5065-7970
-    validated_on: 2026-11-30
-    runtime: ollama 0.12
-
-  # The same family, smaller, for a laptop that carries the node to the field.
-  # Not validated yet: it is offered and signalled, exactly like an external one,
-  # until somebody measures it and writes the three lines of the validation.
-  - id: ministral:8b
-    roles: [sheet_and_commands]
     runs_at: local
     provider: ollama
+    endpoint: http://host.docker.internal:11434/v1
     licence: Apache-2.0
     size_class: small
-    note: da misurare sul compito della scheda prima di validarlo
+    note: da misurare sul banco europeo prima di validarlo
+
+  # Ministral 3 8B — Apache-2.0, more capable at the same size. The companion for
+  # shaping the work while the bench decides the quality.
+  - id: ministral-3:8b
+    roles: [sheet_and_commands, translation, long_reasoning]
+    runs_at: local
+    provider: ollama
+    endpoint: http://host.docker.internal:11434/v1
+    licence: Apache-2.0
+    size_class: small
+    note: da misurare sul banco europeo prima di validarlo
+
+  # WHAT A VALIDATED ENTRY LOOKS LIKE. Uncomment it, with your own iD and the
+  # runtime you measured it with, the day you have measured it.
+  # - id: mistral-small3.2:24b
+  #   roles: [long_reasoning]
+  #   runs_at: node
+  #   provider: ollama
+  #   endpoint: http://host.docker.internal:11434/v1
+  #   licence: Apache-2.0
+  #   size_class: medium
+  #   validated_by: 0000-0000-0000-0000
+  #   validated_on: 2026-12-01
+  #   runtime: ollama 0.12
 
   # An example of an external service, kept commented out: on a dev stack nothing
   # should leave by accident. Uncomment it only on a node whose manager decided so,

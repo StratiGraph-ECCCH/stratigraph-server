@@ -434,13 +434,37 @@ def embargoed_by(document: Optional[Dict[str, Any]], *, today: str = "") -> List
     return names
 
 
+def caveat_for(chosen: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """What travels WITH the answer when the model is not sovereign but the
+    data never left, or None.
+
+    «Girare in locale non basta: un modello non validato è trattato come
+    esterno» (E.D., 30 November 2026). Treated how, exactly, is the part worth
+    getting right: an unvalidated local model is not a leak, it is a model
+    nobody has checked, with a program nobody has checked running it. So it
+    earns the other two thirds of signalling — it is said, and it is written
+    into the DTC and the count — without the consent gate, which exists for
+    data that leave. A gate on every sentence of a field notebook would teach
+    people to click through gates, which is how a real warning stops working.
+    """
+    if chosen.get("runs_at") == "external" or chosen.get("sovereign"):
+        return None
+    why = chosen.get("denied") or ("nobody has validated it with the program "
+                                   "that runs it")
+    return {"sovereign": False, "model": chosen["id"],
+            "runs_at": chosen.get("runs_at", ""),
+            "sentence": f"{chosen['id']} runs on this side, so nothing left — "
+                        f"and it is not a sovereign model of StratiGraph: "
+                        f"{why}. What it produced carries that in its DTC"}
+
+
 def warning_for(chosen: Dict[str, Any], *, room: str = "",
                 holders: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
     """What a person must be told BEFORE a call leaves, or None.
 
-    Only a third party's service earns a warning: with a sovereign model
-    nothing leaves the ecosystem, and warning about it every time would teach
-    people to click through warnings.
+    Only a third party's service earns the gate: that is where the data leave.
+    A model that runs on this side but is not validated earns `caveat_for`
+    instead — said and written down, not gated.
     """
     if chosen.get("runs_at") != "external":
         return None
@@ -610,6 +634,7 @@ class Switchboard:
             "tokens_out": int(usage.get("completion_tokens") or 0),
             "seconds": round(seconds, 3)})
         return {
+            "caveat": caveat_for(chosen),
             "answer": answer,
             "answered_by": {"id": chosen["id"], "runs_at": chosen["runs_at"],
                             "sovereign": bool(chosen["sovereign"]),

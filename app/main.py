@@ -6147,6 +6147,11 @@ class AnsweredBy(BaseModel):
 class AskOut(BaseModel):
     answer: str
     answered_by: AnsweredBy
+    #: WHEN THE MODEL IS NOT SOVEREIGN AND NOTHING LEFT: a sentence to show,
+    #: not a gate to pass. An unvalidated model on this side is not a leak, it
+    #: is a model nobody has checked — said here, and written into the DTC of
+    #: whatever it produced. Null when the model is sovereign.
+    caveat: Optional[Dict[str, Any]] = None
     role: str = ""
     #: THE RECEIPT of this call, kept by the node. A file made from this
     #: answer is deposited with it (`transformation.model_call`), and the
@@ -6223,7 +6228,7 @@ async def ask_a_model(request: Request, body: AskIn = Body(...)) -> AskOut:
         if exc.warning:
             detail = {"message": exc.message, "warning": exc.warning}
         raise HTTPException(status_code=exc.status, detail=detail) from None
-    return AskOut(answer=told["answer"],
+    return AskOut(answer=told["answer"], caveat=told.get("caveat"),
                   answered_by=AnsweredBy(**told["answered_by"]),
                   role=told["role"], call_ref=told["call_ref"],
                   seconds=told["seconds"],

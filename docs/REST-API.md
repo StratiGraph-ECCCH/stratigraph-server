@@ -711,6 +711,19 @@ by the client and absent from the node's list is a 400. A provider that does
 not answer, or answers something that is not an OpenAI-compatible reply, is a
 502 — and the call is counted all the same.
 
+### When the model runs here but nobody has validated it
+
+«Running locally is not enough» (E.D., 30 November 2026): a model that has not
+been validated, with the program that runs it, is not sovereign. It answers
+all the same, and the answer carries a `caveat` saying so — nothing left, and
+nobody has checked this one — which is then written into the DTC of whatever
+it produced and into the count.
+
+There is no gate here, and that is deliberate: the gate below exists for data
+that leave, and a gate on every sentence of a field notebook would teach
+people to click through gates, which is how a real warning stops working. A
+sovereign model carries no caveat at all.
+
 ### When the model is somebody else's service
 
 A sovereign model is used without ceremony: nothing leaves, and warning about

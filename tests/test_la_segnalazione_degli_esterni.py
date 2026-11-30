@@ -182,3 +182,65 @@ def test_un_tetto_scritto_storto_vale_come_spento():
     assert sw.external_cap({"EM_EXTERNAL_DAILY_MAX": "molte"}) == 0
     assert sw.external_cap({}) == 0
     assert sw.external_cap({"EM_EXTERNAL_DAILY_MAX": "5"}) == 5
+
+
+# ───────── il locale non validato: detto e scritto, non sbarrato ─────────────
+
+NUDO = """\
+models:
+  - id: ministral-3:8b
+    roles: [translation]
+    runs_at: local
+    provider: ollama
+    endpoint: http://host.docker.internal:11434/v1
+"""
+
+
+@pytest.fixture
+def env_nudo(tmp_path):
+    path = tmp_path / "models.yaml"
+    path.write_text(textwrap.dedent(NUDO), encoding="utf-8")
+    mc._cache.clear()
+    return {mc.ENV_FILE: str(path)}
+
+
+def test_un_locale_non_validato_risponde_e_lo_dice(env_nudo, centralino):
+    """«Girare in locale non basta» (E.D., 30 nov 2026). Trattato come: detto
+    nella risposta e scritto nel DTC e nel conto — senza il cancello del
+    consenso, che esiste per i dati che escono. Un cancello su ogni frase di
+    un taccuino di scavo insegnerebbe a passarci attraverso."""
+    chiama, _ledger = centralino
+    told = chiama.ask("translation", person="A", text="ciao", environ=env_nudo,
+                      opener=fornitore())
+    assert told["answer"] == "va bene"
+    assert told["answered_by"]["sovereign"] is False
+    assert told["caveat"]["sovereign"] is False
+    assert "nothing left" in told["caveat"]["sentence"]
+    assert "validated" in told["caveat"]["sentence"]
+
+
+def test_un_sovrano_non_porta_nessun_avvertimento(env, centralino):
+    chiama, _ledger = centralino
+    told = chiama.ask("translation", person="A", text="ciao", environ=env,
+                      opener=fornitore())
+    assert told["answered_by"]["sovereign"] is True
+    assert told["caveat"] is None
+
+
+def test_un_esterno_passa_dal_cancello_e_non_dall_avvertimento(env, centralino):
+    chiama, _ledger = centralino
+    told = chiama.ask("long_reasoning", person="A", text="x", environ=env,
+                      accept_external=True, opener=fornitore())
+    assert told["caveat"] is None, "un esterno si segnala PRIMA, col 409"
+
+
+def test_qwen_dice_perche_non_sara_mai_sovrano(tmp_path, centralino):
+    path = tmp_path / "models.yaml"
+    path.write_text("models:\n  - id: qwen3:8b\n    roles: [translation]\n"
+                    "    runs_at: local\n    provider: ollama\n"
+                    "    endpoint: http://x/v1\n", encoding="utf-8")
+    mc._cache.clear()
+    chiama, _ledger = centralino
+    told = chiama.ask("translation", person="A", text="ciao",
+                      environ={mc.ENV_FILE: str(path)}, opener=fornitore())
+    assert "30 novembre 2026" in told["caveat"]["sentence"]
