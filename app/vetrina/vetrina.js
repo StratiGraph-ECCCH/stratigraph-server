@@ -84,7 +84,13 @@ function render() {
     return;
   }
   const kind = said(`vetrina.kind.${node.kind}`, node.kind);
-  $("v-title").textContent = t("vetrina.title", { kind });
+  //: IL NOME DEL NODO, quando qualcuno gliene ha dato uno (`EM_NODE_NAME`):
+  //: è lì che si legge «staging» atterrando, invece di fidarsi dell'hostname.
+  //: Senza nome resta il titolo di prima, perché l'indirizzo pubblico stampato
+  //: accanto a ogni titolo sarebbe rumore e non un nome scelto.
+  $("v-title").textContent = node.name
+    ? t("vetrina.title.named", { name: node.name, kind })
+    : t("vetrina.title", { kind });
   const speaks = Object.entries(node.speaks || {})
     .filter(([, v]) => v !== null && v !== undefined && v !== "")
     .map(([k, v]) => `${k} ${v}`).join(" · ");

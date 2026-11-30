@@ -274,6 +274,7 @@ const STRINGS = {
     "porta.tools": "Tools to install",
     "porta.guide": "How a node works",
     "console.sub": "this node",
+    "console.sub.named": "this node · {name}",
     "casa.out": "Sign out",
     "casa.onNode": "On this node",
     "casa.catalog": "Published studies",
@@ -333,6 +334,7 @@ const STRINGS = {
     // ── la vetrina del nodo, `/` (11 novembre 2026) ──
     "vetrina.sub": "server",
     "vetrina.title": "StratiGraph Server · {kind}",
+    "vetrina.title.named": "{name} · StratiGraph Server · {kind}",
     "vetrina.lead": "A node of StratiGraph: the rooms where a team builds an archaeological study together, and the services that publish it. This page is the node describing itself.",
     "vetrina.kind.node": "node",
     "vetrina.kind.personal": "personal node",
@@ -946,6 +948,7 @@ const STRINGS = {
     "porta.tools": "Gli strumenti da installare",
     "porta.guide": "Come funziona un nodo",
     "console.sub": "questo nodo",
+    "console.sub.named": "questo nodo · {name}",
     "casa.out": "Esci",
     "casa.onNode": "Su questo nodo",
     "casa.catalog": "Studi pubblicati",
@@ -1005,6 +1008,7 @@ const STRINGS = {
     // ── la vetrina del nodo, `/` (11 novembre 2026) ──
     "vetrina.sub": "server",
     "vetrina.title": "StratiGraph Server · {kind}",
+    "vetrina.title.named": "{name} · StratiGraph Server · {kind}",
     "vetrina.lead": "Un nodo di StratiGraph: le stanze dove una squadra costruisce insieme uno studio archeologico, e i servizi che lo pubblicano. Questa pagina è il nodo che si descrive.",
     "vetrina.kind.node": "nodo",
     "vetrina.kind.personal": "nodo personale",

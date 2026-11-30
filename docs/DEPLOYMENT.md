@@ -217,6 +217,42 @@ visibility, memory and lifecycle.
 
 ---
 
+## A model on the node — optional, and honest about its size
+
+A node can offer models (`GET /v1/models`, `POST /v1/ask`), and it offers the
+ones its manager lists in a file of their own — the same shape as the list of
+accredited people. The entries say where each model runs and whether it is
+**validated**, and only a validated one that runs on this side of the
+ecosystem is sovereign. Nothing of this is required: a node with no list says
+so and goes on doing everything else.
+
+**Where the model actually runs is your choice, and the stack does not force
+one.** If there is already an Ollama on the machine, the list points at it and
+nothing else is needed. If there is not, the stack carries one, switched off
+by default:
+
+```bash
+docker compose --profile modello up -d ollama
+docker compose exec ollama ollama pull ministral-3:8b
+```
+
+…and the list then names `http://ollama:11434/v1` instead of the machine's own
+address. It works the same on both roads, from the code and from the published
+images.
+
+**The size is where expectations are set, so here is the measurement rather
+than a promise.** A model of eight billion parameters, quantised, wants about
+six gigabytes of memory and answers a short request in a few seconds on a
+laptop. On a small field computer — a Raspberry Pi 5 — the same model answers,
+slowly: enough for a short command or a translation, not for long reasoning.
+So a field node is worth equipping for the short jobs, and the long ones
+belong on an institutional node or on a partner's platform. Below that size
+the choice of models with an acceptable licence thins out quickly, which is a
+finding worth saying out loud rather than discovering on a dig.
+
+**The keys of external services never live in this file**: they are the node's
+secrets, and a node that offers no external service needs none.
+
 ## On a host — the whole system
 
 *One playbook, one host, everything behind TLS. This half says what you need

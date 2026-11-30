@@ -834,6 +834,17 @@ class NodeOffers(BaseModel):
     #: what the node calls itself publicly — `EM_PUBLIC_BASE`, which is also
     #: what the handoff links are built from. Empty on a node that never said.
     public_base: str = ""
+    #: THE NAME THIS NODE WAS GIVEN (`EM_NODE_NAME`), and empty when nobody
+    #: gave it one. Published on 30 Nov 2026, asked for by Nicolò Paraciani,
+    #: who set it on the CNR node to make a STAGING environment recognisable
+    #: and then found it nowhere on screen: the node signed with it (offline
+    #: sign-ins, people packages, the transfers panel) and never showed it.
+    #:
+    #: Deliberately the DECLARED name and not `identity.node_name()`, which
+    #: falls back to the authority of the public address: a page that printed
+    #: `em.localhost:8443` beside every title would be adding noise, not a
+    #: name somebody chose.
+    name: str = ""
     #: what kind of node this is, as it DECLARES it (`EM_NODE_KIND`):
     #: personal | field | institutional, or `node` when undeclared.
     #: See `app/node_kind.py`.
@@ -906,6 +917,7 @@ def node_offers() -> NodeOffers:
         # node has no public name instead of printing one that only works here.
         public_base=ho.public_base(),
         kind=node_kind_module.kind(),
+        name=os.environ.get("EM_NODE_NAME", "").strip(),
         auth=authenticator.settings.describe(),
         offers=[NodeOffer(**offer) for offer in node_services()],
         tools=[NodeTool(name=name, label=label,

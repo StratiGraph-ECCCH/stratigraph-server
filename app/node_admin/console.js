@@ -76,6 +76,11 @@ const SILENT_KEY = "sg.console.silent-tried";
 //: cinque — chi amministra un nodo ci arriva scrivendo un indirizzo e ne esce
 //: allo stesso modo.
 let redrawBar = async () => {};
+//: IL NOME DEL NODO, quando qualcuno gliene ha dato uno (`EM_NODE_NAME`, letto
+//: dalla pubblica `/v1/node`). Vuoto quando non c'è, e allora l'intestazione
+//: resta quella di prima: l'indirizzo pubblico accanto a ogni titolo sarebbe
+//: rumore, non un nome scelto.
+let NODE_NAME = "";
 
 export const api = {
   base: BASE,
@@ -343,6 +348,10 @@ async function boot() {
   redrawBar = await mountBar(document.getElementById("node-bar"), {
     read: (path) => request("GET", path), operator: false, t,
   });
+  //: …e dallo stesso posto il nome del nodo, per l'intestazione
+  NODE_NAME = await request("GET", "/node")
+    .then((n) => String(n?.name || "")).catch(() => "");
+  if (NODE_NAME) paintStrings();
 
   authConfig = await oidc.loadConfig(BASE).catch(() => null);
 
@@ -554,7 +563,12 @@ function paintStrings() {
   };
   document.documentElement.lang = LOCALE;
   document.title = t("console.title");
-  set("app-sub", t("console.sub"));
+  //: IL NOME DEL NODO accanto a «questo nodo», quando ce n'è uno
+  //: (`EM_NODE_NAME`, 30 nov 2026): chi apre la casa di un nodo di staging
+  //: deve vedere QUALE nodo sta aprendo, senza dedurlo dall'indirizzo.
+  set("app-sub", NODE_NAME
+    ? t("console.sub.named", { name: NODE_NAME })
+    : t("console.sub"));
   set("token-title", t("console.token.title"));
   set("token-why", t("console.token.why"));
   set("token-ok", t("console.token.use"));
