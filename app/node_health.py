@@ -44,6 +44,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urlsplit
 
+from . import ambiente
+
 #: The wall-clock deadline for ONE probe. Small on purpose: this is a page an
 #: operator refreshes, and the answer "it did not answer in two seconds" is more
 #: useful than a spinner. Overridable for a slow link.
@@ -412,7 +414,7 @@ def _probe_field_assistant(base: Optional[str]) -> Check:
     if not base:
         return Check(name="stratigraph-chatbot", state=ABSENT,
                      detail="no StratiField named on this node "
-                            "(set EM_CHATBOT_INTERNAL to watch one)")
+                            "(set EM_STRATIFIELD_INTERNAL to watch one)")
     asked = base.rstrip("/") + "/health"
     status, payload, error = _fetch(asked, expect_json=True)
     target = _host_of(base)
@@ -587,7 +589,8 @@ def node_health(*, version: str, s3dgraphy: Optional[str], asset_store: Any,
         _timed(lambda: _probe_iiif(env.get("EM_IIIF_INTERNAL")
                                    or env.get("EM_IIIF_INTERNAL_BASE")), "iiif"),
         _timed(lambda: _probe_catalog(env.get("EM_CATALOG_INTERNAL")), "stratigraph-catalog"),
-        _timed(lambda: _probe_field_assistant(env.get("EM_CHATBOT_INTERNAL")),
+        _timed(lambda: _probe_field_assistant(
+            ambiente.value("EM_STRATIFIELD_INTERNAL", env)),
                "stratigraph-chatbot"),
         _timed(lambda: engine_check(env), "nodeodm"),
     ]
@@ -705,10 +708,15 @@ OFFERED = (
      "the published studies, searchable, each one a link to read it"),
     ("iiif", "Images (IIIF)", "EM_IIIF_INTERNAL", "EM_IIIF_PUBLIC",
      "the images of the studies, at any size, through the IIIF Image API"),
-    #: StratiField. The KEY stays `stratigraph-chatbot` — it is the service's
-    #: technical name and the repository's; only the label a person reads
-    #: changed (8 September 2026).
-    ("stratigraph-chatbot", "StratiField", "EM_CHATBOT_INTERNAL",
+    #: StratiField. The KEY stays `stratigraph-chatbot`, and since 30 November
+    #: 2026 the reason is no longer that it is the repository's name — that
+    #: changed. It is PUBLISHED: `/v1/node/services` and the showcase carry it,
+    #: the pages translate by it (`offer.<name>`), and a monitor out there may
+    #: be reading it. Renaming it is changing a payload, so it belongs to its
+    #: own round, where both keys are published for a while and the old one is
+    #: dropped once nobody answers to it. The LABEL a person reads has said
+    #: StratiField since 8 September 2026.
+    ("stratigraph-chatbot", "StratiField", "EM_STRATIFIELD_INTERNAL",
      "EM_FIELD_ASSISTANT_URL",
      "the field assistant: dictate and record on the excavation, from a phone"),
     #: EMStudio IN THE BROWSER (11 November 2026). Also among `tools`, and the two
@@ -746,7 +754,7 @@ _PROBES: Dict[str, Callable[[Dict[str, str]], Check]] = {
     "iiif": lambda env: _probe_iiif(env.get("EM_IIIF_INTERNAL")
                                     or env.get("EM_IIIF_INTERNAL_BASE")),
     "stratigraph-chatbot": lambda env: _probe_field_assistant(
-        env.get("EM_CHATBOT_INTERNAL")),
+        ambiente.value("EM_STRATIFIELD_INTERNAL", env)),
     "emstudio": lambda env: _probe_studio(env.get("EM_EMSTUDIO_WEB_URL"),
                                           env.get("EM_EMSTUDIO_INTERNAL")),
     "nodeodm": engine_check,

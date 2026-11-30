@@ -146,6 +146,21 @@ CONSUMERS: Dict[str, Dict[str, Any]] = {
 }
 
 
+#: Il nome nuovo accettato in ENTRATA. La chiave pubblicata resta `chatbot`
+#: perché è l'API di `/v1/handoff`: i client la mandano e se la aspettano
+#: nell'elenco, e un elenco che cambia sotto i piedi rompe chi ci si fida.
+#: Qui si fa l'unica cosa che non costa niente a nessuno: capire anche il nome
+#: giusto. Quando l'elenco cambierà davvero, sarà un giro suo, con i due nomi
+#: pubblicati insieme per un po'.
+SYNONYMS: Dict[str, str] = {"stratifield": "chatbot"}
+
+
+def canonical(tool: str) -> str:
+    """Il nome con cui questo modulo conosce quel consumatore."""
+    name = (tool or "").strip()
+    return SYNONYMS.get(name, name)
+
+
 def web_app(tool: str) -> str:
     """Where that tool's WEB build is served, or "" when nobody said.
 
@@ -153,7 +168,7 @@ def web_app(tool: str) -> str:
     `public_base` for why a request header would be a hole rather than a
     convenience.
     """
-    setting = (CONSUMERS.get(tool) or {}).get("web_env")
+    setting = (CONSUMERS.get(canonical(tool)) or {}).get("web_env")
     if not setting:
         return ""
     return (os.environ.get(setting) or "").strip().rstrip("/")
@@ -292,7 +307,8 @@ def open_targets(room: str, *, server: Optional[str] = None,
     other tools exist.
     """
     base = public_base(server)
-    wanted = [t for t in (tools or list(CONSUMERS)) if t in CONSUMERS]
+    asked = [canonical(t) for t in (tools or list(CONSUMERS))]
+    wanted = list(dict.fromkeys(t for t in asked if t in CONSUMERS))
     if not wanted:
         raise HandoffError(
             f"nothing here can open a room in that: today it is "

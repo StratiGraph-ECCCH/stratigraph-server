@@ -491,6 +491,34 @@ fi
 # shellcheck disable=SC2086  # BUILD e UP_PULL vuoti non sono argomenti
 "${COMPOSE[@]}" --profile https up -d $BUILD $UP_PULL
 
+# ── 3-ter · CADDY RILEGGE, E I CONTENITORI ORFANI SI DICONO ──────────────────
+#
+# Misurato il 30 novembre 2026 rinominando `stratigraph-chatbot` in
+# `stratifield`: il Caddyfile è un montaggio, quindi compose NON ricrea Caddy
+# quando il file cambia, e Caddy continuava a cercare il nome vecchio sulla
+# rete. Risultato: `/chat/` rispondeva 502 mentre il servizio era sano. Un
+# `reload` costa un decimo di secondo e toglie di mezzo un'intera classe di
+# «ma il servizio è su e la rotta no».
+if docker ps --format '{{.Names}}' | grep -qx em-dev-caddy; then
+  if docker exec em-dev-caddy caddy reload --config /etc/caddy/Caddyfile \
+       >/dev/null 2>&1; then
+    echo "· Caddy ha riletto la sua configurazione"
+  else
+    echo "· Caddy non ha riletto la configurazione: se una rotta dà 502," >&2
+    echo "    docker restart em-dev-caddy" >&2
+  fi
+fi
+
+# Un servizio rinominato lascia indietro il contenitore col nome vecchio:
+# compose lo chiama «orphan» in una riga di avviso inglese in mezzo all'output,
+# e intanto quello resta acceso e può rispondere al posto del nuovo.
+for vecchio in em-dev-chatbot; do
+  if docker ps -a --format '{{.Names}}' | grep -qx "$vecchio"; then
+    echo "· resta acceso un contenitore col nome vecchio: $vecchio"
+    echo "    non serve più a niente, e si toglie con:  docker rm -f $vecchio"
+  fi
+done
+
 # ── 4-bis-campo · IL GESTORE ENTRA ───────────────────────────────────────────
 #
 # Sul nodo da campo il realm non ha account: quello del gestore lo crea qui

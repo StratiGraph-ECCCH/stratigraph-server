@@ -125,8 +125,8 @@ server must be one the node named in `EM_ROOM_SERVERS` — the person's token is
 presented to no other (the compose maps the public `…/em` to the internal
 `http://stratigraph-server:8000`).
 
-**What `EM_CHATBOT_TOKEN` still does.** It seats the **node** — a headless
-service with no person behind it — in `EM_CHATBOT_ROOM`. Measured on 12 October:
+**What `EM_STRATIFIELD_TOKEN` still does.** It seats the **node** — a headless
+service with no person behind it — in `EM_STRATIFIELD_ROOM`. Measured on 12 October:
 with it in the environment the presence shows the node (e.g. «Editor Uno»), but a
 card filed from a browser **without** the person's token and the two headers is
 refused with *«Non posso scrivere senza sapere chi sei: serve un'identità
@@ -135,11 +135,11 @@ people using it. It is still started the same way, when you want it:
 
 ```bash
 cd stratigraph-server/dev-stack
-EM_CHATBOT_SERVER_URL=http://stratigraph-server:8000 \
-EM_CHATBOT_ROOM=cantiere-demo \
-EM_CHATBOT_TOKEN="$(./token.sh)" \
+EM_STRATIFIELD_SERVER_URL=http://stratigraph-server:8000 \
+EM_STRATIFIELD_ROOM=cantiere-demo \
+EM_STRATIFIELD_TOKEN="$(./token.sh)" \
   docker compose --env-file .env.dev -f docker-compose.dev.yml \
-    up -d --force-recreate stratigraph-chatbot
+    up -d --force-recreate stratifield
 ```
 
 A JWT in `.env.dev` would be a credential dressed up as configuration, which is

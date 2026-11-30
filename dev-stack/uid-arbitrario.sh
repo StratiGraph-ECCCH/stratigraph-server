@@ -42,7 +42,7 @@ male() { rosse=$((rosse+1)); printf "  \033[31m✗\033[0m %s\n" "$*"; }
 
 # nome:cartella-dati:porta-host
 SERVIZI="stratigraph-server:/srv/em-data:18401
-stratigraph-chatbot:/srv/chatbot-data:18402
+stratifield:/srv/chatbot-data:18402
 stratigraph-catalog:/srv/em-catalog-data:18403"
 
 if [ "${1:-}" = "--build" ]; then

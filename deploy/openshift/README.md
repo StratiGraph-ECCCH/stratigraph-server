@@ -209,7 +209,8 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_IIIF_PUBLIC_BASE` | `app/node_health.py:363` | none (console link only) |
 | `EM_CATALOG_INTERNAL` | `app/node_health.py:589` | none |
 | `EM_CATALOG_PUBLIC` | `app/node_health.py:389` (or `EM_CATALOG_PUBLIC_URL`) | none |
-| `EM_CHATBOT_INTERNAL` | `app/node_health.py:590` | none |
+| `EM_STRATIFIELD_INTERNAL` | `app/node_health.py:593` | none |
+| `EM_CHATBOT_INTERNAL` | `app/ambiente.py` — the older name of `EM_STRATIFIELD_INTERNAL`, still read | none |
 | `EM_FIELD_ASSISTANT_URL` | `app/handoff.py:139` | none |
 | `EM_EMSTUDIO_WEB_URL` | `app/handoff.py:122` | none |
 | `EM_EMSTUDIO_INTERNAL` | `app/node_health.py:751` | none |

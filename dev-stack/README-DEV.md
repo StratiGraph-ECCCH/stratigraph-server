@@ -318,11 +318,19 @@ And the `aarch64` wheels exist for everything: nothing compiled from source.
 ## The field assistant is called StratiField
 
 The component on the phone is **StratiField**, and its repository is
-`stratigraph-stratifield`. In the code and in this compose it still answers to
-its old nickname — the service `stratigraph-chatbot`, the container
-`em-dev-chatbot`, the image `stratigraph-chatbot:dev`, the `EM_CHATBOT_*`
-settings, the volume `chatbot_data`. Those are names a program reads, and
-renaming them is a separate round; the names a person reads say StratiField.
+`stratigraph-stratifield`. Since the afternoon of 30 November the service is `stratifield`, the
+container `em-dev-stratifield`, the image `stratifield:dev`, and the settings
+are `EM_STRATIFIELD_*` — with the old `EM_CHATBOT_*` still honoured, so an
+`.env` written last week keeps working and the node says so once at start-up.
+
+Three names stay as they were, each for a reason worth knowing. The volume is
+still `chatbot_data`, because renaming a volume does not move what is inside
+it: Docker would make a new empty one and the recordings would stay in the old
+one in silence. The key `chatbot` in `/v1/handoff` and the key
+`stratigraph-chatbot` among the node's offered services are **published** —
+clients send them and pages translate by them — so they change in a round of
+their own, where both names are served for a while. And the OIDC audience
+`em-chatbot` lives in realms that are already installed.
 
 The **folder of the checkout** is the one thing a person has to get right, and
 it is a setting now. By default the stack looks beside itself for

@@ -59,7 +59,8 @@ def test_the_node_says_what_it_offers(client):
 def test_a_face_nobody_configured_is_ABSENT_and_has_no_link(client, monkeypatch):
     """Not an empty tile and not a guessed path: `not configured` plus the name
     of the variable that would configure it — the habit `auth.py` set."""
-    for var in ("EM_CATALOG_INTERNAL", "EM_IIIF_INTERNAL", "EM_CHATBOT_INTERNAL",
+    for var in ("EM_CATALOG_INTERNAL", "EM_IIIF_INTERNAL",
+                "EM_STRATIFIELD_INTERNAL", "EM_CHATBOT_INTERNAL",
                 "NODEODM_URL", "EM_CATALOG_PUBLIC", "EM_FIELD_ASSISTANT_URL"):
         monkeypatch.delenv(var, raising=False)
     for offer in client.get("/v1/node").json()["offers"]:

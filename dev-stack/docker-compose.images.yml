@@ -48,7 +48,7 @@
 # `x-s3dgraphy-version` del compose di base: si legge nell'etichetta
 # `org.stratigraph.s3dgraphy.version` e nel file `/licenses/s3dgraphy-version`.
 # (StratiField si pubblica come `stratigraph-stratifield`, il nome del suo
-# repository; il servizio qui resta `stratigraph-chatbot`.)
+# repository, e dal 30 novembre il servizio qui si chiama `stratifield`.)
 #
 # Il posto sono le tre righe `image:` qui sotto, e nient'altro: niente variabile
 # d'ambiente che le sovrascriva, perché un tag che un `.env.dev` può spostare è
@@ -67,12 +67,12 @@ services:
       - em_data:/srv/em-data
       - ./accredited.yaml:/srv/em-node/accredited.yaml:ro
 
-  stratigraph-chatbot:
+  stratifield:
     image: ghcr.io/stratigraph-eccch/stratigraph-stratifield:1.6.0-dev.3
     build: !reset null
     environment:
       # le schede sono quelle VENDORATE e compilate nell'immagine
-      # (/srv/stratigraph-chatbot/schede); la cartella del checkout di
+      # (/srv/stratifield/schede); la cartella del checkout di
       # stratigraph-templates è una sovrascrittura di sviluppo, e qui non c'è
       STRATIGRAPH_SCHEDE_DIR: ""
     volumes: !override

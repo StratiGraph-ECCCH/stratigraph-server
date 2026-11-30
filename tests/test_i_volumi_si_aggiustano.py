@@ -29,7 +29,9 @@ INIT = SERVIZI["volumi-init"]
 
 #: chi scrive su quale volume — e il Dockerfile da cui prende il suo UID
 CHI = {"stratigraph-server": "em_data",
-       "stratigraph-chatbot": "chatbot_data",
+       #: il SERVIZIO si chiama `stratifield` dal 30 novembre 2026; il VOLUME
+       #: no, e di proposito: rinominarlo non sposta ciò che contiene.
+       "stratifield": "chatbot_data",
        "stratigraph-catalog": "em_catalog_data"}
 
 

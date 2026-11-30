@@ -193,11 +193,14 @@ x-public-addresses:
 # cartella (o il collegamento) col nome vecchio non tocca questo file e
 # esporta `STRATIFIELD_DIR`.
 #
-# Restano invece invariati il nome del servizio nel compose, del contenitore,
-# dell'immagine, le `EM_CHATBOT_*`, il volume `chatbot_data` e la chiave
-# `stratigraph-chatbot` in `CONSUMERS` (`app/node_health.py`, che il nome
-# visibile «StratiField» lo tiene già separato dalla chiave): sono soprannomi,
-# e cambiarli è il giro dopo.
+# Il pomeriggio del 30 novembre il servizio, il contenitore, l'immagine e le
+# variabili hanno preso il nome giusto. Restano col nome vecchio tre cose, e
+# ciascuna per un motivo che non è la pigrizia: il volume `chatbot_data`,
+# perché rinominarlo non sposta i dati e Docker ne farebbe uno nuovo e vuoto;
+# la chiave `chatbot` in `CONSUMERS` e la chiave `stratigraph-chatbot` fra i
+# servizi offerti, perché sono PUBBLICATE in `/v1/handoff` e in
+# `/v1/node/services` e un elenco che cambia sotto i piedi rompe chi ci si
+# fida; e l'audience OIDC `em-chatbot`, che vive nei realm già installati.
 x-sibling-repos:
   stratigraph-server: https://github.com/StratiGraph-ECCCH/stratigraph-server.git
   stratigraph-stratifield: https://github.com/StratiGraph-ECCCH/stratigraph-stratifield.git
@@ -906,7 +909,7 @@ services:
       EM_CATALOG_INTERNAL: "http://stratigraph-catalog:8000"
       # …and the field assistant, which runs here too. Same rule as the Catalog:
       # a service BESIDE this one, watched only because a deployment named it.
-      EM_CHATBOT_INTERNAL: "http://stratigraph-chatbot:8000"
+      EM_STRATIFIELD_INTERNAL: "http://stratifield:8000"
       # --- and where a BROWSER should go for each of them ----------------------
       # The internal addresses above are machines we dial; these are names we
       # hand out, and `/v1/node` publishes them so the entrance page can compose
@@ -1092,23 +1095,22 @@ services:
   # default is the local container the README already describes; pointing it at
   # a room with a fresh token is two lines in CHEATSHEET.md.
   # =======================================================================
-  stratigraph-chatbot:
+  stratifield:
     build:
-      # LA CARTELLA DEL CHECKOUT, non il nome del servizio (30 nov 2026). Il
-      # componente si chiama StratiField e il repository è
-      # `stratigraph-stratifield`; sul Mac di E.D. c'è ancora un collegamento
-      # `stratigraph-chatbot` che punta lì, e `STRATIFIELD_DIR` serve a chi ha
-      # l'uno o l'altra senza toccare questo file. Il nome del SERVIZIO, del
-      # contenitore, dell'immagine e delle variabili resta per ora quello
-      # vecchio: cambiarlo romperebbe il codice, ed è il giro dopo.
+      # LA CARTELLA DEL CHECKOUT (30 nov 2026). Il componente si chiama
+      # StratiField e il repository è `stratigraph-stratifield`; chi ha ancora
+      # il checkout col nome vecchio lo dice con `STRATIFIELD_DIR` invece di
+      # toccare questo file. Dal pomeriggio del 30 novembre anche il servizio,
+      # il contenitore, l'immagine e le variabili hanno il nome giusto: le
+      # `EM_CHATBOT_*` continuano a funzionare come alias dall'altra parte.
       context: ${STRATIFIELD_DIR:-../../stratigraph-stratifield}
       dockerfile: Dockerfile
       args:
         # The extras stay in this service's Dockerfile; the version comes from
         # the anchor at the top of this file, and is not a service's to choose.
         S3DGRAPHY_VERSION: *s3dgraphy_version
-    image: stratigraph-chatbot:dev
-    container_name: em-dev-chatbot
+    image: stratifield:dev
+    container_name: em-dev-stratifield
     depends_on:
       rustfs-init:
         condition: service_completed_successfully
@@ -1136,10 +1138,10 @@ services:
       # The PUBLIC browser client the field page signs in as. `em-console` is the
       # one this stack already has: the realm enforces PKCE S256 on it and it
       # carries the mappers above. A second public client would duplicate both.
-      EM_CHATBOT_CLIENT_ID: "${EM_CHATBOT_CLIENT_ID:-em-console}"
+      EM_STRATIFIELD_CLIENT_ID: "${EM_STRATIFIELD_CLIENT_ID:-em-console}"
       # --- the object store: the SAME variables the server reads --------------
       # Reused rather than paralleled: two spellings of one bucket is how one of
-      # them ends up pointing somewhere else (`stratigraph-chatbot/app/assets.py`).
+      # them ends up pointing somewhere else (`stratigraph-stratifield/app/assets.py`).
       EM_ASSET_S3_ENDPOINT: "http://rustfs:9000"
       EM_ASSET_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
       EM_ASSET_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
@@ -1148,21 +1150,21 @@ services:
       # --- where what is said ends up ----------------------------------------
       # A container on a volume, not a room: see the note above. The path is
       # under the data volume so a node that loses power keeps what was recorded.
-      EM_CHATBOT_CONTAINER: "/srv/chatbot-data/scavo.em.json"
-      EM_CHATBOT_STUDY: "${EM_CHATBOT_STUDY:-Scavo}"
+      EM_STRATIFIELD_CONTAINER: "/srv/chatbot-data/scavo.em.json"
+      EM_STRATIFIELD_STUDY: "${EM_STRATIFIELD_STUDY:-Scavo}"
       # …and the room, EMPTY unless you fill both of these in `.env.dev`. With a
       # room and no token the service refuses to start, which is correct and is
       # why neither has a default here.
-      EM_SERVER_URL: "${EM_CHATBOT_SERVER_URL:-}"
-      EM_CHATBOT_ROOM: "${EM_CHATBOT_ROOM:-}"
-      EM_CHATBOT_TOKEN: "${EM_CHATBOT_TOKEN:-}"
+      EM_SERVER_URL: "${EM_STRATIFIELD_SERVER_URL:-}"
+      EM_STRATIFIELD_ROOM: "${EM_STRATIFIELD_ROOM:-}"
+      EM_STRATIFIELD_TOKEN: "${EM_STRATIFIELD_TOKEN:-}"
       # …oppure UN LINK SOLO al posto dei due sopra, che e' la grafia nuova:
       # `stratigraph://open?server=<addr>&room=<id>` — «it carries a place and
       # never a permission» (`app/handoff.py`). Vince sulle due variabili quando
       # c'e' entrambe, perche' un link e' l'intenzione piu' recente: e' la cosa
       # che qualcuno ti ha passato. VUOTO qui, e per la stessa ragione delle due
       # sopra: un link senza token fa rifiutare l'avvio, e ha ragione.
-      EM_CHATBOT_HANDOFF: "${EM_CHATBOT_HANDOFF:-}"
+      EM_STRATIFIELD_HANDOFF: "${EM_STRATIFIELD_HANDOFF:-}"
       # --- A CHI SI PUÒ PRESENTARE LA FIRMA DI UNA PERSONA (25 ottobre) -------
       # Dal 25 ottobre il nodo scrive nella stanza col token di chi detta
       # (`app/scrivani.py`), e quel token va SOLO ai server nominati qui: il
@@ -1171,7 +1173,7 @@ services:
       # la voce è `pubblico=raggiungibile`. Il pubblico segue `EM_PUBLIC_BASE`
       # (lo costruisce `fcn-up.sh` al rinomino), il raggiungibile è il nome del
       # servizio sulla rete di compose.
-      EM_ROOM_SERVERS: "${EM_CHATBOT_ROOM_SERVERS:-${EM_PUBLIC_BASE:-https://em.localhost:${HTTPS_PORT:-8443}/em}=http://stratigraph-server:8000}"
+      EM_ROOM_SERVERS: "${EM_STRATIFIELD_ROOM_SERVERS:-${EM_PUBLIC_BASE:-https://em.localhost:${HTTPS_PORT:-8443}/em}=http://stratigraph-server:8000}"
       # --- LA DISPENSA: dove aspettano i byte che non sono ancora saliti ------
       # Misurato il 30 settembre, staccando l'object store con il servizio in
       # piedi: una foto di cantiere impiega 306 s a fallire e poi non e' da nessuna parte,
@@ -1207,8 +1209,8 @@ services:
       - chatbot_data:/srv/chatbot-data
       # …and the CODE you are editing, like the other two services: without it a
       # change to the page is invisible until the image is rebuilt.
-      - ${STRATIFIELD_DIR:-../../stratigraph-stratifield}/app:/srv/stratigraph-chatbot/app:ro
-      - ${STRATIFIELD_DIR:-../../stratigraph-stratifield}/web:/srv/stratigraph-chatbot/web:ro
+      - ${STRATIFIELD_DIR:-../../stratigraph-stratifield}/app:/srv/stratifield/app:ro
+      - ${STRATIFIELD_DIR:-../../stratigraph-stratifield}/web:/srv/stratifield/web:ro
       # …e le DEFINIZIONI, in sola lettura: questo servizio le legge e non le
       # scrive mai. Chi le scrive e' `stratigraph-templates`, che e' il motore
       # d'autoria e non sta nel percorso del modulo.

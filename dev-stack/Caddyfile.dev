@@ -175,7 +175,7 @@
 	# loop. A worker registered at the origin's root would claim scope `/` and
 	# intercept the fetches of every service above.
 	handle_path /chat/* {
-		reverse_proxy stratigraph-chatbot:8000
+		reverse_proxy stratifield:8000
 	}
 
 	# StratiGraph · the CATALOG (studies as published, beside the rooms above).

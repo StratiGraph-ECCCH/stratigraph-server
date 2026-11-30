@@ -46,7 +46,7 @@ from smoke_common import Tally, arguments, body_of, call   # noqa: E402
 SERVICES = (
     ("stratigraph-server", "{origin}/em/v1/health", "em-dev-server"),
     ("stratigraph-catalog", "{origin}/catalog/health", "em-dev-catalog"),
-    ("stratigraph-chatbot", "{origin}/chat/health", "em-dev-chatbot"),
+    ("stratifield", "{origin}/chat/health", "em-dev-stratifield"),
 )
 
 

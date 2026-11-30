@@ -34,7 +34,7 @@ FIELD = DEV / "docker-compose.field.yml"
 #: i nostri tre servizi, e il nome con cui ciascuno è pubblicato
 NOSTRI = {
     "stratigraph-server": "stratigraph-server",
-    "stratigraph-chatbot": "stratigraph-stratifield",
+    "stratifield": "stratigraph-stratifield",
     "stratigraph-catalog": "stratigraph-catalog",
 }
 

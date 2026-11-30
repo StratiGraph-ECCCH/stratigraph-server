@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import hashlib
 import os
 import pathlib
@@ -59,6 +60,7 @@ from .identity import auth_mode_of, identity_of, node_name, orcid_idp_alias, sig
 from . import accredited as accredited_module
 from . import people as people_module
 from . import keycloak_admin
+from . import ambiente as ambiente_module
 from . import models_catalog as models_module
 from . import proposals as proposals_module
 from . import switchboard as switchboard_module
@@ -139,6 +141,14 @@ except ImportError as exc:  # pragma: no cover — deployment error, not runtime
 # convention.
 from . import __version__
 
+#: Il logger dell'AVVIO. Esiste da oggi perché non esisteva: il ramo `except`
+#: qui sotto chiamava `log`, che in questo modulo non è mai stato un nome
+#: globale — una bussata fallita avrebbe dato NameError invece della riga che
+#: voleva scrivere. Trovato il 30 novembre 2026 aggiungendo l'avviso dei nomi
+#: vecchi, che quel nome lo usava a ogni accensione e non solo in disgrazia.
+_avvio = logging.getLogger("stratigraph.avvio")
+
+
 @contextlib.asynccontextmanager
 async def _lifespan(_app: FastAPI):
     """L'avvio bussa una volta a ciò che questo nodo dichiara.
@@ -150,10 +160,14 @@ async def _lifespan(_app: FastAPI):
     `knock` è definita molto più in basso, dove stanno gli store: qui il nome si
     risolve alla chiamata, che è dopo che il modulo è finito di caricarsi.
     """
+    #: Una riga sola, e solo se serve: l'ambiente usa ancora i nomi vecchi
+    #: delle variabili di StratiField. Qui e non alla lettura, perché un avviso
+    #: ripetuto a ogni richiesta è un avviso che nessuno legge.
+    ambiente_module.warn_once(log=_avvio)
     try:
         knock("startup")
     except Exception as exc:          # noqa: BLE001
-        log.warning("reachability: the start-up knock itself failed: %s", exc)
+        _avvio.warning("reachability: the start-up knock itself failed: %s", exc)
     apply_accredited_list()
     import asyncio
     sweeper = None
