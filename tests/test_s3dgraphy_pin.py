@@ -100,10 +100,21 @@ def test_what_is_installed_answers_with_the_pin_or_says_it_is_a_checkout():
     """`/licenses/s3dgraphy-version` in the image is pip's answer; here the
     same question is asked of the environment the suite runs in.
 
-    A developer venv runs the sibling CHECKOUT on purpose (README «Run it»), so
-    a mismatch there is not a failure — it is a different, declared setup. What
-    must hold either way is that `datamodel_fingerprint()` answers from what is
-    installed, which is the point of dev25."""
+    A developer venv runs the sibling CHECKOUT on purpose (README «Run it»),
+    so a mismatch there is not a failure — it is a different, declared setup
+    (`tests/conftest.py` puts the checkout ahead of any wheel). What must hold
+    either way is that `datamodel_fingerprint()` answers from what is
+    installed, which is the point of dev25.
+
+    MEASURED ON 30 NOVEMBER 2026, and worth keeping here because it is the
+    blind spot of this arrangement: the wheel in the venv was `1.6.0.dev104`
+    while the pin said `dev149` and the checkout — the one the suite actually
+    ran — was current. The suite stayed green and was RIGHT to: it was testing
+    the checkout. But a person who runs the server from that venv OUTSIDE
+    pytest gets the wheel, so what they run is not what this suite measured
+    and not what the image ships. Hence the two sentences to keep apart: this
+    test says what the suite ran against, and `/licenses/s3dgraphy-version`
+    says what the image ships."""
     import importlib.metadata as md
 
     import s3dgraphy
