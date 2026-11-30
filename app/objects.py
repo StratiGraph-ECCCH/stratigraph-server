@@ -184,6 +184,42 @@ def _refusal(record: Dict[str, Any], room_id: str, *, bytes_travel: bool) -> Opt
     return None
 
 
+def _model_call(record: Dict[str, Any], room_id: str,
+                who: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The node's own receipt for the model call this file came out of.
+
+    Decided by E.D. on 30 November 2026: a file a model produced carries that
+    model in its DTC. The client sends the `call_ref` the switchboard gave it
+    (`transformation.model_call`), and the node fills the provenance **from
+    its own record of the call** — a provenance a client could write freely is
+    a provenance nobody can check.
+
+    Returns None when no call is declared. Raises :class:`ValueError` with the
+    sentence when one is declared and does not hold.
+    """
+    from . import switchboard
+
+    ref = _text(record.get("transformation"), "model_call")
+    if not ref:
+        return None
+    found = switchboard.RECEIPTS.get(ref)
+    if not found:
+        raise ValueError(
+            f"`transformation.model_call` {ref!r} is not a call this node "
+            f"remembers: deposit a model's product with the `call_ref` that "
+            f"POST /v1/ask gave you, on this node, within its day")
+    if who and found.get("person") and found["person"] != who:
+        raise ValueError(
+            f"the call {ref!r} was made by somebody else: a model's product is "
+            f"deposited by the person who asked for it")
+    its_room = str(found.get("room") or "")
+    if its_room and its_room != room_id:
+        raise ValueError(
+            f"the call {ref!r} was made in the name of the room {its_room!r} "
+            f"and this deposit is in {room_id!r}")
+    return found
+
+
 def _lot_already_is(graph_doc: Dict[str, Any], lot_id: str) -> Optional[str]:
     """The kind of act the register already records for this lot, or None.
 
@@ -233,6 +269,17 @@ def _facts(record: Dict[str, Any], responsible: Optional[str]) -> Dict[str, Any]
         statement = record.get("statement")
         if statement not in (None, "", {}):
             facts["statement"] = statement
+    call = record.get("_model_call") if isinstance(record.get("_model_call"), dict) else None
+    if call:
+        # THE MODEL, AS THE NODE MEASURED IT (30 Nov 2026). Flat keys, like the
+        # rest of this block, so the register stays readable by eye.
+        facts["model"] = str(call.get("model") or "")
+        facts["model_runs_at"] = str(call.get("runs_at") or "")
+        facts["model_sovereign"] = bool(call.get("sovereign"))
+        facts["model_role"] = str(call.get("role") or "")
+        facts["model_called_at"] = str(call.get("at") or "")
+        facts["model_called_by"] = str(call.get("person") or "")
+        facts["model_call"] = str(call.get("ref") or "")
     if responsible:
         # D8 · who answers for publishing when it is not the depositor. It lives
         # in the act's facts because that is where a fact about the act lives;
@@ -318,6 +365,15 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
     refusal = _refusal(record, room_id, bytes_travel=upload is not None)
     if refusal:
         raise HTTPException(status_code=422, detail=refusal)
+
+    # THE MODEL'S PRODUCT, if this is one: the receipt is looked up among the
+    # node's own, and nothing enters the store if it does not hold.
+    try:
+        call = _model_call(record, room_id, who)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if call:
+        record = dict(record, _model_call=call)
 
     # D8 · the responsible is an iD this node has accredited, or nobody.
     who_block = record.get("who") or {}
@@ -455,6 +511,16 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                       metadata=_facts(record, responsible) or None,
                       at=made_at if _is_capture(kind) else None)
     acts["acquisition"] = acquisition
+
+    # …and, when a model made these bytes, the act that says so. A derivation,
+    # because that is what the register already calls «this came out of that»:
+    # the tool is the model, and the facts are the node's measurement of the
+    # call, not the client's claim about it.
+    if call:
+        acts["derivation"] = act(act="derivation", output=ref,
+                                 inputs=[acquisition.get("id") or ref],
+                                 tool=str(call.get("model") or ""),
+                                 process_id=str(call.get("ref") or "") or None)
 
     lot = acquisition.get("acquisition_id") or acquisition.get("id") \
         or (_text(target, "lot_id") or None)
@@ -695,7 +761,10 @@ def dtc_profile() -> Dict[str, Any]:
             "who": ["author", "author_orcid", "responsible"],
             "when": ["made_at"],
             "source": ["dtc_kind", "family", "retrieved_from", "note", "campaign"],
-            "transformation": ["technique", "software"],
+            # `model_call` is the receipt POST /v1/ask gives: a file a model
+            # made is deposited with it, and the node writes the provenance
+            # from its own record of that call (30 Nov 2026).
+            "transformation": ["technique", "software", "model_call"],
             "rights": ["license", "embargo_until", "embargo_reason"],
             "target": ["room", "graph_id", "document_id", "lot_id", "lot_name"],
         },

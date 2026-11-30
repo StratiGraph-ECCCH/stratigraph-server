@@ -669,8 +669,8 @@ POST /v1/ask
 {"answer": "a layer of brown earth with brick inclusions",
  "answered_by": {"id": "mistral-small:24b", "runs_at": "node",
                  "sovereign": true, "provider": "ollama"},
- "role": "translation", "seconds": 1.84,
- "tokens": {"in": 23, "out": 11}}
+ "role": "translation", "call_ref": "2026-11-30:9f2c1ab4de775031",
+ "seconds": 1.84, "tokens": {"in": 23, "out": 11}}
 ```
 
 **The answer always says who answered.** That is the half of the sovereignty
@@ -709,11 +709,63 @@ the question «how much is this node asking, and how much of it leaves».
 that lists the roles. A role with no model is a 503 saying so. A model named
 by the client and absent from the node's list is a 400. A provider that does
 not answer, or answers something that is not an OpenAI-compatible reply, is a
-502 — and the call is counted all the same. **A role covered only by a third
-party's service is refused for now**, with the model named: calling one takes
-the warning before the call, the provenance in the DTC and the count of what
-it spends, and those three are built together. A call that left before they
-existed would not be an advance, it would be a hole.
+502 — and the call is counted all the same.
+
+### When the model is somebody else's service
+
+A sovereign model is used without ceremony: nothing leaves, and warning about
+it every time would teach people to click through warnings. When the model
+that covers a role is a **third party's service**, the node does not call it
+yet. It answers **409** with what the person must be told:
+
+```json
+{"detail": {
+  "message": "claude-sonnet is a third party's service (anthropic): what you
+              send leaves the ecosystem and is read by whoever runs it. This
+              room holds material still under embargo, deposited by Daniel
+              Tejerina. Repeat the question with `accept_external: true` to
+              go on",
+  "warning": {"external": true, "model": "claude-sonnet",
+              "provider": "anthropic", "room": "saggio-iii",
+              "embargo_holders": ["Daniel Tejerina"]}}}
+```
+
+This is **not a refusal**: a yes is one field away, and repeating the question
+with `accept_external: true` sends it. It is how the node can be sure the
+person knew. The warning travels as a sentence and in pieces, so a client can
+show the sentence or build its own dialog without parsing prose.
+
+**Under embargo the warning is stronger.** When the question is asked in the
+name of a room that still holds embargoed material, the sentence names **who
+deposited it** — read from the room's own register, where the deposit door
+wrote `rights.embargo_until` and the author. The person about to send that
+material somewhere else deserves the name of the person whose work it is.
+
+**A ceiling where the spending is real.** `EM_EXTERNAL_DAILY_MAX` caps how
+many calls a day the node makes to one external model (off by default). Over
+it, the answer is a 429 saying how many were made and that it starts again
+tomorrow — and the refusal is counted too, because it is a thing that
+happened. Local models have no ceiling: there is no spending to cap.
+
+### The receipt, and the provenance of what a model made
+
+Every call leaves a **receipt** in the node, and `POST /v1/ask` returns it as
+`call_ref`. A file a model produced is deposited with it:
+
+```
+POST /v1/rooms/saggio-iii/objects      (multipart: dtc, then file)
+{"profile": "em-bucket-dtc/1", …,
+ "transformation": {"model_call": "2026-11-30:9f2c1ab4de775031"}}
+```
+
+The node then looks the receipt up **among its own** and writes the
+provenance itself: an act of **derivation** whose tool is the model, and, in
+the acquisition's facts, `model`, `model_runs_at`, `model_sovereign`,
+`model_role`, `model_called_by`, `model_called_at` and the `model_call`. A
+provenance a client could write freely is a provenance nobody can check, so
+the node writes what it measured. A receipt it does not remember, or one made
+by another person or in another room's name, is refused — and nothing enters
+the store.
 
 **The keys are the node's.** They are read from the node's secrets
 (`EM_MODEL_KEY_<PROVIDER>`, the provider's name in upper case) and appear in

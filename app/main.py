@@ -6123,6 +6123,11 @@ class AskIn(BaseModel):
     #: a model from this node's list, when the caller has a reason to pick
     model: str = ""
     temperature: Optional[float] = None
+    #: the person has seen the warning and says go on. Needed only when the
+    #: model that covers the role is a third party's service: without it the
+    #: node answers 409 with what must be shown. Not a permission — a receipt
+    #: that somebody was told (E.D., 30 Nov 2026).
+    accept_external: bool = False
 
 
 class AnsweredBy(BaseModel):
@@ -6138,6 +6143,10 @@ class AskOut(BaseModel):
     answer: str
     answered_by: AnsweredBy
     role: str = ""
+    #: THE RECEIPT of this call, kept by the node. A file made from this
+    #: answer is deposited with it (`transformation.model_call`), and the
+    #: deposit door writes the provenance from the node's own record.
+    call_ref: str = ""
     seconds: float = 0.0
     tokens: Dict[str, int] = Field(default_factory=dict)
 
@@ -6182,6 +6191,7 @@ async def ask_a_model(request: Request, body: AskIn = Body(...)) -> AskOut:
     principal = authenticator.require_token(request)
     who = _ws._identity(principal) or ""
     room_id = (body.room or "").strip()
+    holders: List[str] = []
     if room_id:
         # A QUESTION DOES NOT OPEN A ROOM: read it the way the reads do.
         room = await _room_to_read(room_id)
@@ -6190,16 +6200,27 @@ async def ask_a_model(request: Request, body: AskIn = Body(...)) -> AskOut:
             raise HTTPException(
                 status_code=403,
                 detail=f"asking in the name of {room_id} takes a role in that room")
+        # …and the warning is stronger when the room holds material that is
+        # not public yet: the person deserves the name of whoever deposited it.
+        holders = switchboard_module.embargoed_by(getattr(room, "document", None))
     try:
         told = switchboard_module.SWITCHBOARD.ask(
             (body.role or "").strip(), person=who, text=body.text,
             messages=body.messages, room=room_id, wanted=(body.model or "").strip(),
-            temperature=body.temperature)
+            temperature=body.temperature,
+            accept_external=bool(body.accept_external),
+            embargo_holders=holders)
     except switchboard_module.SwitchboardError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message) from None
+        # The warning travels in pieces too, for a client that builds its own
+        # dialog: a thing a person must act on should not need parsing.
+        detail: Any = exc.message
+        if exc.warning:
+            detail = {"message": exc.message, "warning": exc.warning}
+        raise HTTPException(status_code=exc.status, detail=detail) from None
     return AskOut(answer=told["answer"],
                   answered_by=AnsweredBy(**told["answered_by"]),
-                  role=told["role"], seconds=told["seconds"],
+                  role=told["role"], call_ref=told["call_ref"],
+                  seconds=told["seconds"],
                   tokens={"in": told["tokens"]["in"], "out": told["tokens"]["out"]})
 
 

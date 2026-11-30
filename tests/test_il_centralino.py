@@ -83,12 +83,11 @@ def test_un_ruolo_senza_candidati_lo_dice(env):
     assert "transcription" in exc.value.message
 
 
-def test_un_ruolo_coperto_solo_da_un_servizio_esterno_si_rifiuta_col_nome(env):
-    with pytest.raises(sw.SwitchboardError) as exc:
-        sw.choose("long_reasoning", environ=env)
-    assert exc.value.status == 503
-    assert "claude-sonnet" in exc.value.message
-    assert "DTC" in exc.value.message
+def test_un_servizio_esterno_si_sceglie_e_si_segnala(env):
+    """Dal passo 4 un esterno NON si rifiuta: si sceglie e si avvisa prima
+    (E.D., 30 nov 2026). Il rifiuto senza consenso lo prova `ask`."""
+    scelto = sw.choose("long_reasoning", environ=env)
+    assert scelto["id"] == "claude-sonnet" and scelto["runs_at"] == "external"
 
 
 def test_un_modello_fuori_elenco_si_rifiuta(env):
@@ -254,11 +253,15 @@ def test_la_porta_chiede_un_ruolo_e_dice_chi_ha_risposto(client, monkeypatch):
     assert body["answered_by"]["sovereign"] is True
 
 
-def test_la_porta_ripete_la_frase_del_rifiuto(client):
+def test_la_porta_avvisa_prima_di_uscire_e_non_chiama_nessuno(client):
     http, _main = client
     risposta = http.post("/v1/ask", json={"role": "long_reasoning", "text": "x"})
-    assert risposta.status_code == 503
-    assert "claude-sonnet" in risposta.json()["detail"]
+    assert risposta.status_code == 409
+    detail = risposta.json()["detail"]
+    assert "claude-sonnet" in detail["message"]
+    assert detail["warning"]["external"] is True
+    assert detail["warning"]["provider"] == "anthropic"
+    assert sw.LEDGER.rows() == [], "una domanda avvisata non è una domanda fatta"
 
 
 def test_chiedere_nel_nome_di_una_stanza_che_non_esiste_non_la_apre(client):

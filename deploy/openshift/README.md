@@ -168,9 +168,10 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_BACKUP_REGISTER_DIR` | `app/blend_backups.py:352` | `EM_SNAPSHOT_DIR/blend-backup-register` |
 | `EM_ACCREDITED_FILE` | `app/accredited.py:44` | none (no list applied at start) |
 | `EM_MODELS_FILE` | `app/models_catalog.py:53` | none (the node offers no model, and says so) |
-| `EM_USAGE_DIR` | `app/switchboard.py:137` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
-| `EM_MODEL_TIMEOUT` | `app/switchboard.py:316` | `60` seconds |
-| `EM_MODEL_KEY_<PROVIDER>` | `app/switchboard.py:216` | none — **a secret**: the node's key for that provider, built from the entry's `provider:` in upper case (`EM_MODEL_KEY_OLLAMA`). Written here by hand because the name is composed at call time and no scan can see it |
+| `EM_USAGE_DIR` | `app/switchboard.py:149` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
+| `EM_MODEL_TIMEOUT` | `app/switchboard.py:443` | `60` seconds |
+| `EM_EXTERNAL_DAILY_MAX` | `app/switchboard.py:352` | `0` — off. The ceiling on calls to a third party's service, per day and per model: counted always, limited only where there is real spending |
+| `EM_MODEL_KEY_<PROVIDER>` | `app/switchboard.py:228` | none — **a secret**: the node's key for that provider, built from the entry's `provider:` in upper case (`EM_MODEL_KEY_OLLAMA`). Written here by hand because the name is composed at call time and no scan can see it |
 | `EM_PERSONAL_ROOT` | `app/assets.py:719` | none — personal nodes only |
 
 **Identity and people**

@@ -496,3 +496,74 @@ def test_a_register_that_will_not_read_is_not_an_empty_story(client, node,
     told = client.get(f"/v1/rooms/scavo/objects/{ref}/dtc", headers=HEAD)
     assert told.status_code == 503, told.text
     assert "not the same as" in told.json()["detail"]
+
+
+# ── un file fatto da un modello porta il modello, preso dal nodo ─────────────
+
+def _receipt(monkeypatch, **over):
+    """Una ricevuta vera, messa nel magazzino del nodo come la mette una
+    chiamata a `POST /v1/ask`."""
+    from app import switchboard as sw
+
+    store = sw.InMemoryUsageStore()
+    receipts = sw.Receipts(store)
+    monkeypatch.setattr(sw, "RECEIPTS", receipts)
+    record = {"model": "mistral-small:24b", "runs_at": "node", "sovereign": True,
+              "provider": "ollama", "role": "sheet_and_commands",
+              "person": ANNA, "room": "scavo", "at": "2026-11-30T09:00:00Z"}
+    record.update(over)
+    return receipts.put(record)
+
+
+def test_a_file_a_model_made_carries_the_model_the_node_measured(
+        client, node, whoever, monkeypatch):
+    """E.D., 30 novembre 2026: la provenienza nel DTC è obbligatoria per i
+    prodotti di un modello — e la scrive il nodo dalla sua ricevuta, non il
+    cliente dalla sua parola."""
+    whoever(ANNA)
+    ref = _receipt(monkeypatch)
+    answer = deposit(client, record(transformation={"model_call": ref}))
+    assert answer.status_code == 200, answer.text
+    acts = answer.json()["acts"]
+    assert "derivation" in acts
+    told = node["corpus"].read()
+    facts = [((n.get("data") or {})) for n in told.get("nodes") or []]
+    model_said = [f for f in facts if f.get("model")]
+    assert model_said and model_said[0]["model"] == "mistral-small:24b"
+    assert model_said[0]["model_sovereign"] is True
+    assert model_said[0]["model_call"] == ref
+
+
+def test_a_receipt_the_node_does_not_remember_is_refused(client, node, whoever,
+                                                         monkeypatch):
+    whoever(ANNA)
+    _receipt(monkeypatch)
+    answer = deposit(client, record(
+        transformation={"model_call": "2026-11-30:inventata"}))
+    assert answer.status_code == 422
+    assert "not a call this node remembers" in answer.json()["detail"]
+    assert node["assets"].head(_ref(PIXELS)) is None, \
+        "una ricevuta che non regge non lascia byte nel magazzino"
+
+
+def test_a_receipt_of_somebody_else_is_refused(client, node, whoever, monkeypatch):
+    whoever(ANNA)
+    ref = _receipt(monkeypatch, person=CARLA)
+    answer = deposit(client, record(transformation={"model_call": ref}))
+    assert answer.status_code == 422
+    assert "somebody else" in answer.json()["detail"]
+
+
+def test_a_receipt_of_another_room_is_refused(client, node, whoever, monkeypatch):
+    whoever(ANNA)
+    ref = _receipt(monkeypatch, room="un-altro-saggio")
+    answer = deposit(client, record(transformation={"model_call": ref}))
+    assert answer.status_code == 422
+    assert "un-altro-saggio" in answer.json()["detail"]
+
+
+def test_a_deposit_without_a_model_is_unchanged(client, node, whoever):
+    whoever(ANNA)
+    answer = deposit(client, record())
+    assert answer.status_code == 200
+    assert "derivation" not in answer.json()["acts"]

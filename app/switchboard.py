@@ -43,6 +43,7 @@ import pathlib
 import threading
 import time
 import urllib.error
+import uuid
 import urllib.request
 from typing import Any, Dict, List, Optional, Protocol
 
@@ -58,12 +59,19 @@ MESSAGE_MAX_CHARS = 100_000
 
 class SwitchboardError(Exception):
     """Something the caller can fix. Carries the sentence and the HTTP status
-    the door should answer with, so the refusal is written once, here."""
+    the door should answer with, so the refusal is written once, here.
 
-    def __init__(self, status: int, message: str) -> None:
+    `warning` carries the same thing in pieces, for a client that wants to
+    build its own dialog instead of showing the sentence: a refusal a person
+    has to act on should not have to be parsed out of prose.
+    """
+
+    def __init__(self, status: int, message: str,
+                 warning: Optional[Dict[str, Any]] = None) -> None:
         super().__init__(message)
         self.status = status
         self.message = message
+        self.warning = warning or {}
 
 
 # ── il conto, come il magazzino delle prenotazioni ───────────────────────────
@@ -97,8 +105,10 @@ class InMemoryUsageStore:
             self._data[day] = blob
 
     def days(self) -> List[str]:
+        # the receipts live under `<day>.calls` in the same store: they are
+        # records of the same day, not a day of their own
         with self._lock:
-            return sorted(self._data)
+            return sorted(k for k in self._data if not k.endswith(".calls"))
 
 
 class DirectoryUsageStore:
@@ -111,7 +121,7 @@ class DirectoryUsageStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _path(self, day: str) -> pathlib.Path:
-        safe = "".join(c if c.isalnum() or c in "-" else "_" for c in day)
+        safe = "".join(c if c.isalnum() or c in "-." else "_" for c in day)
         return self.root / f"{safe}.usage.json"
 
     def get(self, day: str) -> Optional[Dict[str, Any]]:
@@ -128,8 +138,10 @@ class DirectoryUsageStore:
         tmp.replace(path)
 
     def days(self) -> List[str]:
-        return sorted(p.name[: -len(".usage.json")]
-                      for p in self.root.glob("*.usage.json"))
+        return sorted(name for name in
+                      (p.name[: -len(".usage.json")]
+                       for p in self.root.glob("*.usage.json"))
+                      if not name.endswith(".calls"))
 
 
 def usage_store_from_env(environ: Optional[Dict[str, str]] = None) -> UsageStore:
@@ -243,16 +255,10 @@ def choose(role: str, wanted: str = "",
         raise SwitchboardError(
             503, f"this node offers no model for {role!r}: its manager adds "
                  f"one to the node's list of models")
-    local = [c for c in candidates if c["runs_at"] != "external"]
-    if not local:
-        names = ", ".join(c["id"] for c in candidates)
-        raise SwitchboardError(
-            503, f"the only model this node has for {role!r} is a third "
-                 f"party's service ({names}), and calling one takes the "
-                 f"warning before the call, the provenance in the DTC and the "
-                 f"count of what it spends — which are not built yet. Add a "
-                 f"model that runs on the node's own side, or wait for them")
-    chosen = local[0]
+    # SOVRANI DAVANTI, sempre: `for_role` li ordina già così. Un servizio di
+    # terzi si usa quando è l'unico che copre il ruolo, o quando il cliente lo
+    # nomina — e in tutti e due i casi lo si dice prima (vedi `warning_for`).
+    chosen = candidates[0]
     if not chosen.get("endpoint"):
         raise SwitchboardError(
             503, f"{chosen['id']} is on this node's list but nobody said where "
@@ -289,24 +295,145 @@ def _messages(text: str, messages: Optional[List[Dict[str, str]]]) -> List[Dict[
     return out
 
 
+# ── l'avviso prima, che è un consenso ────────────────────────────────────────
+
+def embargoed_by(document: Optional[Dict[str, Any]], *, today: str = "") -> List[str]:
+    """Who deposited material in this room that is still under embargo.
+
+    Read from the register the deposit door already writes: an attribution act
+    carries `embargo` (a date) and the author. A date in the future means the
+    material is not public yet, and the person who deposited it is the person
+    whose work would leave with the sentence.
+    """
+    when = today or _today()
+    names: List[str] = []
+    for section in (document or {}).get("graphs", {}).values() \
+            if isinstance((document or {}).get("graphs"), dict) else []:
+        if not isinstance(section, dict):
+            continue
+        for node in section.get("nodes") or []:
+            data = (node or {}).get("data") or {}
+            until = str(data.get("embargo") or "").strip()
+            if not until or until <= when:
+                continue
+            who = str(data.get("author_name") or data.get("author") or "").strip()
+            if who and who not in names:
+                names.append(who)
+    return names
+
+
+def warning_for(chosen: Dict[str, Any], *, room: str = "",
+                holders: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
+    """What a person must be told BEFORE a call leaves, or None.
+
+    Only a third party's service earns a warning: with a sovereign model
+    nothing leaves the ecosystem, and warning about it every time would teach
+    people to click through warnings.
+    """
+    if chosen.get("runs_at") != "external":
+        return None
+    provider = chosen.get("provider") or "a third party"
+    sentence = (f"{chosen['id']} is a third party's service ({provider}): what "
+                f"you send leaves the ecosystem and is read by whoever runs it")
+    if holders:
+        sentence += (f". This room holds material still under embargo, deposited "
+                     f"by {', '.join(holders)}")
+    sentence += ". Repeat the question with `accept_external: true` to go on"
+    return {"external": True, "model": chosen["id"], "provider": provider,
+            "room": room, "embargo_holders": list(holders or []),
+            "sentence": sentence}
+
+
+def external_cap(environ: Optional[Dict[str, str]] = None) -> int:
+    """How many external calls this node makes in a day. 0 is off, which is
+    the default: counted always, limited only where there is real spending."""
+    env = environ if environ is not None else os.environ
+    try:
+        return max(0, int((env.get("EM_EXTERNAL_DAILY_MAX") or "0").strip() or 0))
+    except ValueError:
+        return 0
+
+
+# ── le ricevute: la provenienza che il nodo ha MISURATO ──────────────────────
+
+class Receipts:
+    """One record per call, kept with the count.
+
+    The point is the deposit door: a file made by a model is deposited with
+    the `call_ref` of the call that made it, and the node writes the
+    provenance **from its own record** rather than from what the client says.
+    A provenance a client could write freely is a provenance nobody can
+    check.
+    """
+
+    def __init__(self, store: UsageStore) -> None:
+        self.store = store
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _day_of(ref: str) -> str:
+        return ref.split(":", 1)[0] if ":" in ref else ""
+
+    def put(self, record: Dict[str, Any]) -> str:
+        day = record.get("day") or _today()
+        ref = f"{day}:{uuid.uuid4().hex[:16]}"
+        with self._lock:
+            kept = self.store.get(f"{day}.calls") or {}
+            kept[ref] = dict(record, ref=ref)
+            self.store.put(f"{day}.calls", kept)
+        return ref
+
+    def get(self, ref: str) -> Optional[Dict[str, Any]]:
+        day = self._day_of(str(ref or ""))
+        if not day:
+            return None
+        kept = self.store.get(f"{day}.calls") or {}
+        found = kept.get(ref)
+        return dict(found) if isinstance(found, dict) else None
+
+
 class Switchboard:
     """The node's one way to ask a model something."""
 
-    def __init__(self, ledger: Ledger) -> None:
+    def __init__(self, ledger: Ledger, receipts: Optional[Receipts] = None) -> None:
         self.ledger = ledger
+        self.receipts = receipts or Receipts(ledger.store)
 
     def ask(self, role: str, *, person: str, text: str = "",
             messages: Optional[List[Dict[str, str]]] = None, room: str = "",
             wanted: str = "", temperature: Optional[float] = None,
+            accept_external: bool = False,
+            embargo_holders: Optional[List[str]] = None,
             environ: Optional[Dict[str, str]] = None,
             opener: Any = None) -> Dict[str, Any]:
         """Ask the model that covers a role, and count the call.
 
-        Returns `{answer, answered_by: {id, runs_at, sovereign}, seconds,
-        tokens}`. Raises :class:`SwitchboardError` with the sentence.
+        Returns `{answer, answered_by, call_ref, seconds, tokens}`. Raises
+        :class:`SwitchboardError` with the sentence — and, before a call that
+        would leave the ecosystem, with the warning the person must see.
         """
         env = environ if environ is not None else os.environ
         chosen = choose(role, wanted, env)
+        warning = warning_for(chosen, room=room, holders=embargo_holders)
+        if warning and not accept_external:
+            # NOT A REFUSAL: a yes is one field away. It is the only way the
+            # node can be sure the person knew (E.D., 30 Nov 2026).
+            raise SwitchboardError(409, warning["sentence"], warning)
+        if warning:
+            cap = external_cap(env)
+            if cap:
+                made = sum(row["calls"] for row in self.ledger.rows()
+                           if not row["sovereign"]
+                           and row["model"] == chosen["id"])
+                if made >= cap:
+                    self.ledger.note(person=person, room=room, model=chosen["id"],
+                                     role=role, sovereign=False, seconds=0.0,
+                                     failed=True)
+                    raise SwitchboardError(
+                        429, f"this node has already made {made} calls today to "
+                             f"{chosen['id']}, which is its daily ceiling "
+                             f"({cap}). It starts again tomorrow, or its manager "
+                             f"raises EM_EXTERNAL_DAILY_MAX", warning)
         body = _messages(text, messages)
         payload: Dict[str, Any] = {"model": chosen["id"], "messages": body,
                                    "stream": False}
@@ -346,12 +473,24 @@ class Switchboard:
             sovereign=bool(chosen["sovereign"]), seconds=seconds,
             tokens_in=usage.get("prompt_tokens") or 0,
             tokens_out=usage.get("completion_tokens") or 0)
+        # THE RECEIPT, so that a file made from this answer can be deposited
+        # with a provenance the node measured rather than one the client wrote.
+        call_ref = self.receipts.put({
+            "model": chosen["id"], "runs_at": chosen["runs_at"],
+            "sovereign": bool(chosen["sovereign"]),
+            "provider": chosen.get("provider", ""), "role": role,
+            "person": person, "room": room,
+            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "tokens_in": int(usage.get("prompt_tokens") or 0),
+            "tokens_out": int(usage.get("completion_tokens") or 0),
+            "seconds": round(seconds, 3)})
         return {
             "answer": answer,
             "answered_by": {"id": chosen["id"], "runs_at": chosen["runs_at"],
                             "sovereign": bool(chosen["sovereign"]),
                             "provider": chosen.get("provider", "")},
             "role": role,
+            "call_ref": call_ref,
             "seconds": round(seconds, 3),
             "tokens": {"in": int(usage.get("prompt_tokens") or 0),
                        "out": int(usage.get("completion_tokens") or 0)},
@@ -362,4 +501,5 @@ class Switchboard:
 #: the node's one ledger and one switchboard, like the other stores
 USAGE_STORE = usage_store_from_env()
 LEDGER = Ledger(USAGE_STORE)
-SWITCHBOARD = Switchboard(LEDGER)
+RECEIPTS = Receipts(USAGE_STORE)
+SWITCHBOARD = Switchboard(LEDGER, RECEIPTS)
