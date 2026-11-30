@@ -236,6 +236,12 @@ export function openRoom(room, space, root, { operator = true, onClose = null } 
             `<span class="k-faint">${escapeHtml(t("rooms.drawer.yourRole"))}</span>`, roleChip(room.your_role)].join(" "),
     onClose: onClose || (() => void render(root)),
     tabs: [
+      // «DA QUANDO NON GUARDAVI», prima di tutto il resto: chi apre una stanza
+      // vuole sapere che cosa è successo, non chi può entrarci. Il riquadro
+      // c'era nella vecchia pagina Lavorare ed è caduto il 12 novembre 2026 con
+      // `rooms_ui/`, mentre la rotta è rimasta: lo chiedeva Enzo Cocca il 30
+      // novembre, che da pyArchInit vedeva i cambiamenti e dal nodo no.
+      ["changes", t("rooms.tab.changes"), (b) => tabChanges(b, room)],
       ["people", t("rooms.tab.people"), (b, d) => tabPeople(b, d, room, manage)],
       ["invites", t("rooms.tab.invites"), (b, d) => tabInvites(b, d, room, manage)],
       ["vis", t("rooms.tab.visibility"), (b, d) => tabVisibility(b, d, room, manage)],
@@ -243,6 +249,96 @@ export function openRoom(room, space, root, { operator = true, onClose = null } 
       (operator || manage) ? ["life", t("rooms.tab.lifecycle"), (b, d) => tabLife(b, d, room, operator)] : null,
     ].filter(Boolean),
   });
+}
+
+//: Quante unità toccate si disegnano. Duecento righe sono una parete, e una
+//: parete non è un elenco di lavori da fare. Le altre si contano e si dicono:
+//: il numero resta vero, quello che si taglia è lo scorrimento.
+const CHANGES_SHOWN = 20;
+
+//: Le finestre che si possono chiedere. `""` è «non ho mai guardato», che la
+//: rotta tratta come una domanda sui confini e non come «tutto».
+const SINCE_WINDOWS = [
+  ["", "board.changes.never"],
+  ["hour", "board.since.hour"],
+  ["day", "board.since.day"],
+  ["week", "board.since.week"],
+];
+
+function sinceInstant(window) {
+  const hours = { hour: 1, day: 24, week: 24 * 7 }[window];
+  if (!hours) return "";
+  return new Date(Date.now() - hours * 3600 * 1000).toISOString();
+}
+
+/** FIN DOVE LA STANZA SA GUARDARE INDIETRO, in cima e non in fondo.
+ *
+ *  Una scheda che mostra «tre unità nuove» senza dire che oltre quel punto non
+ *  sa più sta dichiarando una memoria che non ha. */
+function horizonLine(changes) {
+  if (!changes.durable) return t("board.horizon.none");
+  const parts = [t("board.horizon.reads", { from: changes.readable_from || "?" })];
+  if (changes.replayable_from && changes.replayable_from !== changes.readable_from) {
+    parts.push(t("board.horizon.replays", { from: changes.replayable_from }));
+  }
+  if (!changes.complete && changes.since) {
+    parts.push(t("board.horizon.short", { from: changes.readable_from || "?" }));
+  }
+  return parts.join(" ");
+}
+
+/** CHE COSA È CAMBIATO NELLA STANZA, letto dal registro e mai rigiocato.
+ *
+ *  Il riquadro viveva nella pagina Lavorare, caduta il 12 novembre 2026 con le
+ *  vecchie facce; la rotta `GET /v1/rooms/{id}/changes` non si è mai mossa, e
+ *  la leggono tutti quelli che hanno un ruolo nella stanza. Qui torna dove la
+ *  stanza si apre adesso, con lo stesso confine dichiarato di allora.
+ */
+async function tabChanges(body, room) {
+  const id = encodeURIComponent(room.room_id);
+  const paint = async (window) => {
+    body.innerHTML = `<p class="k-faint">…</p>`;
+    let changes;
+    try {
+      const since = sinceInstant(window);
+      changes = await api.get(`/rooms/${id}/changes`
+        + (since ? `?since=${encodeURIComponent(since)}` : ""));
+    } catch (error) {
+      body.innerHTML = `<p class="k-note">${escapeHtml(error.message)}</p>`;
+      return;
+    }
+    const units = changes.units || [];
+    const shown = units.slice(0, CHANGES_SHOWN);
+    const beyond = units.length - shown.length;
+    const rows = shown.map((unit) => {
+      const what = (unit.what || [])
+        .map((w) => (w.times > 1 ? `${w.said} ×${w.times}` : w.said)).join(", ");
+      return `<div class="k-li"><div><b>${escapeHtml(unit.id)}</b>
+        <small>${escapeHtml(what)}</small></div>
+        <span class="k-faint">${escapeHtml((unit.authors || []).join(" "))} ${escapeHtml(unit.last_at || "")}</span></div>`;
+    }).join("");
+    const nothing = `<div class="k-li"><span class="k-faint">${escapeHtml(
+      changes.since ? t("board.changes.none") : t("board.changes.never"))}</span></div>`;
+    const more = (beyond > 0 || changes.truncated)
+      ? `<p class="k-note">${escapeHtml(t("board.changes.more",
+          { n: beyond + (changes.truncated ? "+" : "") }))}</p>` : "";
+    body.innerHTML = `
+      <p class="k-note">${escapeHtml(horizonLine(changes))}</p>
+      <div class="k-form"><select id="k-since" aria-label="${escapeHtml(t("rooms.tab.changes"))}">
+        ${SINCE_WINDOWS.map(([value, key]) =>
+          `<option value="${value}" ${value === window ? "selected" : ""}>${escapeHtml(t(key))}</option>`).join("")}
+      </select>
+      <span class="k-faint">${escapeHtml(changes.since
+        ? t("board.since.note", { n: changes.operations, from: changes.since })
+        : "")}</span></div>
+      <div class="k-list">${rows || nothing}</div>
+      ${more}
+      <p class="k-note">${escapeHtml(t("board.changes.whence"))}</p>`;
+    body.querySelector("#k-since").addEventListener("change", (event) => {
+      void paint(event.target.value);
+    });
+  };
+  await paint("day");
 }
 
 async function tabPeople(body, drawerCtl, room, manage) {
