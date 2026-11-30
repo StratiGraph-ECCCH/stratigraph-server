@@ -53,6 +53,25 @@ FORMALISMS = ("dtc", "prov-o", "other")
 #: does not pretend to stream a lot that needs resuming.
 SINGLE_POST_LIMIT = 64 * 1024 * 1024
 
+def _too_big(room_id: str) -> str:
+    """Il rifiuto per un deposito troppo grande — e la strada intera.
+
+    Un 413 che nomina solo la porta dei pezzi manda i byte e lascia a terra la
+    storia: chi deposita si ritrova il file nel nodo e nessun atto che dica di
+    chi è, con che licenza e da dove viene. Le due metà si dicono insieme
+    perché insieme si fanno.
+    """
+    quanto = (f"{SINGLE_POST_LIMIT // (1024 * 1024)} MiB"
+              if SINGLE_POST_LIMIT >= 1024 * 1024
+              else f"{SINGLE_POST_LIMIT} bytes")
+    return (f"over {quanto} this door does not take a deposit in one piece, and "
+            f"the road has two halves. The bytes go through "
+            f"POST /v1/rooms/{room_id}/uploads, which resumes after a cut; then "
+            f"the story comes back to POST /v1/rooms/{room_id}/objects as the "
+            f"record ALONE (application/json), with `object.sha256` naming the "
+            f"bytes the node now holds. The acts it leaves are the same ones.")
+
+
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _URI = re.compile(r"^https?://\S+$", re.I)
 _DOI = re.compile(r"^(doi:)?10\.\d{4,9}/\S+$", re.I)
@@ -313,13 +332,19 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
 
     # THE CEILING FIRST, from the length the client declares: refusing after
     # reading 2 GB is not refusing, it is reading 2 GB and then saying no.
+    #
+    # …and only when BYTES TRAVEL. Measured on 30 November 2026 while proving
+    # the long road: the check read the request's length whatever its shape, so
+    # a record-ALONE deposit — the second half of that very road — was refused
+    # for being longer than a ceiling that is about a file. At 64 MiB nobody
+    # would ever have met it; it was wrong all the same, because what this
+    # ceiling measures is the file and not the request.
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     declared_length = request.headers.get("content-length") or ""
-    if declared_length.isdigit() and int(declared_length) > SINGLE_POST_LIMIT:
-        raise HTTPException(
-            status_code=413,
-            detail=(f"over {SINGLE_POST_LIMIT // (1024 * 1024)} MiB this door does "
-                    f"not take a deposit in one piece: send the bytes through "
-                    f"POST /v1/rooms/{room_id}/uploads, which resumes"))
+    if (content_type == "multipart/form-data"
+            and declared_length.isdigit()
+            and int(declared_length) > SINGLE_POST_LIMIT):
+        raise HTTPException(status_code=413, detail=_too_big(room_id))
 
     # THE ROLE SECOND, before any body: a caller who may not write must not cost
     # a disk write either.
@@ -329,7 +354,6 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
             status_code=403,
             detail=f"depositing in {room_id} takes editor or above")
 
-    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     upload = None
     if content_type == "multipart/form-data":
         form = await request.form()
@@ -402,12 +426,8 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                         break
                     size += len(chunk)
                     if size > SINGLE_POST_LIMIT:
-                        raise HTTPException(
-                            status_code=413,
-                            detail=(f"over {SINGLE_POST_LIMIT // (1024 * 1024)} MiB "
-                                    f"this door does not take a deposit in one "
-                                    f"piece: send the bytes through "
-                                    f"POST /v1/rooms/{room_id}/uploads, which resumes"))
+                        raise HTTPException(status_code=413,
+                                            detail=_too_big(room_id))
                     hasher.update(chunk)
                     out.write(chunk)
             if not size:

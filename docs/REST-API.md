@@ -597,6 +597,47 @@ answer: `Deprecation: true`, a `Link` naming this route as its successor, and
 `X-EM-Removed-In: 1.8`. Measured in versions and not in months, because a date
 is a promise about calendars and a version is a promise about this software.
 
+### A file too big for one request, and its story
+
+Above 64 MiB this door refuses, because reading two gigabytes before saying no
+is not saying no. The road then has **two halves, and both of them matter**:
+sending the bytes and leaving the story. A refusal that named only the first
+would hand somebody a node full of files nobody can account for.
+
+```bash
+# 1 · open the session: how big, what it is, and the digest you expect
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{"size": 734003200, "media_type": "image/tiff", "sha256": "<hex>"}' \
+     "$NODE/v1/rooms/scavo/uploads"
+
+# 2 · send the pieces. After a cut, ask where the server is and resume there
+curl -s -I -H "Authorization: Bearer $TOKEN" "$NODE/v1/rooms/scavo/uploads/$ID"
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" \
+     -H "Upload-Offset: 268435456" --data-binary @piece-2 \
+     "$NODE/v1/rooms/scavo/uploads/$ID"
+
+# 3 · the story, as the record ALONE, naming the bytes the node now holds
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{"profile":"em-bucket-dtc/1","formalism":"dtc",
+          "object":{"name":"ortofoto.tif","media_type":"image/tiff","sha256":"<hex>"},
+          "who":{"author":"Anna Rossi","author_orcid":"0000-0002-1825-0097"},
+          "source":{"dtc_kind":"ingest"},"rights":{"license":"CC-BY-4.0"},
+          "target":{"room":"scavo","lot_name":"Volo del 12"}}' \
+     "$NODE/v1/rooms/scavo/objects"
+```
+
+The third step leaves **the same acts** as a deposit made in one piece: the
+file, whose it is and under which licence, and the lot that brought it in. The
+answer carries `created: false`, because the bytes were already here and the
+record is what was missing.
+
+Nothing is stored until the last byte arrives and its digest checks out: a
+mismatch discards the upload rather than keeping bytes that are not the file.
+And a record naming bytes the node does not hold is a **404** — a record about
+absent bytes describes nothing.
+
 ## The next free number, kept aside
 
 Decision of E.D., 30 November 2026. On an excavation the next number of a unit
