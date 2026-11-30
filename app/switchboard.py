@@ -105,10 +105,11 @@ class InMemoryUsageStore:
             self._data[day] = blob
 
     def days(self) -> List[str]:
-        # the receipts live under `<day>.calls` in the same store: they are
-        # records of the same day, not a day of their own
+        # the receipts live under `<day>.calls` and the jobs under `jobs` in
+        # the same store: they are records about days, not days of their own
         with self._lock:
-            return sorted(k for k in self._data if not k.endswith(".calls"))
+            return sorted(k for k in self._data
+                          if not k.endswith(".calls") and k != "jobs")
 
 
 class DirectoryUsageStore:
@@ -141,7 +142,7 @@ class DirectoryUsageStore:
         return sorted(name for name in
                       (p.name[: -len(".usage.json")]
                        for p in self.root.glob("*.usage.json"))
-                      if not name.endswith(".calls"))
+                      if not name.endswith(".calls") and name != "jobs")
 
 
 def usage_store_from_env(environ: Optional[Dict[str, str]] = None) -> UsageStore:
@@ -216,6 +217,117 @@ class Ledger:
                         "role": role, "sovereign": standing == "sovereign",
                         **row})
         return out
+
+
+# ── i lavori: un recinto per un giro, non un budget mensile ──────────────────
+
+#: Un lavoro aperto e dimenticato non resta aperto per sempre.
+JOB_TTL_SECONDS = 7 * 24 * 60 * 60
+
+
+class Jobs:
+    """A declared piece of work, with a ceiling it cannot pass.
+
+    E.D., 30 November 2026: «for StratiMiner the ceiling is PER JOB: before it
+    starts, the switchboard estimates the cost of the round and asks *shall I
+    go on?*. A monthly budget is a surprise that arrives on the wrong day.»
+
+    The **estimate** and the question belong to whoever knows the round and
+    has the person in front of them. What the node owes is the **fence**: a
+    job declared with its ceiling, a count that goes down with every call, and
+    a clear refusal when the round has spent what it had — so a job that goes
+    wrong stops itself instead of being discovered at the end of the month.
+    """
+
+    def __init__(self, store: UsageStore) -> None:
+        self.store = store
+        self._lock = threading.Lock()
+
+    def _read(self) -> Dict[str, Any]:
+        record = self.store.get("jobs") or {}
+        return record if isinstance(record, dict) else {}
+
+    def _alive(self, record: Dict[str, Any], now: float) -> Dict[str, Any]:
+        return {jid: job for jid, job in record.items()
+                if float(job.get("expires") or 0) > now and not job.get("closed")}
+
+    def open(self, *, name: str, person: str, what: str = "",
+             max_calls: int = 0, max_tokens: int = 0) -> Dict[str, Any]:
+        if max_calls <= 0 and max_tokens <= 0:
+            raise SwitchboardError(
+                400, "a job needs a ceiling: `max_calls`, `max_tokens`, or "
+                     "both. A job without one is not a fence, it is a hope")
+        now = time.time()
+        job = {"id": uuid.uuid4().hex[:16], "name": str(name or "")[:120],
+               "what": str(what or "")[:500], "person": person,
+               "max_calls": int(max_calls), "max_tokens": int(max_tokens),
+               "calls": 0, "tokens": 0, "since": now,
+               "expires": now + JOB_TTL_SECONDS, "closed": False}
+        with self._lock:
+            record = self._alive(self._read(), now)
+            record[job["id"]] = job
+            self.store.put("jobs", record)
+        return dict(job)
+
+    def get(self, job_id: str) -> Optional[Dict[str, Any]]:
+        job = self._alive(self._read(), time.time()).get(str(job_id))
+        return dict(job) if job else None
+
+    def mine(self, person: str, *, everybody: bool = False) -> List[Dict[str, Any]]:
+        jobs = self._alive(self._read(), time.time()).values()
+        return sorted((dict(j) for j in jobs
+                       if everybody or j.get("person") == person),
+                      key=lambda j: j.get("since") or 0)
+
+    def close(self, job_id: str) -> bool:
+        with self._lock:
+            record = self._read()
+            job = record.get(str(job_id))
+            if not job:
+                return False
+            job["closed"] = True
+            self.store.put("jobs", record)
+            return True
+
+    def room_left(self, job_id: str, person: str) -> Dict[str, Any]:
+        """The job, if this person may spend from it and it has room left.
+
+        Raises :class:`SwitchboardError` with the sentence otherwise — the
+        refusal says what the ceiling was and what has been spent, because
+        «quota exceeded» tells somebody nothing about what to do next.
+        """
+        job = self.get(job_id)
+        if not job:
+            raise SwitchboardError(
+                400, f"{job_id!r} is not an open job of this node: open one "
+                     f"with POST /v1/ask/jobs, or leave `job` out")
+        if job["person"] != person:
+            raise SwitchboardError(
+                403, "that job belongs to somebody else: a ceiling is spent by "
+                     "whoever declared it")
+        if job["max_calls"] and job["calls"] >= job["max_calls"]:
+            raise SwitchboardError(
+                429, f"the job {job['name']!r} has made its {job['max_calls']} "
+                     f"calls: it stops here. Open another job with a new "
+                     f"ceiling if the round is worth going on with")
+        if job["max_tokens"] and job["tokens"] >= job["max_tokens"]:
+            raise SwitchboardError(
+                429, f"the job {job['name']!r} has spent its "
+                     f"{job['max_tokens']} tokens ({job['tokens']}): it stops "
+                     f"here. Open another job with a new ceiling if the round "
+                     f"is worth going on with")
+        return job
+
+    def spend(self, job_id: str, *, calls: int = 1, tokens: int = 0) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            record = self._read()
+            job = record.get(str(job_id))
+            if not job:
+                return None
+            job["calls"] = int(job.get("calls") or 0) + int(calls)
+            job["tokens"] = int(job.get("tokens") or 0) + int(tokens)
+            self.store.put("jobs", record)
+            return dict(job)
 
 
 # ── la chiamata ──────────────────────────────────────────────────────────────
@@ -395,14 +507,16 @@ class Receipts:
 class Switchboard:
     """The node's one way to ask a model something."""
 
-    def __init__(self, ledger: Ledger, receipts: Optional[Receipts] = None) -> None:
+    def __init__(self, ledger: Ledger, receipts: Optional[Receipts] = None,
+                 jobs: Optional[Jobs] = None) -> None:
         self.ledger = ledger
         self.receipts = receipts or Receipts(ledger.store)
+        self.jobs = jobs or Jobs(ledger.store)
 
     def ask(self, role: str, *, person: str, text: str = "",
             messages: Optional[List[Dict[str, str]]] = None, room: str = "",
             wanted: str = "", temperature: Optional[float] = None,
-            accept_external: bool = False,
+            accept_external: bool = False, job: str = "",
             embargo_holders: Optional[List[str]] = None,
             environ: Optional[Dict[str, str]] = None,
             opener: Any = None) -> Dict[str, Any]:
@@ -414,6 +528,11 @@ class Switchboard:
         """
         env = environ if environ is not None else os.environ
         chosen = choose(role, wanted, env)
+        # IL RECINTO DEL LAVORO, prima di scegliere se uscire: un giro che ha
+        # finito quello che aveva si ferma qui, e il rifiuto dice quanto era il
+        # tetto e quanto si è speso.
+        if job:
+            self.jobs.room_left(job, person)
         warning = warning_for(chosen, room=room, holders=embargo_holders)
         if warning and not accept_external:
             # NOT A REFUSAL: a yes is one field away. It is the only way the
@@ -473,6 +592,12 @@ class Switchboard:
             sovereign=bool(chosen["sovereign"]), seconds=seconds,
             tokens_in=usage.get("prompt_tokens") or 0,
             tokens_out=usage.get("completion_tokens") or 0)
+        spent = None
+        if job:
+            spent = self.jobs.spend(
+                job, calls=1,
+                tokens=int(usage.get("prompt_tokens") or 0)
+                + int(usage.get("completion_tokens") or 0))
         # THE RECEIPT, so that a file made from this answer can be deposited
         # with a provenance the node measured rather than one the client wrote.
         call_ref = self.receipts.put({
@@ -495,6 +620,7 @@ class Switchboard:
             "tokens": {"in": int(usage.get("prompt_tokens") or 0),
                        "out": int(usage.get("completion_tokens") or 0)},
             "counted": counted,
+            "job": spent,
         }
 
 
@@ -502,4 +628,5 @@ class Switchboard:
 USAGE_STORE = usage_store_from_env()
 LEDGER = Ledger(USAGE_STORE)
 RECEIPTS = Receipts(USAGE_STORE)
-SWITCHBOARD = Switchboard(LEDGER, RECEIPTS)
+JOBS = Jobs(USAGE_STORE)
+SWITCHBOARD = Switchboard(LEDGER, RECEIPTS, JOBS)

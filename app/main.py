@@ -6124,6 +6124,10 @@ class AskIn(BaseModel):
     #: a model from this node's list, when the caller has a reason to pick
     model: str = ""
     temperature: Optional[float] = None
+    #: the declared job this call belongs to, when there is one: the node
+    #: counts it down and refuses when the round has spent what it had
+    #: (E.D., 30 Nov 2026 — «the ceiling is per job»).
+    job: str = ""
     #: the person has seen the warning and says go on. Needed only when the
     #: model that covers the role is a third party's service: without it the
     #: node answers 409 with what must be shown. Not a permission — a receipt
@@ -6210,6 +6214,7 @@ async def ask_a_model(request: Request, body: AskIn = Body(...)) -> AskOut:
             messages=body.messages, room=room_id, wanted=(body.model or "").strip(),
             temperature=body.temperature,
             accept_external=bool(body.accept_external),
+            job=(body.job or "").strip(),
             embargo_holders=holders)
     except switchboard_module.SwitchboardError as exc:
         # The warning travels in pieces too, for a client that builds its own
@@ -6223,6 +6228,113 @@ async def ask_a_model(request: Request, body: AskIn = Body(...)) -> AskOut:
                   role=told["role"], call_ref=told["call_ref"],
                   seconds=told["seconds"],
                   tokens={"in": told["tokens"]["in"], "out": told["tokens"]["out"]})
+
+
+class JobIn(BaseModel):
+    """A declared round of work, with the fence it cannot pass."""
+
+    name: str = Field(description="what to call this round, for a person")
+    what: str = Field(default="", description="what it is doing")
+    max_calls: int = Field(default=0, description="how many calls at most")
+    max_tokens: int = Field(default=0, description="how many tokens at most")
+
+
+class JobOut(BaseModel):
+    id: str
+    name: str = ""
+    what: str = ""
+    person: str = ""
+    max_calls: int = 0
+    max_tokens: int = 0
+    calls: int = 0
+    tokens: int = 0
+    since: float = 0.0
+    expires: float = 0.0
+    closed: bool = False
+
+
+class JobsOut(BaseModel):
+    jobs: List[JobOut] = Field(default_factory=list)
+    everybody: bool = False
+
+
+@v1.post("/ask/jobs", summary="Declare a round of work, with the ceiling it cannot pass",
+         response_model=JobOut, tags=["node"])
+def open_job(request: Request, body: JobIn = Body(...)) -> JobOut:
+    """Open a job: a round of work with a ceiling in calls, in tokens, or both.
+
+    **The ceiling is per job, never per month** (E.D., 30 November 2026): a
+    monthly budget is a surprise that arrives on the wrong day. The estimate
+    and the «shall I go on?» belong to whoever knows the round and has the
+    person in front of them — StratiMiner does both. What the node owes is the
+    fence, so a round that goes wrong stops itself instead of being discovered
+    at the end of the month.
+
+    A job is spent by the person who declared it, and one nobody closes
+    expires by itself.
+    """
+    principal = authenticator.require_token(request)
+    who = _ws._identity(principal) or ""
+    try:
+        made = switchboard_module.SWITCHBOARD.jobs.open(
+            name=body.name, person=who, what=body.what,
+            max_calls=int(body.max_calls or 0),
+            max_tokens=int(body.max_tokens or 0))
+    except switchboard_module.SwitchboardError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from None
+    return JobOut(**made)
+
+
+@v1.get("/ask/jobs", summary="The rounds of work you have open", response_model=JobsOut,
+        tags=["node"])
+def list_jobs(request: Request,
+              everybody: bool = Query(default=False, description="the whole node (operators)")) -> JobsOut:
+    """Your open jobs and what is left of them. An operator may ask for the
+    node's, which is the question «what is running here right now»."""
+    principal = authenticator.require_token(request)
+    who = _ws._identity(principal) or ""
+    is_op = ops.is_operator(principal)
+    if everybody and not is_op:
+        raise HTTPException(status_code=403,
+                            detail="the node's jobs are for operators; yours are here without `everybody`")
+    return JobsOut(everybody=bool(everybody),
+                   jobs=[JobOut(**j) for j in
+                         switchboard_module.SWITCHBOARD.jobs.mine(
+                             who, everybody=bool(everybody))])
+
+
+@v1.get("/ask/jobs/{job_id}", summary="One round of work: what it has spent and what is left",
+        response_model=JobOut, tags=["node"])
+def one_job(job_id: str, request: Request) -> JobOut:
+    """What this job has spent and what is left. Yours, or any if you look
+    after the node."""
+    principal = authenticator.require_token(request)
+    who = _ws._identity(principal) or ""
+    job = switchboard_module.SWITCHBOARD.jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404,
+                            detail=f"{job_id!r} is not an open job of this node")
+    if job["person"] != who and not ops.is_operator(principal):
+        raise HTTPException(status_code=403,
+                            detail="that job belongs to somebody else")
+    return JobOut(**job)
+
+
+@v1.delete("/ask/jobs/{job_id}", summary="Close a round of work", response_model=JobOut,
+           tags=["node"])
+def close_job(job_id: str, request: Request) -> JobOut:
+    """Close a job. What it spent stays in the count; it just takes no more."""
+    principal = authenticator.require_token(request)
+    who = _ws._identity(principal) or ""
+    job = switchboard_module.SWITCHBOARD.jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404,
+                            detail=f"{job_id!r} is not an open job of this node")
+    if job["person"] != who and not ops.is_operator(principal):
+        raise HTTPException(status_code=403,
+                            detail="that job belongs to somebody else")
+    switchboard_module.SWITCHBOARD.jobs.close(job_id)
+    return JobOut(**{**job, "closed": True})
 
 
 @v1.get("/ask/usage", summary="How much was asked of the models, and of which ones",

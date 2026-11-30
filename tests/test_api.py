@@ -257,6 +257,10 @@ def test_the_openapi_schema_is_served():
                       # stated idempotently and taken back the same way. It is a
                       # setting beside the room, never a study.
                       ("PUT", "/v1/rooms/{room_id}/mcp"),
+                      # A job is a FENCE somebody declared and may take down:
+                      # its DELETE closes a round of work, it removes no record
+                      # (what the round spent stays in the count).
+                      ("DELETE", "/v1/ask/jobs/{job_id}"),
                       ("PUT", "/v1/rooms/{room_id}/members/{orcid}"),
                       ("DELETE", "/v1/rooms/{room_id}/members/{orcid}"),
                       # …and the group registry, which is the same KIND of

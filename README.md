@@ -222,6 +222,10 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |
 | `POST /v1/ask` | Ask the model that covers a role, and count the call *(node)* | yes |
 | `GET /v1/ask/usage` | How much was asked of the models, and of which ones *(node)* | yes |
+| `POST /v1/ask/jobs` | Declare a round of work, with the ceiling it cannot pass *(node)* | yes |
+| `GET /v1/ask/jobs` | The rounds of work you have open *(node)* | yes |
+| `GET /v1/ask/jobs/{job_id}` | One round of work: what it has spent and what is left *(node)* | yes |
+| `DELETE /v1/ask/jobs/{job_id}` | Close a round of work *(node)* | yes |
 | `POST /v1/mcp` | The node's MCP surface: the rooms you work in, for an assistant *(node)* | yes |
 | `GET /v1/rooms/{room_id}/proposals` | What an assistant would write in this room, waiting for a person *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/proposals/{proposal_id}` | Confirm a proposal, or throw it away *(rooms)* | yes |

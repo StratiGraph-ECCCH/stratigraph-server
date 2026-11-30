@@ -747,6 +747,37 @@ it, the answer is a 429 saying how many were made and that it starts again
 tomorrow — and the refusal is counted too, because it is a thing that
 happened. Local models have no ceiling: there is no spending to cap.
 
+### A ceiling for one round of work
+
+«For StratiMiner the ceiling is **per job**: before it starts, the switchboard
+estimates the cost of the round and asks *shall I go on?*. A monthly budget is
+a surprise that arrives on the wrong day» (E.D., 30 November 2026).
+
+The estimate and the question belong to whoever knows the round and has the
+person in front of them. What the node owes is the **fence**:
+
+```
+POST /v1/ask/jobs
+{"name": "Spadzista — 2101 finds", "what": "mapping descriptors",
+ "max_calls": 400, "max_tokens": 900000}
+```
+
+Then every call that names the job (`"job": "<id>"` on `POST /v1/ask`) counts
+down against it, and the answer carries what is left. When the round has spent
+what it had, the next call is refused with a sentence saying what the ceiling
+was, what was spent, and that another job with a new ceiling opens if the
+round is worth going on with — because «quota exceeded» tells nobody what to
+do next. The refusal is counted like everything else.
+
+A job is spent by the person who declared it. `GET /v1/ask/jobs` lists yours,
+`GET /v1/ask/jobs/{id}` says what is left, `DELETE` closes it, and one nobody
+closes expires by itself after a week. What a closed job spent stays in the
+count: closing a fence does not unspend what went through it.
+
+The node's daily ceiling on external services and a job's ceiling answer two
+different questions — «how much leaves this node» and «how much does this
+round spend» — so a call passes only if it passes both.
+
 ### The receipt, and the provenance of what a model made
 
 Every call leaves a **receipt** in the node, and `POST /v1/ask` returns it as
@@ -845,6 +876,10 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |
 | `POST /v1/ask` | Ask the model that covers a role, and count the call *(node)* | yes |
 | `GET /v1/ask/usage` | How much was asked of the models, and of which ones *(node)* | yes |
+| `POST /v1/ask/jobs` | Declare a round of work, with the ceiling it cannot pass *(node)* | yes |
+| `GET /v1/ask/jobs` | The rounds of work you have open *(node)* | yes |
+| `GET /v1/ask/jobs/{job_id}` | One round of work: what it has spent and what is left *(node)* | yes |
+| `DELETE /v1/ask/jobs/{job_id}` | Close a round of work *(node)* | yes |
 | `POST /v1/mcp` | The node's MCP surface: the rooms you work in, for an assistant *(node)* | yes |
 | `GET /v1/rooms/{room_id}/proposals` | What an assistant would write in this room, waiting for a person *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/proposals/{proposal_id}` | Confirm a proposal, or throw it away *(rooms)* | yes |
