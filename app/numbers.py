@@ -44,12 +44,17 @@ volte.
 ## La regola che legge il numero da un nome
 
 La testa (`US 12`, `USM-3`) la legge s3Dgraphy (`number_of_name`), che è dove
-quella regola vive per tutti. Il nome composto dell'importer (`1.US2`,
-`1.1.USM12`, dove davanti c'è il luogo) e la chiave «tipo + numero + area» oggi
-stanno in StratiField (`app/tools.py`) e qui: sono due copie, e due copie
-divergono. Il posto giusto è s3Dgraphy accanto a `number_of_name`, al suo
-prossimo rilascio; queste funzioni sono scritte per potersi spostare così come
-sono.
+quella regola vive per tutti. **E dal 30 novembre 2026, con la dev150, ci
+vivono anche le altre tre**: il nome composto dell'importer (`1.US2`,
+`1.1.USM12`, dove davanti c'è il luogo), l'area di un'unità e la chiave «tipo +
+numero + area». Erano scritte due volte, qui e in StratiField, ed era la terza
+volta che qualcuno le riallineava a mano.
+
+Quello che resta qui sono tre righe di delega e un ripiego: la libreria si
+chiede, e se un nodo monta una s3Dgraphy più vecchia della dev150 la copia
+locale risponde al posto suo. Il ripiego si toglie il giorno in cui nessun
+nodo monta più una s3Dgraphy di prima — non prima, perché un nodo da campo si
+aggiorna quando torna in rete.
 """
 
 from __future__ import annotations
@@ -94,17 +99,29 @@ def _head(name: Any) -> Tuple[str, str]:
     return str(verdict.get("code") or ""), str(verdict.get("number") or "")
 
 
+#: LA LIBRERIA PRIMA, LA COPIA DOPO (30 nov 2026). Dalla dev150 le tre regole
+#: stanno in s3Dgraphy, dove devono stare; qui resta la delega e un ripiego per
+#: un nodo che monta una s3Dgraphy più vecchia. Il ripiego è il codice di
+#: prima, parola per parola: due risposte diverse sarebbero peggio di una copia.
+try:                                   # pragma: no cover - dipende dal pacchetto
+    from s3dgraphy import (area_of_unit as _area_of_unit,
+                           name_number as _name_number,
+                           unit_key as _unit_key)
+except ImportError:                    # pragma: no cover
+    _area_of_unit = _name_number = _unit_key = None
+
+
 def name_number(name: Any) -> Tuple[str, str, str]:
     """`(codice, numero, prefisso)` dal nome composto dell'importer: `1.US2` →
     `("US", "2", "1")`, `1.1.USM12` → `("USM", "12", "1.1")`. Un nome senza
     prefisso non è un nome dell'importer, e `("", "", "")` vuol dire che il
     nome non dice un'unità numerata: non si indovina."""
+    if _name_number is not None:
+        return _name_number(name)
     text = str(name if name is not None else "").strip()
     if "." not in text:
         return "", "", ""
     prefix = text.rsplit(".", 1)[0].strip()
-    # il nome INTERO alla libreria, come fa StratiField: `number_of_name`
-    # legge anche la forma col luogo davanti (misurato: `1.US2` → US 2)
     code, number = _head(text)
     if not prefix or not number:
         return "", "", ""
@@ -117,6 +134,8 @@ def area_of_unit(node: Dict[str, Any], nodes: Dict[str, Dict[str, Any]],
     (`is_in_location` verso un gruppo di luoghi con `data.level = "area"`), e
     in mancanza il primo componente del prefisso del nome composto
     (`1.1.US1` → `1`). `""` quando l'unità non dice in che area sta."""
+    if _area_of_unit is not None:
+        return _area_of_unit(node, nodes, edges)
     nid = str((node or {}).get("id") or "")
     for e in edges or ():
         if e.get("edge_type") != "is_in_location" or str(e.get("source")) != nid:
@@ -133,6 +152,8 @@ def unit_key(node: Dict[str, Any], area: str = "") -> Tuple[str, str, str]:
     """La chiave di un'unità: `(tipo, numero, area)`. Due unità sono in
     conflitto quando hanno la stessa chiave — `1.US2` e `2.US2` non lo sono.
     `("", "", "")` per un'unità senza numero."""
+    if _unit_key is not None:
+        return _unit_key(node, area)
     code, number, _prefix = name_number((node or {}).get("name"))
     if not number:
         code, number = _head((node or {}).get("name"))
