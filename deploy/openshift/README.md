@@ -158,6 +158,7 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_ACL_DIR` | `app/access.py:299` | `EM_SNAPSHOT_DIR` |
 | `EM_INVITE_DIR` | `app/invites.py:240` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
 | `EM_PEOPLE_DIR` | `app/people.py:195` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
+| `EM_NUMBERS_DIR` | `app/numbers.py:258` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
 | `EM_NODE_KEY_FILE` | `app/transfer.py:67` | `<people dir>/node-key.pem` |
 | `EM_CORPUS_DIR` | `app/corpus.py:219` | `EM_SNAPSHOT_DIR` (only without S3) |
 | `EM_ASSET_HOMES_DIR` | `app/asset_homes.py:364` | `EM_SNAPSHOT_DIR/asset-homes` |

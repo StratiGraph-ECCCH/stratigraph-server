@@ -43,6 +43,7 @@ from .auth import authenticator
 from .identity import identity_of, signature_auth
 from . import keeping
 from . import holds as holds_module
+from . import numbers as numbers_module
 from . import presence
 from .rooms import RoomInTrash, RoomRegistry, now_iso
 from .store import store_from_env
@@ -584,6 +585,8 @@ async def room_socket(websocket: WebSocket, room_id: str,
                             # una prenotazione senza segno
                             "holds": True,
                             "holds_ttl_seconds": holds_module.TTL_SECONDS,
+                            "numbers": True,
+                            "numbers_ttl_seconds": numbers_module.TTL_SECONDS,
                             "accepts_commands": False}, source="em-server"))
     await _send(websocket, envelope("snapshot", {
                             "doc": room.document,
@@ -805,6 +808,10 @@ async def _handle(room, member, websocket: WebSocket, message: Dict[str, Any],
         await _layout(room, member, websocket, message, payload, author)
         return
 
+    if kind == "number":
+        await _number(room, member, websocket, payload, author)
+        return
+
     if kind == "hold":
         await _hold(room, member, websocket, payload, author)
         return
@@ -864,6 +871,8 @@ async def _handle(room, member, websocket: WebSocket, message: Dict[str, Any],
             "layout_folded": True,
             "holds": True,
             "holds_ttl_seconds": holds_module.TTL_SECONDS,
+            "numbers": True,
+            "numbers_ttl_seconds": numbers_module.TTL_SECONDS,
             "keeping": _keeping_info(room)}, source="em-server"))
         if not member.saves_itself:
             # Un client che si è appena tolto la responsabilità può avere
@@ -879,10 +888,71 @@ async def _handle(room, member, websocket: WebSocket, message: Dict[str, Any],
         return
 
 
+def _numbers_frame(room) -> Dict[str, Any]:
+    return envelope("numbers",
+                    {"numbers": numbers_module.RESERVATIONS.alive(
+                        room.room_id, getattr(room, "document", None)),
+                     "ttl_seconds": numbers_module.TTL_SECONDS},
+                    source="em-server")
+
+
 def _holds_frame(room) -> Dict[str, Any]:
     return envelope("holds", {"holds": room.holds.alive(),
                               "ttl_seconds": holds_module.TTL_SECONDS},
                     source="em-server")
+
+
+async def _number(room, member, websocket: WebSocket, payload: Dict[str, Any],
+                  author: Optional[str]) -> None:
+    """`number` — chiedere il prossimo libero, tenerne uno, lasciarlo
+    (`app/numbers.py`, 30 nov 2026).
+
+    Lo stesso giro delle prese dei `.blend`: il ruolo si rilegge qui, un
+    lettore vede l'elenco e riceve un `number_refused` con la frase invece di
+    un silenzio, e una prenotazione nuova va a TUTTI nella stanza — chi l'ha
+    chiesta compresa, perché quella è la sua conferma, e gli altri perché un
+    numero tenuto da parte si vede come si vede un `.blend` aperto.
+    """
+    action = str(payload.get("action") or "")
+
+    async def refuse(reason: str, extra: Optional[Dict[str, Any]] = None) -> None:
+        body = {"action": action, "kind": payload.get("kind"),
+                "area": payload.get("area", ""), "number": payload.get("number"),
+                "reason": reason}
+        body.update(extra or {})
+        await _send(websocket, envelope("number_refused", body, source="em-server"))
+
+    role = _role_now(room, member)
+    if role != member.role:
+        await _access_changed(websocket, room, member, role)
+    if not (role and role.can_write):
+        await refuse("this room is read-only for your role: you see the numbers "
+                     "kept aside, and you do not keep one")
+        return
+    try:
+        got = numbers_module.RESERVATIONS.ask(
+            room.room_id, action, kind=payload.get("kind"),
+            area=payload.get("area", ""), number=payload.get("number"),
+            person=str(author or member.author or ""),
+            display=str(getattr(member, "display", "") or author or ""),
+            document=getattr(room, "document", None),
+            force=bool(payload.get("force")),
+            may_manage=bool(role and role.can_manage))
+    except numbers_module.NumberError as exc:
+        await refuse(str(exc))
+        return
+    if not got["ok"]:
+        await refuse(got["reason"], {k: got[k] for k in ("holder", "unit") if got.get(k)})
+        return
+    if got.get("reservation"):
+        # a chi ha chiesto, per primo, il numero che ha ottenuto: la lista
+        # arriva subito dopo e dice la stessa cosa, ma non dice QUALE è suo
+        await _send(websocket, envelope("number", {"reservation": got["reservation"]},
+                                        source="em-server"))
+    if got["changed"]:
+        message = _numbers_frame(room)
+        for socket in list(room.sockets.values()):
+            await _send(socket, message)
 
 
 async def _hold(room, member, websocket: WebSocket, payload: Dict[str, Any],

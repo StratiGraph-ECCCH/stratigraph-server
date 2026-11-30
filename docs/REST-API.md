@@ -502,6 +502,70 @@ answer: `Deprecation: true`, a `Link` naming this route as its successor, and
 `X-EM-Removed-In: 1.8`. Measured in versions and not in months, because a date
 is a promise about calendars and a version is a promise about this software.
 
+## The next free number, kept aside
+
+Decision of E.D., 30 November 2026. On an excavation the next number of a unit
+is asked for out loud and written on a bag before anything is recorded, so two
+people with two phones must not be given the same one. The node **proposes a
+number and keeps it aside**; the unit is born later, when whoever is digging
+confirms it — the server does not create units and does not write names.
+
+`POST /v1/rooms/{room_id}/numbers` with `next`, `take` or `release`, and
+`GET /v1/rooms/{room_id}/numbers` for what the room is holding. The same verb
+is on the socket (`number`, with the frame `numbers`), because StratiField
+speaks REST while EMStudio and Blender speak the wire. Editor or above to keep
+a number; a reader sees the list.
+
+Asking for the next free one, in a room whose area 1 already has US 2 and US 5:
+
+```
+POST /v1/rooms/saggio-iii/numbers
+{"action": "next", "kind": "US", "area": "1"}
+```
+
+```json
+{"ok": true, "changed": true,
+ "reservation": {"kind": "US", "area": "1", "number": 6,
+                 "person": "0000-0001-5109-3700",
+                 "display": "0000-0001-5109-3700",
+                 "since": 1796023020.08, "expires": 1796109420.08}}
+```
+
+**After the highest, not the first gap.** The gap between 2 and 5 stays a gap:
+gaps are usually deliberate — numbers given on paper, units cancelled, series
+reserved — and reusing one is the fastest way to have two things with the same
+name in two notebooks. The count looks at the room's units **and** at the
+reservations that are alive.
+
+**A number that is already a unit answers with that unit**, which is more use
+than a refusal:
+
+```json
+{"ok": false, "unit": "1.US5",
+ "reason": "US 5 in area 1 is already a unit of this room (1.US5): ask for the
+            next free number, or say another one"}
+```
+
+**The key is kind + number + area**: `1.US2` and `2.US2` are not in conflict,
+and `kind` is read as a label, so the same door will serve finds, bags and
+samples the day the datamodel has them.
+
+**It lasts 24 hours and it is durable.** A number is asked for in the morning
+and used in the afternoon, so the reservation does not expire in minutes like
+the hold on a `.blend`; and it is written beside the access lists
+(`EM_NUMBERS_DIR`, else beside the ACLs or the snapshots) rather than kept in
+memory, because a number already written on a bag must not be given to somebody
+else just because a process restarted.
+
+**It consumes itself.** When a unit with that number is born in the room, the
+reservation disappears at the next read: it has done its work, and keeping it
+would be saying that one number is taken twice.
+
+**On a field node without internet** the phones talk to the node over the local
+network, so this works as it does anywhere. A phone that cannot reach the node
+has no reservation to offer, and StratiField says so rather than guessing a
+number.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -544,6 +608,8 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Bind an already-emitted stamp to the object it speaks for *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/dtc` | Everything this node can say about one object, in one read *(assets)* | yes |
 | `GET /v1/dtc/profile/em-bucket-dtc/1` | The shape of a deposit's record, with its vocabulary inside *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/numbers` | The numbers kept aside in this room *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/numbers` | Ask for the next free number, or keep one aside *(rooms)* | yes |
 | `PUT /v1/rooms/{room_id}/asset` | Store a file in a room, addressed by its content *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-reference` | On a personal node, put a project's file in the room by reference *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/asset-home/{ref}` | Where a file lives, which rooms cite it, and what you may do *(assets)* | yes |

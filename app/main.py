@@ -60,6 +60,7 @@ from . import accredited as accredited_module
 from . import people as people_module
 from . import keycloak_admin
 from . import node_kind as node_kind_module
+from . import numbers as numbers_module
 from . import transfer as transfer_module
 from .access import Acl, Group, Role, may_assign, parse_role
 from .access import describe as acl_describe
@@ -945,6 +946,10 @@ def health() -> Health:
             # CHI TIENE UN `.blend` (31 ott 2026, MICRO-BLEND-OFFICINA-2): il
             # verbo `hold` e il frame `holds`; detto anche in `host_info.holds`
             "room_holds": True,
+            # IL PROSSIMO NUMERO LIBERO, TENUTO DA PARTE (30 nov 2026): il
+            # verbo `number` sul filo, `POST /v1/rooms/{id}/numbers` in REST —
+            # StratiField parla REST, EMStudio e Blender il filo
+            "room_numbers": True,
         },
         # read at call time: the constant is defined with the ops door below
         limits={"ops_batch_max": OPS_BATCH_MAX,
@@ -1937,6 +1942,99 @@ async def _backup_door(room_id: str, request: Request) -> tuple:
                    "above: it is your working file, but it is their room")
     dev_mode = who is None and not authenticator.settings.enforcing
     return who, dev_mode
+
+
+class NumberReservation(BaseModel):
+    """Un numero tenuto da parte per una persona, finché non lo usa."""
+
+    kind: str = Field(description="il codice dell'unità: US, USM, USN…")
+    area: str = Field(default="", description="l'area in cui vale questo numero")
+    number: int
+    #: l'ORCID di chi l'ha chiesto — dal token, mai dal corpo
+    person: str
+    display: str = ""
+    #: secondi dell'epoca: le legge una persona su un altro computer
+    since: float
+    expires: float
+
+
+class NumbersOut(BaseModel):
+    room: str
+    reservations: List[NumberReservation] = Field(default_factory=list)
+    ttl_seconds: int = numbers_module.TTL_SECONDS
+
+
+class NumberIn(BaseModel):
+    action: str = Field(description="next | take | release")
+    kind: str
+    area: str = ""
+    #: obbligatorio per `take` e `release`; per `next` lo decide il nodo
+    number: Optional[int] = None
+    force: bool = False
+
+
+class NumberOut(BaseModel):
+    ok: bool
+    changed: bool = False
+    reservation: Optional[NumberReservation] = None
+    #: perché no, in una frase
+    reason: Optional[str] = None
+    #: chi lo tiene, quando è di un altro
+    holder: Optional[NumberReservation] = None
+    #: l'unità che quel numero già nomina, quando è nata
+    unit: Optional[str] = None
+
+
+@v1.get("/rooms/{room_id}/numbers", summary="The numbers kept aside in this room", response_model=NumbersOut, tags=["rooms"])
+async def room_numbers(room_id: str, request: Request) -> NumbersOut:
+    """Le prenotazioni vive della stanza, visibili a tutti quelli che ci stanno
+    dentro — come le prese dei `.blend`: «2042 tenuta da ‹persona› dalle ‹ora›».
+
+    Scadute e consumate spariscono qui, alla lettura: una prenotazione il cui
+    numero è ormai il nome di un'unità ha fatto il suo mestiere."""
+    _acl, room, role, _who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(status_code=403,
+                            detail=f"the numbers of {room_id} are told to the "
+                                   f"people of that room")
+    alive = numbers_module.RESERVATIONS.alive(room_id, getattr(room, "document", None))
+    return NumbersOut(room=room_id,
+                      reservations=[NumberReservation(**r) for r in alive])
+
+
+@v1.post("/rooms/{room_id}/numbers", summary="Ask for the next free number, or keep one aside", response_model=NumberOut, tags=["rooms"])
+async def room_number_action(room_id: str, request: Request,
+                             body: NumberIn = Body(...)) -> NumberOut:
+    """`next` · `take` · `release` — il nodo propone un numero e lo tiene da
+    parte; l'unità la crea chi scava, con la sua operazione firmata.
+
+    **Il server non crea unità e non scrive nomi**: prenota numeri (regola del
+    12 novembre — nessun numero si assegna in silenzio). La prenotazione dura
+    24 ore e si consuma da sé quando l'unità con quel numero nasce.
+
+    Editor o più per prenotare; un lettore vede l'elenco e non prende niente.
+    `release` lo fa chi tiene il numero, oppure con `force` chi amministra la
+    stanza."""
+    _acl, room, role, who = await _acting_role(room_id, request)
+    if role is None or not getattr(role, "can_write", False):
+        raise HTTPException(
+            status_code=403,
+            detail=f"keeping a number aside in {room_id} takes editor or above: "
+                   f"a reader sees the list")
+    try:
+        got = numbers_module.RESERVATIONS.ask(
+            room_id, str(body.action or ""), kind=body.kind, area=body.area,
+            number=body.number, person=str(who or ""), display=str(who or ""),
+            document=getattr(room, "document", None), force=bool(body.force),
+            may_manage=bool(role and role.can_manage))
+    except numbers_module.NumberError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return NumberOut(
+        ok=bool(got.get("ok")), changed=bool(got.get("changed")),
+        reservation=NumberReservation(**got["reservation"]) if got.get("reservation") else None,
+        reason=got.get("reason"),
+        holder=NumberReservation(**got["holder"]) if got.get("holder") else None,
+        unit=got.get("unit"))
 
 
 @v1.put("/rooms/{room_id}/blend-backup", summary="Keep a snapshot of a working Blender file", response_model=BlendBackupOut,
