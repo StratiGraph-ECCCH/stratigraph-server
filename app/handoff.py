@@ -133,7 +133,8 @@ CONSUMERS: Dict[str, Dict[str, Any]] = {
         # StratiField, and the label is the only thing that said otherwise: the
         # prose of this codebase has called it that for a while (`ws.py`,
         # `oplog.py`, `roomview.py`, `keeping.py`, `main.py`). The KEY stays
-        # `chatbot` — it is the consumer's technical name and the repository's.
+        # `chatbot` — it is the consumer's technical name; the repository is
+        # `stratigraph-stratifield` and the thing is called StratiField (30 Nov 2026).
         "label": "StratiField",
         "note": "configures the field node to write into this room",
         "web_env": "EM_FIELD_ASSISTANT_URL",

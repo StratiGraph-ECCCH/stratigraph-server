@@ -530,7 +530,7 @@ def operators(document: Dict[str, Any]) -> Dict[str, Any]:
     `tools_unknown` conta le unità che non lo dichiarano, invece di attribuirle
     a un attrezzo plausibile. Misurato sulla stanza di pyarchinit: 44 nodi su
     44 con `origin: "pyarchinit-mini"`; su una stanza scritta da StratiField:
-    zero, perché il chatbot non lo scrive — ed è una richiesta, non un bug da
+    zero, perché StratiField non lo scrive — ed è una richiesta, non un bug da
     coprire qui.
     """
     people: Dict[str, Dict[str, Any]] = {}

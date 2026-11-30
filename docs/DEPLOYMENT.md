@@ -60,7 +60,7 @@ machine that gives macOS a Docker. One node, one set of containers:
 | `em-dev-caddy` | The front door: https on port 8443, with the node's own certificate. |
 | `em-dev-keycloak` | Who you are: sign-in with ORCID or with the node's password. |
 | `em-dev-server` | The rooms: the live graphs, the relay of every change, the console. |
-| `em-dev-chatbot` | StratiField, the field assistant for the phone. |
+| `em-dev-chatbot` | StratiField, the field assistant for the phone — the container keeps the old nickname for now. |
 | `em-dev-catalog` | The catalogue of published studies. |
 | `em-dev-cantaloupe`, `em-dev-rustfs`, `em-dev-postgres` | Images (IIIF), the file store (the bucket), the database. |
 
@@ -113,7 +113,7 @@ The node can be started by two roads, and both are kept:
 
 |  | **source** — for whoever writes the code | **images** — for a node that only has to run |
 |----|----|----|
-| Where the services come from | Built on this computer from the repositories side by side (`stratigraph-chatbot`, `stratigraph-catalog`, `EMStudio`…); a change to the code shows without rebuilding. | Downloaded ready-made from `ghcr.io/stratigraph-eccch`, for Intel and ARM machines alike (a Raspberry Pi 5 included). Nothing is built, and only `stratigraph-server` needs to be on the computer. |
+| Where the services come from | Built on this computer from the repositories side by side (`stratigraph-stratifield`, `stratigraph-catalog`, `EMStudio`…); a change to the code shows without rebuilding. | Downloaded ready-made from `ghcr.io/stratigraph-eccch`, for Intel and ARM machines alike (a Raspberry Pi 5 included). Nothing is built, and only `stratigraph-server` needs to be on the computer. |
 | Compose files | `docker-compose.dev.yml` | `docker-compose.dev.yml` + `docker-compose.images.yml` |
 | Forms (schede), EMStudio reader | From the checkouts beside it: `stratigraph-templates/templates` mounted as a development override, `EMStudio/frontend/dist` mounted. | Inside the images: the compiled schede vendored in the StratiField image, the reader built into the catalogue image (`/srv/em-reader-dist`). |
 | s3Dgraphy | The version pinned once in `docker-compose.dev.yml` (the anchor `x-s3dgraphy-version`), or your own checkout with `--local-s3d`. | The wheel inside each image, the same version as the anchor. |

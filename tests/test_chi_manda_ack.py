@@ -274,7 +274,12 @@ def test_chi_manda_ack_e_UNO_SOLO_in_tutto_lecosistema():
         "EM-blender-tools": [vicini / "EM-blender-tools" / "sync_manager",
                              vicini / "EM-blender-tools" / "build" / "sync_manager"],
         "EMStudio": [vicini / "EMStudio" / "frontend" / "src"],
-        "stratigraph-chatbot": [vicini / "stratigraph-chatbot" / "app"],
+        # la chiave è il consumatore (resta `stratigraph-chatbot`), il
+        # percorso è la cartella del checkout, che dal 30 nov 2026 si
+        # chiama `stratigraph-stratifield` — e dove c'è ancora il nome
+        # vecchio (un collegamento) va bene lo stesso
+        "stratigraph-chatbot": [vicini / "stratigraph-stratifield" / "app",
+                                vicini / "stratigraph-chatbot" / "app"],
     }
     mancanti = [n for n, dove in parlanti.items()
                 if not any(p.is_dir() for p in dove)]

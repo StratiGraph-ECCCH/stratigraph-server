@@ -87,9 +87,15 @@ python dev-stack/smoke_photogrammetry.py --images ~/photos/US12 --wait 1800
 > the graph — but raise `NODEODM_CLEANUP_AFTER` on a node where somebody
 > re-downloads runs from NodeODM's own dashboard.
 
-## 1-ter · Point the field assistant at a room
+## 1-ter · Point StratiField at a room
 
-**A scribe per person, per room** (`stratigraph-chatbot/app/scrivani.py`). The
+**StratiField** is the name of the field assistant; in the compose and in the
+settings below it still answers to `chatbot`, which is a nickname a program
+reads. Its checkout lives in `../../stratigraph-stratifield`, or wherever
+`STRATIFIELD_DIR` says.
+
+
+**A scribe per person, per room** (`stratigraph-stratifield/app/scrivani.py`). The
 assistant no longer writes into a room with one node-wide token: each person who
 writes gets their own scribe, built with **their** token on their first request
 for that room, so in the room the author is whoever wrote and the permissions are
@@ -114,7 +120,7 @@ curl -sk -H "Authorization: Bearer $TOKEN" \
   https://em.localhost:8443/chat/v1/room
 ```
 
-`$TOKEN` must name the `em-chatbot` audience (the chatbot checks it) and the
+`$TOKEN` must name the `em-chatbot` audience (StratiField checks it) and the
 server must be one the node named in `EM_ROOM_SERVERS` — the person's token is
 presented to no other (the compose maps the public `…/em` to the internal
 `http://stratigraph-server:8000`).
@@ -167,7 +173,7 @@ mint one per command).
 The assistant still runs alone, which is the loop worth keeping:
 
 ```bash
-cd stratigraph-chatbot && .venv/bin/python -m uvicorn app.main:app --port 8020 --reload
+cd stratigraph-stratifield && .venv/bin/python -m uvicorn app.main:app --port 8020 --reload
 ```
 
 The page derives its API base and its service-worker scope from **its own

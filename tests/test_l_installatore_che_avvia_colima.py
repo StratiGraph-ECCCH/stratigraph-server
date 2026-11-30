@@ -42,7 +42,7 @@ def _mac_con_colima_spento(tmp_path) -> pathlib.Path:
 
 @needs_bash
 def test_COLIMA_PARTE_e_l_installatore_conta_ZERO_guai(tmp_path):
-    dev = _clone_finto(tmp_path, fratelli=("stratigraph-chatbot", "stratigraph-catalog",
+    dev = _clone_finto(tmp_path, fratelli=("stratigraph-stratifield", "stratigraph-catalog",
                                            "EMStudio"))
     bin_ = _mac_con_colima_spento(tmp_path)
     done = _installa(dev, bin_, tmp_path, args=("--source",))
@@ -57,7 +57,7 @@ def test_COLIMA_PARTE_e_l_installatore_conta_ZERO_guai(tmp_path):
 @needs_bash
 def test_E_SE_COLIMA_NON_BASTA_il_guaio_si_conta(tmp_path):
     """L'altra metà: un rimedio che non riesce resta un guaio, e lo si dice."""
-    dev = _clone_finto(tmp_path, fratelli=("stratigraph-chatbot", "stratigraph-catalog",
+    dev = _clone_finto(tmp_path, fratelli=("stratigraph-stratifield", "stratigraph-catalog",
                                            "EMStudio"))
     bin_ = _finti(tmp_path, docker_ok=False, plugin=True, autonomo=False,
                   nomi=("git", "npm"))

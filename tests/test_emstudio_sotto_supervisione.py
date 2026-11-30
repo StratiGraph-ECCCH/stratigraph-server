@@ -74,7 +74,7 @@ def _dev_stack_ermetico(tmp_path) -> pathlib.Path:
     prima di scriverlo; i fratelli che il compose vuole accanto sono vuoti.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     for f in (*dev.glob("*.pid"), *dev.glob("*.log"), dev / ".env.dev"):
         f.unlink(missing_ok=True)
     righe = (DEV / ".env.dev.example").read_text().splitlines()
@@ -119,7 +119,7 @@ def test_EMSTUDIO_STA_IN_X_SIBLING_REPOS():
 @needs_bash
 def test_INSTALLER_CLONA_EMSTUDIO_che_manca(tmp_path):
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True,
                   nomi=("git",))
     _uname(bin_, "linux")
@@ -138,7 +138,7 @@ def test_INSTALLER_CLONA_EMSTUDIO_che_manca(tmp_path):
 @needs_bash
 def test_DRY_RUN_nomina_EMSTUDIO_e_non_fa_niente(tmp_path):
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True,
                   nomi=("git",))
     _uname(bin_, "linux")
@@ -153,7 +153,7 @@ def test_DRY_RUN_nomina_EMSTUDIO_e_non_fa_niente(tmp_path):
 @needs_bash
 def test_INSTALLER_FA_NPM_INSTALL_e_BUILD_READER_in_quest_ordine(tmp_path):
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     fe = tmp_path / "albero" / "EMStudio" / "frontend"
     fe.mkdir(parents=True)
     (fe / "package.json").write_text("{}\n")
@@ -178,7 +178,7 @@ def test_SENZA_NPM_lo_dice_e_non_lo_installa(tmp_path):
     """La dottrina di Docker: una sorgente di pacchetti non la aggiungo io.
     PATH ridotto ai finti e a quello di sistema, dove npm non c'è."""
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     fe = tmp_path / "albero" / "EMStudio" / "frontend"
     fe.mkdir(parents=True)
     (fe / "package.json").write_text("{}\n")

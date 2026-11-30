@@ -13,7 +13,7 @@ ha mai toccato niente. Un endpoint di salute che riporta ciò che gli è stato
 detto sta rileggendo all'operatore il suo stesso file di configurazione, con
 l'aria di aver verificato qualcosa.
 
-Non è un'astrazione: il 24 settembre il chatbot è stato puntato a
+Non è un'astrazione: il 24 settembre StratiField è stato puntato a
 `http://em-server:8000` — un nome che su quella rete non esiste — ha ripiegato
 in silenzio sul suo container locale, e il suo `/health` ha continuato a
 dichiarare «writes_to: room … at http://em-server:8000» per tutta la notte. Le

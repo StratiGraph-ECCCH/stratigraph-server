@@ -98,7 +98,7 @@ from s3dgraphy import crdt as em_crdt
 #: e il valore che dice «questo ce l'ha messo la conversazione». Non un tipo di
 #: nodo: un iniettore.
 #:
-#: Gli altri tre (`INJECTOR`, `SAID`, `NODE_TYPE`) sono ricopiati nel chatbot
+#: Gli altri tre (`INJECTOR`, `SAID`, `NODE_TYPE`) sono ricopiati in StratiField
 #: (`app/conversazione.py`), perché quel repo non dipende da questo. Tre
 #: stringhe, e una prova per parte che le fissa: è una cucitura che può
 #: divergere, e la si dichiara invece di fingere che non ci sia.

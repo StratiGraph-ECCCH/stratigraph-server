@@ -58,11 +58,19 @@ echo "  ✔ $(git -C "$SERVER" log -1 --format='%h %s' | cut -c1-70)"
 #: gli altri repository del nodo, se ci sono già (la strada di sviluppo):
 #: aggiornati allo stesso modo. Sulla strada delle immagini non ci sono, e il
 #: ciclo non fa niente; quelli che mancano li clona fcn-install solo con --source
-for altro in stratigraph-chatbot stratigraph-catalog; do
+#: StratiField sta in `stratigraph-stratifield`. Chi ha ancora la cartella (o
+#: il collegamento) col nome vecchio la tiene: si aggiorna lo stesso e lo si
+#: dice, così nessuno si ritrova due copie senza accorgersene (30 nov 2026).
+for altro in stratigraph-stratifield stratigraph-chatbot stratigraph-catalog; do
   if [ -d "$DOVE/$altro/.git" ]; then
     git -C "$DOVE/$altro" pull --ff-only --quiet \
       && echo "  ✔ $altro aggiornato" \
       || echo "  ⚠ $altro non si aggiorna da solo (modifiche locali?): lo lascio com'è" >&2
+    if [ "$altro" = "stratigraph-chatbot" ]; then
+      echo "    ↪ è StratiField col nome vecchio: il compose cerca" >&2
+      echo "      stratigraph-stratifield, oppure la cartella che dici in" >&2
+      echo "      STRATIFIELD_DIR." >&2
+    fi
   fi
 done
 

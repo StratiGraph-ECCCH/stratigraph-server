@@ -185,16 +185,22 @@ x-public-addresses:
 # repository di un altro senza che niente diventi rosso. Qui si scrive dove le
 # cose SONO.
 #
-# Le CHIAVI invece non cambiano, e non è una dimenticanza: la chiave è il nome
-# della CARTELLA (il basename del `context:`, vedi sopra), cioè il nome che il
-# clone ha su questo disco — non il nome del repository. `git clone <url> <dir>`
-# li tiene distinti apposta. Per la stessa ragione restano invariati il nome del
-# servizio nel compose e la chiave `stratigraph-chatbot` in `CONSUMERS`
-# (`app/node_health.py`, che il nome visibile «StratiField» lo tiene già
-# separato dalla chiave).
+# La CHIAVE è il nome della CARTELLA (il basename del `context:`, vedi sopra),
+# cioè il nome che il clone ha su questo disco — non il nome del repository.
+# `git clone <url> <dir>` li tiene distinti apposta, e `fcn-install.sh` cerca
+# l'URL per quel basename. Dal 30 novembre 2026 la cartella di difetto è
+# `stratigraph-stratifield`, quindi la chiave la segue; chi ha ancora la
+# cartella (o il collegamento) col nome vecchio non tocca questo file e
+# esporta `STRATIFIELD_DIR`.
+#
+# Restano invece invariati il nome del servizio nel compose, del contenitore,
+# dell'immagine, le `EM_CHATBOT_*`, il volume `chatbot_data` e la chiave
+# `stratigraph-chatbot` in `CONSUMERS` (`app/node_health.py`, che il nome
+# visibile «StratiField» lo tiene già separato dalla chiave): sono soprannomi,
+# e cambiarli è il giro dopo.
 x-sibling-repos:
   stratigraph-server: https://github.com/StratiGraph-ECCCH/stratigraph-server.git
-  stratigraph-chatbot: https://github.com/StratiGraph-ECCCH/stratigraph-stratifield.git
+  stratigraph-stratifield: https://github.com/StratiGraph-ECCCH/stratigraph-stratifield.git
   stratigraph-catalog: https://github.com/StratiGraph-ECCCH/stratigraph-catalog.git
   # s3Dgraphy non ha un `context:`: serve solo con `--local-s3d`, che lo monta
   # come volume (`docker-compose.local-s3d.yml`). L'installer lo clona solo se
@@ -1088,7 +1094,14 @@ services:
   # =======================================================================
   stratigraph-chatbot:
     build:
-      context: ../../stratigraph-chatbot
+      # LA CARTELLA DEL CHECKOUT, non il nome del servizio (30 nov 2026). Il
+      # componente si chiama StratiField e il repository è
+      # `stratigraph-stratifield`; sul Mac di E.D. c'è ancora un collegamento
+      # `stratigraph-chatbot` che punta lì, e `STRATIFIELD_DIR` serve a chi ha
+      # l'uno o l'altra senza toccare questo file. Il nome del SERVIZIO, del
+      # contenitore, dell'immagine e delle variabili resta per ora quello
+      # vecchio: cambiarlo romperebbe il codice, ed è il giro dopo.
+      context: ${STRATIFIELD_DIR:-../../stratigraph-stratifield}
       dockerfile: Dockerfile
       args:
         # The extras stay in this service's Dockerfile; the version comes from
@@ -1194,8 +1207,8 @@ services:
       - chatbot_data:/srv/chatbot-data
       # …and the CODE you are editing, like the other two services: without it a
       # change to the page is invisible until the image is rebuilt.
-      - ../../stratigraph-chatbot/app:/srv/stratigraph-chatbot/app:ro
-      - ../../stratigraph-chatbot/web:/srv/stratigraph-chatbot/web:ro
+      - ${STRATIFIELD_DIR:-../../stratigraph-stratifield}/app:/srv/stratigraph-chatbot/app:ro
+      - ${STRATIFIELD_DIR:-../../stratigraph-stratifield}/web:/srv/stratigraph-chatbot/web:ro
       # …e le DEFINIZIONI, in sola lettura: questo servizio le legge e non le
       # scrive mai. Chi le scrive e' `stratigraph-templates`, che e' il motore
       # d'autoria e non sta nel percorso del modulo.

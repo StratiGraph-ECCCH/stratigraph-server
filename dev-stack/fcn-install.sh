@@ -31,7 +31,7 @@
 # LA PROPRIETÀ CHE RIASSUME TUTTO: **fallisce prima dei pull, non dopo.**
 # Sul Pi il messaggio
 #
-#     unable to prepare context: path "/home/paul/stratigraph-chatbot" not found
+#     unable to prepare context: path "/home/paul/stratigraph-stratifield" not found
 #
 # è comparso DOPO cinque immagini scaricate, minuti di rete e di disco. Un
 # controllo che costa un millisecondo arrivava dopo tutto il lavoro che rendeva

@@ -374,7 +374,7 @@ fi
 # che la gente lancia — è il comando che sta nel README e nell'aiuto. Su un
 # clone del solo `stratigraph-server`, misurato sul Pi il 7 settembre 2026:
 #
-#     unable to prepare context: path "/home/paul/stratigraph-chatbot" not found
+#     unable to prepare context: path "/home/paul/stratigraph-stratifield" not found
 #
 # e quel messaggio è comparso DOPO cinque immagini scaricate. Il controllo costa
 # un `test -d` per repository e va fatto qui, non solo nell'installer: un

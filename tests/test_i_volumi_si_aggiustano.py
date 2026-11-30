@@ -33,8 +33,24 @@ CHI = {"stratigraph-server": "em_data",
        "stratigraph-catalog": "em_catalog_data"}
 
 
+def _contesto(servizio: str) -> pathlib.Path:
+    """La cartella del `context:`, con `${VAR:-default}` risolto come lo
+    risolve compose quando la variabile non c'è.
+
+    Il gemello sta in `test_un_nodo_che_si_accende_altrove._risolto`, e la
+    ragione è la stessa: dal 30 novembre 2026 il `context:` di StratiField è
+    `${STRATIFIELD_DIR:-../../stratigraph-stratifield}`. Senza questa riga il
+    Dockerfile non si trova e la prova **salta invece di misurare**, che è il
+    modo silenzioso in cui una guardia smette di fare il suo mestiere
+    (misurato il 30 novembre: la prova dell'UID di StratiField era saltata).
+    """
+    crudo = str(SERVIZI[servizio]["build"]["context"])
+    risolto = re.sub(r"\$\{[A-Za-z_][A-Za-z0-9_]*:-([^}]*)\}", r"\1", crudo)
+    return HERE / "dev-stack" / risolto
+
+
 def _uid_del_dockerfile(servizio: str) -> str:
-    contesto = HERE / "dev-stack" / SERVIZI[servizio]["build"]["context"]
+    contesto = _contesto(servizio)
     testo = (contesto / "Dockerfile").read_text(encoding="utf-8")
     trovato = re.search(r"^ARG APP_UID=(\d+)$", testo, re.M)
     assert trovato, f"{servizio}: il Dockerfile non dichiara ARG APP_UID"
@@ -45,7 +61,7 @@ def _uid_del_dockerfile(servizio: str) -> str:
 def test_L_UID_DEL_SERVIZIO_E_QUELLO_DELL_IMMAGINE(servizio):
     """Se un Dockerfile cambia UID e il compose no, il servizio di avvio darebbe
     i volumi all'utente sbagliato: il guasto di prima, spostato di un numero."""
-    contesto = HERE / "dev-stack" / SERVIZI[servizio]["build"]["context"]
+    contesto = _contesto(servizio)
     if not (contesto / "Dockerfile").is_file():
         pytest.skip(f"il repository fratello di {servizio} non è qui")
     assert INIT["environment"]["APP_UID"] == _uid_del_dockerfile(servizio)

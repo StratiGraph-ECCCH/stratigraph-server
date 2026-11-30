@@ -595,7 +595,7 @@ def test_FCN_DOWN_SENZA_COMPOSE_non_prova_a_spegnere(tmp_path):
 #: repository affiancati (chatbot, catalog, s3Dgraphy) — che ci sono sul Mac,
 #: non sulla macchina pulita della CI. Lì si saltano, dicendo perché.
 _AFFIANCATI = all((DEV.parent.parent / r).is_dir() for r in
-                  ("stratigraph-chatbot", "stratigraph-catalog", "s3Dgraphy"))
+                  ("stratigraph-stratifield", "stratigraph-catalog", "s3Dgraphy"))
 needs_siblings = pytest.mark.skipif(
     not _AFFIANCATI, reason="mancano i repository affiancati (CI pulita)")
 
@@ -683,7 +683,7 @@ def test_E_CON_ENV_DEV_non_dice_niente(tmp_path):
 # Misurato sul Raspberry Pi il 7 settembre 2026, primo avvio su una macchina che
 # non è un Mac (Debian 12 bookworm arm64):
 #
-#     unable to prepare context: path "/home/paul/stratigraph-chatbot" not found
+#     unable to prepare context: path "/home/paul/stratigraph-stratifield" not found
 #
 # `docker-compose.dev.yml` costruisce da `..`, `../../stratigraph-chatbot` e
 # `../../stratigraph-catalog`, e chi clona SOLO `stratigraph-server` — cioè
@@ -754,7 +754,7 @@ def test_OGNI_CONTEXT_HA_IL_SUO_URL_nello_stesso_file():
         b = sv.get("build") if isinstance(sv, dict) else None
         if isinstance(b, dict) and b.get("context"):
             #: `..` è stratigraph-server stesso, e il basename di `..` è `..`
-            c = str(b["context"])
+            c = _risolto(str(b["context"]))
             contesti.add("stratigraph-server" if c.strip(". /") == ""
                          else pathlib.PurePosixPath(c).name)
     assert contesti, "nessun `context:` nel compose: il parse è sbagliato"
@@ -783,7 +783,7 @@ def test_L_INSTALLER_NON_CABLA_NESSUN_URL():
     assert "github.com" not in codice, (
         "c'è un URL cablato nell'installer: gli indirizzi stanno in "
         "`x-sibling-repos`, nel compose")
-    assert "stratigraph-chatbot" not in codice and \
+    assert "stratigraph-stratifield" not in codice and \
            "stratigraph-catalog" not in codice, (
         "c'è un nome di repository cablato nell'installer: i nomi vengono dai "
         "`context:` del compose")
@@ -819,7 +819,7 @@ def test_UN_FRATELLO_ASSENTE_si_dice_PRIMA_di_qualunque_rete(tmp_path):
     done = _installa(dev, bin_, tmp_path)
 
     assert done.returncode != 0, done.stdout
-    for atteso in ("stratigraph-chatbot", "stratigraph-catalog"):
+    for atteso in ("stratigraph-stratifield", "stratigraph-catalog"):
         assert atteso in done.stderr, done.stderr
     assert "x-sibling-repos" in done.stderr, "non dice DOVE si aggiunge"
     assert "Nessun pull" in done.stdout, done.stdout
@@ -859,6 +859,21 @@ def test_E_FCN_UP_NON_COMINCIA_A_SCARICARE(tmp_path):
     assert "./fcn-install.sh" in done.stderr, "non dice il rimedio"
     chiamati = _chiamati(tmp_path)
     assert "up -d --build" not in chiamati, chiamati
+
+
+def _risolto(valore: str) -> str:
+    """`${VAR:-default}` come lo risolve compose quando VAR non c'è.
+
+    Dal 30 novembre 2026 il `context:` di StratiField è
+    `${STRATIFIELD_DIR:-../../stratigraph-stratifield}`: la cartella del
+    checkout è diventata un'impostazione, perché il repository si chiama
+    `stratigraph-stratifield` e su qualche disco c'è ancora il nome vecchio.
+    Un lettore che non capisce quella forma legge `stratigraph-stratifield}`
+    e si lamenta della graffa — misurato.
+    """
+    import re as _re
+
+    return _re.sub(r"\$\{[A-Za-z_][A-Za-z0-9_]*:-([^}]*)\}", r"\1", valore)
 
 
 def _fratelli_dal_compose(compose: pathlib.Path) -> dict[str, str]:
@@ -914,7 +929,7 @@ def test_UN_FRATELLO_ASSENTE_CON_L_URL_lo_clona(tmp_path):
     #: `tests/test_gli_indirizzi_dei_fratelli.py`, che è l'altra metà e non
     #: sarebbe tautologica insieme a questa.
     fratelli = _fratelli_dal_compose(dev / "docker-compose.dev.yml")
-    for cartella in ("stratigraph-chatbot", "stratigraph-catalog"):
+    for cartella in ("stratigraph-stratifield", "stratigraph-catalog"):
         url = fratelli[cartella]
         assert url in chiamati, f"non ha clonato {cartella} da {url}:\n{chiamati}"
         assert str(tmp_path) in chiamati, "non dice dove ha clonato"
@@ -927,7 +942,7 @@ def test_RILANCIATO_SU_UNA_MACCHINA_A_POSTO_non_cambia_niente(tmp_path):
     #: EMStudio fra i fratelli dal 20 ottobre 2026: è il quarto, e «a posto»
     #: vuol dire anche lui (con node_modules e dist)
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog",
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog",
                                  "EMStudio"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True,
@@ -954,7 +969,7 @@ def test_NON_CHIAMA_SUDO_provato_con_un_sudo_che_esplode(tmp_path):
     riga di sorgente.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True,
                   nomi=("git",))
@@ -984,7 +999,7 @@ def test_EM_LOCALHOST_CHE_NON_RISOLVE_produce_la_riga(tmp_path):
     `debian:bookworm-slim` e in `ubuntu:24.04`.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True,
                   nomi=("git", "getent"))
@@ -1138,7 +1153,7 @@ def test_FCN_UP_RENDE_IL_REALM_e_lo_monta(tmp_path):
     funzionare senza che nessuno abbia cambiato niente.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=True, autonomo=False)
     _uname(bin_, "linux")
@@ -1266,7 +1281,7 @@ def test_IL_NOME_CHE_RISPONDE_lo_dice_e_dichiara_il_LIMITE(tmp_path):
     nome. Che lo risolva l'ALTRA è la cosa che serve e che da qui non si vede.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _con_curl(tmp_path, esito="si")
     _uname(bin_, "linux")
@@ -1285,7 +1300,7 @@ def test_IL_NOME_CHE_RISPONDE_lo_dice_e_dichiara_il_LIMITE(tmp_path):
 def test_UN_NOME_CHE_NON_RISPONDE_non_si_stampa_come_buono(tmp_path, esito, frase):
     """Le due frasi sono diverse perché sono due rimedi diversi."""
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _con_curl(tmp_path, esito=esito)
     _uname(bin_, "linux")
@@ -1308,7 +1323,7 @@ def test_E_NON_SI_STAMPA_DUE_VOLTE_lo_stesso_indirizzo(tmp_path):
     """Il primario e il nome Bonjour possono coincidere: in quel caso la riga
     «per l'altro computer» non ha niente da aggiungere."""
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _con_curl(tmp_path, esito="si")
     _uname(bin_, "linux")
@@ -1335,7 +1350,7 @@ def test_E_NON_SI_STAMPA_DUE_VOLTE_lo_stesso_indirizzo(tmp_path):
 @needs_bash
 def test_LOCAL_S3D_SENZA_S3DGRAPHY_si_ferma_invece_di_montare_il_nulla(tmp_path):
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=True, autonomo=False)
     _uname(bin_, "linux")
@@ -1351,7 +1366,7 @@ def test_LOCAL_S3D_SENZA_S3DGRAPHY_si_ferma_invece_di_montare_il_nulla(tmp_path)
 @needs_bash
 def test_E_CON_S3DGRAPHY_PRESENTE_prosegue(tmp_path):
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     (dev.parent.parent / "s3Dgraphy" / "src").mkdir(parents=True)
     bin_ = _finti(tmp_path, docker_ok=True, plugin=True, autonomo=False)
@@ -1367,7 +1382,7 @@ def test_E_CON_S3DGRAPHY_PRESENTE_prosegue(tmp_path):
 @needs_bash
 def test_L_INSTALLER_COL_FLAG_clona_anche_s3dgraphy(tmp_path):
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=True, autonomo=False,
                   nomi=("git",))
@@ -1384,7 +1399,7 @@ def test_L_INSTALLER_COL_FLAG_clona_anche_s3dgraphy(tmp_path):
     tmp2 = tmp_path / "secondo"
     tmp2.mkdir()
     dev2 = _clone_finto(tmp2,
-                        fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                        fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev2 / ".env.dev")
     bin2 = _finti(tmp2, docker_ok=True, plugin=True, autonomo=False,
                   nomi=("git",))
@@ -1457,7 +1472,7 @@ def _reso_con_primario(tmp_path, primario: str = PRIMARIO):
     """
     import yaml
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True)
     _uname(bin_, "linux")
@@ -2034,7 +2049,7 @@ def test_FCN_UP_LO_DICE_nel_blocco_finale_e_non_blocca(tmp_path):
     E non blocca: il nodo sale, e l'avviso sta dove sta quello della CA.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     testo = (DEV / ".env.dev.example").read_text(encoding="utf-8").replace(
         "# EM_CATALOG_EMSTUDIO_URL=http://localhost:5173",
         "EM_CATALOG_EMSTUDIO_URL=http://localhost:5173")
@@ -2056,7 +2071,7 @@ def test_FCN_UP_LO_DICE_nel_blocco_finale_e_non_blocca(tmp_path):
 @needs_bash
 def test_E_SU_UN_AVVIO_PULITO_lo_script_TACE(tmp_path):
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True)
     _uname(bin_, "linux")
@@ -2211,7 +2226,7 @@ def test_E_FCN_UP_NON_ALZA_NIENTE_quando_il_realm_non_si_scrive(tmp_path):
     un nome che il realm non conosce.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bersaglio = dev / "keycloak" / f"realm-em-dev.{PRIMARIO}.json"
     bersaglio.write_text("{}")
@@ -2248,7 +2263,7 @@ def test_L_AVVISO_DELLA_CA_non_afferma_il_sistema_sbagliato(
     il finto `curl` risponde 0 su `em.localhost` (perché il resto dello script
     lo interroga) e 7 sull'indirizzo del primario, che è quello della sonda."""
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True,
                   nomi=("curl",))
@@ -2286,7 +2301,7 @@ def test_LA_SORELLA_nello_stesso_blocco_e_COLIMA(tmp_path, sistema, offre):
     specie della frase sul Mac, sulla riga sotto.
     """
     dev = _clone_finto(tmp_path,
-                       fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+                       fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=False, autonomo=True)
     _uname(bin_, sistema)

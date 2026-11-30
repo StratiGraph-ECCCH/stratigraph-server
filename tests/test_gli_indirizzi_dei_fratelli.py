@@ -45,12 +45,14 @@ COMPOSE = (pathlib.Path(__file__).resolve().parent.parent
            / "dev-stack" / "docker-compose.dev.yml")
 
 #: I repository del PROGETTO, che stanno nell'organizzazione. La chiave è il
-#: nome della cartella (il basename del `context:`), che NON è il nome del
-#: repository: `stratigraph-chatbot` è la cartella, `stratigraph-stratifield` è
-#: il repository, e `git clone <url> <dir>` li tiene distinti apposta.
+#: nome della cartella (il basename del `context:`), che NON È DETTO sia il nome
+#: del repository — `git clone <url> <dir>` li tiene distinti apposta. Per
+#: StratiField i due coincidono dal 30 novembre 2026: la cartella di difetto è
+#: `stratigraph-stratifield`, e chi ha ancora il nome vecchio lo dice in
+#: `STRATIFIELD_DIR` invece di cambiare il compose.
 NELL_ORGANIZZAZIONE = {
     "stratigraph-server": "StratiGraph-ECCCH/stratigraph-server",
-    "stratigraph-chatbot": "StratiGraph-ECCCH/stratigraph-stratifield",
+    "stratigraph-stratifield": "StratiGraph-ECCCH/stratigraph-stratifield",
     "stratigraph-catalog": "StratiGraph-ECCCH/stratigraph-catalog",
 }
 

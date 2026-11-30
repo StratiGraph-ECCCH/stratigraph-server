@@ -124,7 +124,7 @@ def test_FCN_DOWN_ferma_l_annuncio(tmp_path):
 
 
 def _fcn_up(tmp_path, *args):
-    dev = _clone_finto(tmp_path, fratelli=("stratigraph-chatbot", "stratigraph-catalog"))
+    dev = _clone_finto(tmp_path, fratelli=("stratigraph-stratifield", "stratigraph-catalog"))
     shutil.copy(DEV / ".env.dev.example", dev / ".env.dev")
     bin_ = _finti(tmp_path, docker_ok=True, plugin=True, autonomo=False)
     _uname(bin_, "linux")

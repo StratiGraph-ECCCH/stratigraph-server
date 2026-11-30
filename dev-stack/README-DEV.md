@@ -315,6 +315,26 @@ And the `aarch64` wheels exist for everything: nothing compiled from source.
 
 ---
 
+## The field assistant is called StratiField
+
+The component on the phone is **StratiField**, and its repository is
+`stratigraph-stratifield`. In the code and in this compose it still answers to
+its old nickname — the service `stratigraph-chatbot`, the container
+`em-dev-chatbot`, the image `stratigraph-chatbot:dev`, the `EM_CHATBOT_*`
+settings, the volume `chatbot_data`. Those are names a program reads, and
+renaming them is a separate round; the names a person reads say StratiField.
+
+The **folder of the checkout** is the one thing a person has to get right, and
+it is a setting now. By default the stack looks beside itself for
+`../../stratigraph-stratifield`. If yours is somewhere else — or is still
+called `stratigraph-chatbot`, which `fcn-get.sh` will notice and tell you —
+point at it once:
+
+```bash
+export STRATIFIELD_DIR=../../stratigraph-chatbot   # or any path you like
+./fcn-up.sh
+```
+
 ## Install — the step that was missing, and it comes first
 
 **`docker-compose.dev.yml` builds from THREE repositories side by side.** Clone
@@ -322,7 +342,7 @@ only `stratigraph-server` — which is what this README describes — and the fi
 `up` ends with
 
 ```
-unable to prepare context: path "/home/paul/stratigraph-chatbot" not found
+unable to prepare context: path "/home/paul/stratigraph-stratifield" not found
 ```
 
 Measured on the Pi: **that message arrived after five images had been pulled.**
