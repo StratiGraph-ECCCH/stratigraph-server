@@ -4270,6 +4270,16 @@ class RoomChanges(BaseModel):
     by_author: Dict[str, int] = Field(default_factory=dict)
     by_verb: Dict[str, int] = Field(default_factory=dict)
     units: List[Dict[str, Any]] = Field(default_factory=list)
+    #: VERO quando è stato chiesto `detail=1`: ogni unità porta anche nome e
+    #: tipo, l'unità proprietaria se è una proprietà, i campi toccati e i
+    #: rapporti per esteso.
+    detail: bool = False
+    #: …e il prezzo di quella risoluzione, detto invece che scoperto: i nomi
+    #: vengono dal documento com'è ADESSO, non da com'era allora.
+    names_are_current: bool = False
+    #: `{iD: nome}` per gli autori di cui il nodo sa il nome. Chi non c'è, non
+    #: si conosce: l'iD resta in `by_author` e basta.
+    people: Dict[str, str] = Field(default_factory=dict)
     oldest: Optional[str] = None
     newest: Optional[str] = None
     #: FALSO quando il cursore è più vecchio di `readable_from`, o quando non
@@ -4388,7 +4398,16 @@ async def room_changes(room_id: str, request: Request,
                            default="",
                            description="ISO instant. Empty means «I have "
                                        "never looked»: the answer is the "
-                                       "boundaries, not everything.")
+                                       "boundaries, not everything."),
+                       detail: bool = Query(
+                           default=False,
+                           description="Resolve the identifiers against the "
+                                       "document as it is NOW: the unit's "
+                                       "name and type, the unit a property "
+                                       "belongs to, which fields changed and "
+                                       "to what, and relationships in words. "
+                                       "The answer says so with "
+                                       "`names_are_current`.")
                        ) -> RoomChanges:
     """Cosa è cambiato in questa stanza da quando non guardavi.
 
@@ -4406,7 +4425,8 @@ async def room_changes(room_id: str, request: Request,
     Chi vuole controllare un numero apre lo stesso file.
     """
     room, _who = await _reader(room_id, request)
-    return RoomChanges(**roomview.changes_since(room, since or None))
+    return RoomChanges(**roomview.changes_since(room, since or None,
+                                                detail=detail))
 
 
 class RoomDocument(BaseModel):
@@ -5767,6 +5787,70 @@ def _super_count(register: Dict[str, Any]) -> int:
     supers = {o for o, p in register.items() if p.profile == "super"}
     supers |= set(ops.operators())
     return len(supers)
+
+
+class NameOut(BaseModel):
+    """Un iD e il nome che il nodo gli sa mettere accanto. Niente altro."""
+
+    orcid: str
+    #: vuoto quando il nodo non sa chi sia: **non si indovina**, e un elenco
+    #: con un nome vuoto è più utile di uno che travesta l'iD da nome.
+    name: str = ""
+    #: il nodo lo conosce davvero (registro o lista degli accreditati)
+    known: bool = False
+
+
+class NamesOut(BaseModel):
+    """I nomi che il nodo sa dire.
+
+    Serve a due cose che fino a oggi costringevano a digitare un iD a mano o a
+    mostrarlo tale e quale: offrire il responsabile in un elenco invece di
+    farlo scrivere, e scrivere «Enzo Cocca» dove c'era `0000-0003-…`.
+
+    **Solo nomi.** Niente profili, niente ruoli, niente appartenenze: quelle
+    stanno in `/v1/admin/people` e le vede un operatore. Qui c'è il minimo che
+    serve a non far leggere un numero a un essere umano.
+    """
+
+    people: List[NameOut] = Field(default_factory=list)
+    #: VERO quando la domanda era «questi iD», falso quando era «chi conosci»
+    asked: bool = False
+
+
+@v1.get("/people", summary="The names this node can put to an iD",
+        response_model=NamesOut, tags=["node"])
+def node_names(request: Request,
+               ids: str = Query(default="",
+                                description="iD separati da virgola. Vuoto: "
+                                            "l'elenco di chi il nodo conosce, "
+                                            "per offrirlo invece di farlo "
+                                            "digitare.")) -> NamesOut:
+    """Chi è, dietro un iD.
+
+    Chiesta da chi mostra le persone e non le amministra: la linguetta «da
+    quando non guardavi», un elenco da cui scegliere il responsabile di un
+    deposito, pyArchInit che da `/changes` riceve degli iD e vorrebbe scrivere
+    dei nomi (Enzo Cocca, 30 nov 2026: «per i colleghi oggi ho solo l'ORCID»).
+
+    **Serve un token**, perché un elenco di nomi è un dato personale e non una
+    vetrina. Un iD che il nodo non conosce torna con il nome vuoto e
+    `known: false`, invece di sparire dall'elenco: chi ha chiesto dieci iD
+    deve riaverne dieci, o dovrebbe indovinare quale è caduto.
+    """
+    _caller(request)
+    register = people_module.registry().all()
+
+    def _vista(orcid: str) -> NameOut:
+        person = register.get(orcid)
+        return NameOut(orcid=orcid, name=(person.name if person else ""),
+                       known=bool(person) or orcid in _listed_ids())
+
+    chiesti = [people_module.normalize(x) or x.strip()
+               for x in (ids or "").split(",") if x.strip()]
+    if chiesti:
+        return NamesOut(people=[_vista(o) for o in chiesti], asked=True)
+    tutti = sorted(set(register) | set(_listed_ids()))
+    return NamesOut(people=[_vista(o) for o in tutti if o])
 
 
 @v1.get("/admin/people", summary="Everybody this node knows, with their profile (operators)",

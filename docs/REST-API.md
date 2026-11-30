@@ -315,6 +315,70 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 }
 ```
 
+### …and the same answer with the names in it
+
+`?detail=1` resolves the identifiers against the document, which is what turns
+a machine's answer into a person's. It was asked for by somebody reading the
+panel beside the same room in pyArchInit: an id nobody recognises, a property
+floating as if it were a unit of its own, «corrected ×1» that does not say
+which field, and a relationship spelled `rap_…fc24_…fc26_overlies`.
+
+Each unit then carries its `name` and `node_type`; a property carries
+`belongs_to`, the unit it hangs from; `fields` names what changed and to what;
+and `links` says a relationship in words — «US 1 copre US 3». Where the node
+knows a person's name, `people` puts it beside their iD.
+
+```json
+{
+  "detail": true,
+  "names_are_current": true,
+  "people": { "0000-0003-2222-2221": "Enzo Cocca" },
+  "units": [
+    {
+      "id": "019f8043-…-fc24", "name": "US 1", "node_type": "US",
+      "fields": [
+        { "field": "data.colore", "said": "colore",
+          "before": "Arancione", "after": "Grigio", "times": 2 }
+      ],
+      "links": [
+        { "verb": "add_edge", "kind": "overlies", "said": "copre",
+          "source": { "id": "…fc24", "name": "US 1", "node_type": "US" },
+          "target": { "id": "…fc26", "name": "US 3", "node_type": "US" },
+          "at": "2026-11-30T11:53:02Z" }
+      ]
+    },
+    {
+      "id": "…fc27_Interpretation", "name": "definition",
+      "node_type": "property",
+      "belongs_to": { "id": "…fc27", "name": "US 4", "node_type": "US" },
+      "fields": [
+        { "field": "description", "said": "description",
+          "after": "Riempimento della buca di palo", "times": 1 }
+      ]
+    }
+  ]
+}
+```
+
+Two things this answer says about itself, because both would otherwise be
+discovered the hard way.
+
+**The names are the current ones** (`names_are_current`). The journal keeps the
+operations, not the document as it was: it records that a field of node `…fc24`
+changed, not «of what was then called US 1». So a unit renamed since shows
+today's name on yesterday's fact, and a unit that was removed keeps its name —
+a removal leaves a tombstone — with `removed: true` beside it, until compaction
+takes the tombstone away and only the id is left.
+
+**`before` is there only when the window really holds it.** An operation
+carries the new value and not the old one, so the previous value is knowable
+only when the same field was touched more than once inside the window. For the
+first change in a window there is no `before`, rather than a made-up one;
+whoever keeps a local copy already has it, and that is the right place for it.
+
+Without `detail=1` the answer is exactly the one above it: a route that changes
+shape under the people using it is another route.
+
 *Who is here*, and who wrote recently even without sitting in the room (a REST
 client never sits), is `GET …/who?since=<instant>`:
 
@@ -344,6 +408,37 @@ client never sits), is `GET …/who?since=<instant>`:
   }
 }
 ```
+
+## Who is behind an iD
+
+An ORCID is an excellent identifier and a poor thing to read. `GET /v1/people`
+says the names this node can put to one, and nothing else — no profile, no
+roles, no memberships: those live in `/v1/admin/people`, which an operator
+sees. It takes a token, because a list of names is personal data and not a
+shop window.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "https://em.localhost:8443/em/v1/people?ids=0000-0002-1825-0097,0000-0003-1415-9265"
+```
+
+```json
+{
+  "asked": true,
+  "people": [
+    { "orcid": "0000-0002-1825-0097", "name": "Anna Scavi", "known": true },
+    { "orcid": "0000-0003-1415-9265", "name": "", "known": false }
+  ]
+}
+```
+
+An iD the node does not know comes back all the same, with an empty name:
+whoever asked for ten iDs must get ten back, or they would have to work out
+which one fell out. And a name is never guessed from an iD.
+
+Without `ids`, the answer is everybody the node knows — the register plus the
+accredited list — which is what lets an interface **offer** the person
+responsible instead of asking somebody to type an identifier by hand.
 
 ## A room in the trash
 

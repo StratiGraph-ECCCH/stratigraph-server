@@ -597,6 +597,58 @@ VERBS = {
     "remove_node": "rimossa",
 }
 
+#: Le parole italiane dei rapporti stratigrafici. L'inglese lo sa già
+#: s3Dgraphy (`EDGE_TYPES[kind]["label"]`) e di lì si prende: qui ci sono le
+#: parole che un archeologo italiano usa davvero, perché «US 1 copre US 3» è
+#: la frase che si rilegge e `overlies` è quella che si deve tradurre. Un tipo
+#: che non è in questa tavola NON si inventa: si prende l'etichetta inglese di
+#: s3Dgraphy, e se manca anche quella passa il tipo com'è. (30 nov 2026, su
+#: richiesta di Enzo Cocca: nella linguetta un rapporto si leggeva
+#: `rap_…fc24_…fc26_overlies`.)
+EDGE_WORDS = {
+    "overlies": "copre",
+    "is_overlain_by": "è coperto da",
+    "cuts": "taglia",
+    "is_cut_by": "è tagliato da",
+    "fills": "riempie",
+    "is_filled_by": "è riempito da",
+    "abuts": "si appoggia a",
+    "is_abutted_by": "gli si appoggia",
+    "is_bonded_to": "si lega a",
+    "bonded_to": "si lega a",
+    "is_after": "è posteriore a",
+    "is_before": "è anteriore a",
+    "changed_from": "viene da",
+    "changed_to": "diventa",
+    "has_property": "ha la proprietà",
+}
+
+
+def edge_said(kind: str) -> str:
+    """La parola per un tipo di rapporto, o il tipo stesso se nessuno la sa."""
+    parola = EDGE_WORDS.get(kind)
+    if parola:
+        return parola
+    try:                                   # pragma: no cover - dipende dal pacchetto
+        from s3dgraphy.edges import EDGE_TYPES
+        etichetta = (EDGE_TYPES.get(kind) or {}).get("label")
+        if etichetta:
+            return str(etichetta)
+    except Exception:                      # noqa: BLE001
+        pass
+    return kind
+
+
+def _field_said(field: str) -> str:
+    """Il nome del campo come lo direbbe una persona: `data.colore` → `colore`.
+
+    Niente di più: togliere un prefisso tecnico è leggere, dare un'etichetta a
+    un campo che non si conosce sarebbe inventare. Le etichette vere stanno
+    nella scheda, che è di chi la scheda ce l'ha.
+    """
+    nome = str(field or "")
+    return nome.split(".")[-1] if nome.startswith("data.") else nome
+
 
 def _touched(op: Dict[str, Any]) -> Optional[str]:
     """Su quale nodo ha agito questa operazione.
@@ -613,8 +665,54 @@ def _touched(op: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _indice_del_documento(document: Dict[str, Any]) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, str]]:
+    """Due dizionari dal documento di ADESSO: chi è ogni nodo, e di chi è ogni
+    proprietà.
+
+    Il registro conserva le operazioni, non il documento com'era: tiene scritto
+    «è stato cambiato il campo del nodo X», non «di quella che allora si
+    chiamava US 1». Quindi i nomi si possono prendere solo da qui, dal presente
+    — ed è il prezzo dichiarato di `detail`, non un difetto da nascondere: un'unità
+    rinominata nel frattempo si presenta col nome di oggi su un fatto di ieri, e
+    una cancellata un nome non ce l'ha più e resta il suo id.
+    """
+    chi: Dict[str, Dict[str, Any]] = {}
+    for nodo in nodes(document):
+        ident = str(nodo.get("id") or "")
+        if ident:
+            chi[ident] = {"name": nodo.get("name") or None,
+                          "node_type": nodo.get("node_type") or None,
+                          #: un nodo rimosso resta nel documento come lapide
+                          #: (`data.removed`), quindi il nome si sa ancora: si
+                          #: dice, insieme al fatto che non c'è più. Sparisce
+                          #: davvero solo con la compattazione, e allora il
+                          #: documento non lo conosce più e il nome è `None`.
+                          "removed": bool(_data(nodo).get("removed"))}
+    di_chi: Dict[str, str] = {}
+    for arco in edges(document):
+        if str(arco.get("edge_type") or "") != "has_property":
+            continue
+        sorgente, bersaglio = arco.get("source"), arco.get("target")
+        if sorgente and bersaglio:
+            di_chi[str(bersaglio)] = str(sorgente)
+    return chi, di_chi
+
+
+def _chi_e(chi: Dict[str, Dict[str, Any]], ident: Optional[str]) -> Dict[str, Any]:
+    """`{id, name, node_type}` — e `name` resta `None` quando il documento non
+    lo sa più, invece di ripiegare sull'id travestito da nome."""
+    if not ident:
+        return {}
+    riga = chi.get(str(ident)) or {}
+    fuori = {"id": str(ident), "name": riga.get("name"),
+             "node_type": riga.get("node_type")}
+    if riga.get("removed"):
+        fuori["removed"] = True
+    return fuori
+
+
 def changes_since(room: Any, since: Optional[str], *,
-                  limit: int = 200) -> Dict[str, Any]:
+                  limit: int = 200, detail: bool = False) -> Dict[str, Any]:
     """Cosa è successo in questa stanza dopo `since`, **letto e non rigiocato**.
 
     ════════════════════════════════════════════════════════════════════════════
@@ -667,6 +765,10 @@ def changes_since(room: Any, since: Optional[str], *,
         "by_author": {},
         "by_verb": {},
         "units": [],
+        #: `detail=1` li accende; qui stanno perché la forma della risposta non
+        #: cambia a seconda di cosa si è chiesto.
+        "detail": False,
+        "names_are_current": False,
         "oldest": None,
         "newest": None,
         "complete": True,
@@ -724,8 +826,22 @@ def changes_since(room: Any, since: Optional[str], *,
             continue
         riga = per_nodo.setdefault(nodo, {
             "id": nodo, "operations": 0, "verbs": collections.Counter(),
-            "authors": set(), "first_at": ts or None, "last_at": ts or None})
+            "authors": set(), "first_at": ts or None, "last_at": ts or None,
+            #: solo per `detail`: i valori di ogni campo NELL'ORDINE in cui
+            #: sono arrivati dentro questa finestra, e i rapporti toccati.
+            "campi": collections.OrderedDict(), "rapporti": []})
         riga["operations"] += 1
+        if verbo == "update_field":
+            campo = str(op.get("field") or "")
+            if campo:
+                riga["campi"].setdefault(campo, []).append(op.get("value"))
+        elif verbo in ("add_edge", "remove_edge"):
+            riga["rapporti"].append({
+                "verb": verbo,
+                "kind": str(op.get("edge_type") or ""),
+                "source": str(op.get("source") or ""),
+                "target": str(op.get("target") or ""),
+                "at": ts or None})
         riga["verbs"][verbo] += 1
         if chi:
             riga["authors"].add(chi)
@@ -755,7 +871,79 @@ def changes_since(room: Any, since: Optional[str], *,
         "first_at": riga["first_at"],
         "last_at": riga["last_at"],
     } for riga in unita[:limit]]
+
+    if detail:
+        _dettaglia(room, fuori, unita[:limit])
     return fuori
+
+
+def _dettaglia(room: Any, fuori: Dict[str, Any],
+               righe: List[Dict[str, Any]]) -> None:
+    """Risolve gli identificatori contro il documento di ADESSO.
+
+    Quattro cose, tutte chieste da chi la linguetta la guardava davvero
+    (Enzo Cocca, 30 nov 2026, provando pyArchInit contro una stanza del nodo):
+    il NOME dell'unità invece di `019f8043-…fc24`; la proprietà sotto l'unità
+    che la possiede invece che come unità a sé; QUALE campo è cambiato, e con
+    che valore; il rapporto per esteso — «US 1 copre US 3» invece di
+    `rap_…fc24_…fc26_overlies`.
+
+    **Il prima e il dopo.** Un'operazione porta il valore NUOVO e non quello
+    vecchio. Dentro la finestra, quindi, `before` esiste solo quando lo stesso
+    campo è stato toccato più di una volta: il valore precedente è quello
+    dell'operazione prima. Per la prima modifica della finestra il «prima» si
+    saprebbe solo rigiocando da uno stato più vecchio, che è precisamente ciò
+    che questa rotta non fa — e allora `before` non c'è, invece di esserci
+    finto. Chi tiene una copia locale (pyArchInit) il «prima» ce l'ha già: è
+    la sua.
+
+    **I nomi sono quelli correnti**, e la risposta lo dichiara in
+    `names_are_current`. Vedi `_indice_del_documento` per il perché.
+    """
+    chi, di_chi = _indice_del_documento(getattr(room, "document", {}) or {})
+    fuori["detail"] = True
+    fuori["names_are_current"] = True
+    #: …e i nomi delle persone, dove il nodo li sa. Un iD che non conosce resta
+    #: fuori invece di comparire con un nome vuoto: chi legge ha già l'iD in
+    #: `by_author`, e questa tavola serve solo a sostituirlo quando si può.
+    try:
+        from . import people as _people
+        registro = _people.registry().all()
+        nomi = {orcid: registro[orcid].name
+                for orcid in fuori.get("by_author", {})
+                if orcid in registro and registro[orcid].name}
+        if nomi:
+            fuori["people"] = nomi
+    except Exception:                      # noqa: BLE001
+        #: il registro delle persone è una comodità, non una condizione: se non
+        #: si legge, la risposta perde i nomi e non la risposta.
+        pass
+    for riga, uscita in zip(righe, fuori["units"]):
+        uscita.update(_chi_e(chi, riga["id"]))
+        proprietaria = di_chi.get(str(riga["id"]))
+        if proprietaria:
+            uscita["belongs_to"] = _chi_e(chi, proprietaria)
+        campi = []
+        for campo, valori in riga["campi"].items():
+            voce = {"field": campo, "said": _field_said(campo),
+                    "after": valori[-1], "times": len(valori)}
+            if len(valori) > 1:
+                voce["before"] = valori[-2]
+            campi.append(voce)
+        if campi:
+            uscita["fields"] = campi
+        rapporti = []
+        for rap in riga["rapporti"]:
+            rapporti.append({
+                "verb": rap["verb"],
+                "kind": rap["kind"],
+                "said": edge_said(rap["kind"]),
+                "source": _chi_e(chi, rap["source"]),
+                "target": _chi_e(chi, rap["target"]),
+                "at": rap["at"],
+            })
+        if rapporti:
+            uscita["links"] = rapporti
 
 
 

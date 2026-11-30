@@ -237,6 +237,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/admin/people-transfer/export` | A signed package of people for another node (operators) *(node)* | yes |
 | `POST /v1/admin/people-transfer/preview` | What a people package would do here — nothing changes (operators) *(node)* | yes |
 | `POST /v1/admin/people-transfer/import` | Bring a signed package of people in (operators) *(node)* | yes |
+| `GET /v1/people` | The names this node can put to an iD *(node)* | yes |
 | `GET /v1/admin/people` | Everybody this node knows, with their profile (operators) *(node)* | yes |
 | `PUT /v1/admin/people/{orcid}` | Add a person by ORCID, or change their name or profile (operators) *(node)* | yes |
 | `DELETE /v1/admin/people/{orcid}` | Take a person off the node (operators) *(node)* | yes |
