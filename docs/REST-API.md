@@ -773,6 +773,62 @@ no answer, no error and no log. A person who wants to use their own model
 opens their own client with their own key: the spending stays theirs, and the
 node keeps nobody else's secrets.
 
+## An assistant in the room: the node's MCP surface
+
+Decision of E.D., 30 November 2026. An assistant — Claude, a local client with
+a model of its own, a partner's agent — connects to the node and sees **the
+rooms the person has a role in**, with the rights of that role, no more and no
+less. It comes in with that person's Keycloak token, which is to say with
+their ORCID: there is no service key, because an assistant acting in nobody's
+name is a door without a name.
+
+One route, `POST /v1/mcp`, speaking JSON-RPC 2.0. It reads the rooms, their
+studies, what changed in them, and what the node can be asked of a model. It
+writes through the tools below.
+
+**A write is born as a proposal.** An intelligence that writes into the graph
+of a live excavation is useful and dangerous at once, so `propose_operations`
+does not touch the study: it leaves the operations waiting beside the room,
+and somebody who works there confirms them with one gesture. It is the same
+principle as the number the node keeps aside — the machine says it, whoever is
+digging confirms it.
+
+```
+POST /v1/mcp
+{"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+ "params": {"name": "propose_operations",
+            "arguments": {"room": "saggio-iii", "model": "mistral-small:24b",
+                          "operations": [{"op": "add_node", "id": "US1",
+                                          "node_type": "US", "name": "US1"}]}}}
+```
+
+The answer says, in as many words, that nothing changed in the study and that
+somebody in the room confirms. The proposals are visible to everybody working
+in the room, inside the surface (`list_proposals`) and outside it
+(`GET /v1/rooms/{id}/proposals`), so EMStudio and the node's own pages can
+show them. A proposal is confirmed once, and one nobody confirms expires on
+its own after a week.
+
+**When it is written**, the operation goes the way every other write goes —
+the same function the REST door uses — and carries three things: the **author
+taken from the token** (an author nobody verified is not an author, so a
+client declaring one is ignored), **`via: mcp`**, and **the model the client
+declared**. A year later, somebody rereading the story of a unit can see that
+this relation was written by them, by the hand of an assistant, with that
+model.
+
+**Direct writing is a room's own decision.** Where the people of an excavation
+have decided that an assistant may write straight into their study, whoever
+manages the room turns it on with `PUT /v1/rooms/{id}/mcp` (`{"direct":
+true}`) and `apply_operations` writes at once. Off is the default; asked
+without it, `apply_operations` answers with what to do instead rather than
+with an error.
+
+**What it does not do.** It does not plan and it does not interpret: the verbs
+are the room's, the same ones the socket accepts. It does not deposit files —
+the bucket has its own door — and it adds no third way into the graph: the two
+ways in are still two, and a test counts them.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -789,6 +845,10 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |
 | `POST /v1/ask` | Ask the model that covers a role, and count the call *(node)* | yes |
 | `GET /v1/ask/usage` | How much was asked of the models, and of which ones *(node)* | yes |
+| `POST /v1/mcp` | The node's MCP surface: the rooms you work in, for an assistant *(node)* | yes |
+| `GET /v1/rooms/{room_id}/proposals` | What an assistant would write in this room, waiting for a person *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/proposals/{proposal_id}` | Confirm a proposal, or throw it away *(rooms)* | yes |
+| `PUT /v1/rooms/{room_id}/mcp` | Let an assistant write in this room without a confirmation *(rooms)* | yes |
 | `GET /v1/whoami` | Who this token says you are *(meta)* | yes |
 | `POST /v1/health/reach` | Knock now on every dependency, and refresh the health *(meta)* | yes |
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |

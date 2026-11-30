@@ -251,6 +251,12 @@ def test_the_openapi_schema_is_served():
     writes = {(verb.upper(), path) for path, ops in schema["paths"].items()
               for verb in ops if verb in ("put", "patch", "delete")}
     assert writes == {("PUT", "/v1/rooms/{room_id}/asset"),
+                      # …and the same kind of thing again (30 Nov 2026): whether
+                      # an assistant may write in THIS room without somebody
+                      # confirming is a decision of the people who dig there,
+                      # stated idempotently and taken back the same way. It is a
+                      # setting beside the room, never a study.
+                      ("PUT", "/v1/rooms/{room_id}/mcp"),
                       ("PUT", "/v1/rooms/{room_id}/members/{orcid}"),
                       ("DELETE", "/v1/rooms/{room_id}/members/{orcid}"),
                       # …and the group registry, which is the same KIND of

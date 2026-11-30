@@ -60,6 +60,7 @@ from . import accredited as accredited_module
 from . import people as people_module
 from . import keycloak_admin
 from . import models_catalog as models_module
+from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
 from . import numbers as numbers_module
@@ -6249,6 +6250,118 @@ def ask_usage(request: Request, day: str = Query(default="", description="a day,
                     store=switchboard_module.describe(switchboard_module.USAGE_STORE))
 
 
+class ProposalOut(BaseModel):
+    """One thing an assistant would write, waiting for a person."""
+
+    id: str
+    room: str = ""
+    #: the operations as they would be applied, `via: mcp` and the model
+    #: already on them
+    ops: List[Dict[str, Any]] = Field(default_factory=list)
+    #: whose token proposed it — an assistant acts in somebody's name
+    person: str = ""
+    model: str = ""
+    note: str = ""
+    since: float = 0.0
+    expires: float = 0.0
+
+
+class ProposalsOut(BaseModel):
+    room: str
+    #: whether this room lets an assistant write without a confirmation
+    direct: bool = False
+    proposals: List[ProposalOut] = Field(default_factory=list)
+    ttl_seconds: int = proposals_module.TTL_SECONDS
+
+
+class ProposalIn(BaseModel):
+    action: str = Field(description="confirm | discard")
+
+
+class McpSettingIn(BaseModel):
+    direct: bool = Field(
+        description="true lets an assistant write in this room without a "
+                    "confirmation")
+
+
+@v1.get("/rooms/{room_id}/proposals", summary="What an assistant would write in this room, waiting for a person",
+        response_model=ProposalsOut, tags=["rooms"])
+async def room_proposals(room_id: str, request: Request) -> ProposalsOut:
+    """The proposals waiting in a room, for whoever works in it.
+
+    A write that arrives through the node's MCP surface is born as a proposal
+    (E.D., 30 November 2026): an intelligence that writes into the graph of a
+    live excavation is useful and dangerous at once, so the machine says it
+    and whoever is digging confirms it — the same principle as the number the
+    node keeps aside.
+
+    **A proposal is not a write**: it waits beside the room, never in the
+    graph, and one nobody confirms expires by itself.
+    """
+    _acl, _room, role, _who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(
+            status_code=403,
+            detail=f"the proposals of {room_id} are shown to the people of that room")
+    return ProposalsOut(
+        room=room_id,
+        direct=proposals_module.PROPOSALS.writes_directly(room_id),
+        proposals=[ProposalOut(**p)
+                   for p in proposals_module.PROPOSALS.waiting(room_id)])
+
+
+@v1.post("/rooms/{room_id}/proposals/{proposal_id}", summary="Confirm a proposal, or throw it away",
+         response_model=OpsOut, tags=["rooms"])
+async def room_proposal_act(room_id: str, proposal_id: str, request: Request,
+                            body: ProposalIn = Body(...)) -> OpsOut:
+    """`confirm` writes the proposal into the room; `discard` throws it away.
+
+    Editor or above, like any write — and the author of what lands is **the
+    person who confirms**, taken from the token: a confirmation is a signature,
+    not a rubber stamp. The operations go the way every other write goes.
+    """
+    _acl, room, role, who = await _acting_role(room_id, request)
+    if role is None or not role.can_write:
+        raise HTTPException(
+            status_code=403,
+            detail=f"confirming a proposal in {room_id} takes editor or above")
+    action = (body.action or "").strip().lower()
+    if action not in ("confirm", "discard"):
+        raise HTTPException(status_code=400,
+                            detail="`action` is confirm or discard")
+    try:
+        item = proposals_module.PROPOSALS.take(room_id, proposal_id)
+    except proposals_module.ProposalError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    if action == "discard":
+        return OpsOut(applied=0, refused=[], kept=None)
+    outcome = await mcp_module.apply_now(room, item["ops"], request=request,
+                                         who=who,
+                                         graph_id=item.get("graph_id") or "")
+    return OpsOut(**outcome)
+
+
+@v1.put("/rooms/{room_id}/mcp", summary="Let an assistant write in this room without a confirmation",
+        response_model=ProposalsOut, tags=["rooms"])
+async def room_mcp_setting(room_id: str, request: Request,
+                           body: McpSettingIn = Body(...)) -> ProposalsOut:
+    """Turn direct writing on or off **for this room**. Admin or owner.
+
+    Off is the default and the safe one. On is for a room whose people have
+    decided together that an assistant may write straight into their study —
+    a decision about one excavation, taken by the people of that excavation,
+    which is why it is not a setting of the node.
+    """
+    _acl, _room, role, _who = await _acting_role(room_id, request)
+    if role is None or not role.can_manage:
+        raise HTTPException(
+            status_code=403,
+            detail="letting an assistant write without a confirmation is the "
+                   "room's own decision: admin or owner")
+    proposals_module.PROPOSALS.set_direct(room_id, bool(body.direct))
+    return await room_proposals(room_id, request)
+
+
 @v1.get("/admin/trusted-nodes", summary="The nodes whose people packages this node accepts (operators)",
         tags=["node"])
 def node_trusted(request: Request) -> Dict[str, Any]:
@@ -7777,6 +7890,11 @@ vocabularies_module.mount(v1_public, v1)
 #: day it grows a resumable door and a stamp route they belong beside it.
 from . import objects as objects_module  # noqa: E402
 objects_module.mount(v1)
+#: LA SUPERFICIE MCP DEL NODO (`app/mcp.py`, passi 5 e 6 della parte AI, 30 nov
+#: 2026): una rotta sola, sul router che porta il token, perché non ci sia una
+#: seconda strada per entrarci e nessuna chiave che non sia di una persona.
+from . import mcp as mcp_module  # noqa: E402
+mcp_module.mount(v1)
 app.include_router(v1_public)
 app.include_router(v1)
 
