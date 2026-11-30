@@ -566,6 +566,91 @@ network, so this works as it does anywhere. A phone that cannot reach the node
 has no reservation to offer, and StratiField says so rather than guessing a
 number.
 
+## Which models this node offers
+
+Decision of E.D., 30 November 2026. A node may be asked to translate a
+sentence, to turn a dictation into a sheet, or to reason over a long text, and
+the honest question is never «which model is this» but **where does what I am
+saying go**.
+
+**A sovereign model of StratiGraph is always used. An external one is not
+prevented: it is signalled.** Sovereign means two things together: the weights
+run on infrastructure the ecosystem governs — the person's own computer, the
+field node, the institutional node, a partner's platform such as PSNC — **and**
+the entry is in the list validated by whoever manages the models, with the
+runtime it was validated with. Running locally is not enough, because the
+practical risk of a local model is in the program around it and in the tools it
+can reach. Anything else — a third party's service reached with a key, or an
+entry nobody has validated — is offered just the same and signalled three
+times: the person is told before the call, the product carries the model in its
+DTC, and the call is counted.
+
+Clients ask for a **role**, never for a name: translation, sheet and commands,
+long reasoning, transcription, image reading. Which model covers a role here
+and now is the node's business, and the node says it when asked.
+
+The public face carries the roles alone:
+
+```
+GET /v1/node
+```
+
+```json
+{"ai": {"offered": true,
+        "roles": ["translation", "sheet_and_commands"],
+        "external_offered": false}}
+```
+
+That is on purpose. The configuration of a field node's models is the business
+of the people working on that excavation, so the names and the addresses are
+behind the token:
+
+```
+GET /v1/models
+```
+
+```json
+{"offered": true,
+ "roles": ["translation", "sheet_and_commands"],
+ "models": [
+   {"id": "mistral-small:24b",
+    "roles": ["sheet_and_commands", "translation"],
+    "runs_at": "node", "sovereign": true, "provider": "ollama",
+    "licence": "Apache-2.0",
+    "validated_by": "0000-0002-5065-7970", "validated_on": "2026-11-30",
+    "runtime": "ollama 0.12", "endpoint": ""},
+   {"id": "ministral:8b", "roles": ["sheet_and_commands"],
+    "runs_at": "local", "sovereign": false, "provider": "ollama",
+    "licence": "Apache-2.0", "endpoint": ""}],
+ "problems": [
+   {"level": "warn", "code": "not-validated",
+    "en": "ministral:8b runs on the ecosystem's own infrastructure but is not
+           validated: it counts as external, so it is signalled."}]}
+```
+
+`sovereign` is **derived and never written by hand**: not external, and
+validated with its runtime. The address a model answers at, and the file the
+list was read from, are shown to operators only. The keys of external services
+live in the node's secrets — never in this answer, never in em.json, never in
+the list, never in the logs.
+
+**The list belongs to the node's manager**: `dev-stack/models.yaml`, named by
+`EM_MODELS_FILE`, read the way the list of accredited people is read — a fixed
+shape, and anything else refused with its line number. A node that declares no
+list offers no model and says so, instead of guessing one. The catalogue of
+what can be installed and measured stays where it is maintained,
+`stx-engine/config/models.json`: two files with two jobs, joined by the `id`,
+rather than one file in two copies that drift apart.
+
+One family is excluded from the validated list by decision of 30 November 2026
+(Qwen). An entry of that family is read — a node that will not start because
+somebody wrote one line too many is worse than the problem it avoids — never
+becomes sovereign, and is reported among the problems.
+
+**The repertoire of spoken intentions and the languages of the commands** stay
+with StratiField, where they are compiled. This door says what the node knows
+of itself; the two join when the node exposes its MCP surface.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -579,6 +664,7 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/auth-config` | How to sign in to this node: realm, client and endpoints *(meta)* | — |
 | `GET /v1/node` | What this node offers: its services and where they live *(meta)* | — |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
+| `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |
 | `GET /v1/whoami` | Who this token says you are *(meta)* | yes |
 | `POST /v1/health/reach` | Knock now on every dependency, and refresh the health *(meta)* | yes |
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |

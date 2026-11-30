@@ -106,7 +106,10 @@ def test_le_capacita_annunciate_corrispondono_a_rotte_che_esistono(spec):
              "room_ops_feed": ("GET", "/v1/rooms/{room_id}/ops"),
              # il prossimo numero libero, tenuto da parte (30 nov 2026): REST
              # per StratiField, e il verbo `number` sul filo per gli altri
-             "room_numbers": ("POST", "/v1/rooms/{room_id}/numbers")}
+             "room_numbers": ("POST", "/v1/rooms/{room_id}/numbers"),
+             # quali modelli offre il nodo (30 nov 2026): i nomi col token,
+             # i soli ruoli sulla pubblica /v1/node
+             "node_models": ("GET", "/v1/models")}
     #: …e quelle del SOCKET, che OpenAPI non descrive (23 ott 2026: i frame
     #: `layout`): legate alla rotta websocket, che deve esserci
     del_socket = {"room_layout": "/v1/rooms/{room_id}/ws",

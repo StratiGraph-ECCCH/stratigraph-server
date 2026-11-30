@@ -167,6 +167,7 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_BACKUP_DIR` | `app/blend_backups.py:338` | `EM_SNAPSHOT_DIR/blend-backups` (only without S3) |
 | `EM_BACKUP_REGISTER_DIR` | `app/blend_backups.py:352` | `EM_SNAPSHOT_DIR/blend-backup-register` |
 | `EM_ACCREDITED_FILE` | `app/accredited.py:44` | none (no list applied at start) |
+| `EM_MODELS_FILE` | `app/models_catalog.py:53` | none (the node offers no model, and says so) |
 | `EM_PERSONAL_ROOT` | `app/assets.py:719` | none — personal nodes only |
 
 **Identity and people**

@@ -1,0 +1,83 @@
+# THE NODE'S LIST OF MODELS — which ones this node offers, and with what standing.
+#
+# «Un modello sovrano di StratiGraph si usa sempre; uno esterno non si impedisce,
+# si segnala» (E.D., 30 November 2026). A model is SOVEREIGN when two things hold
+# together: its weights run on infrastructure the ecosystem governs — the person's
+# own computer, the field node, this node, a partner's platform such as PSNC — AND
+# the entry below is validated, with the runtime it was validated with. Running
+# locally is not enough: the practical risk of a local model is in the program
+# around it and in the tools it can reach.
+#
+# Everything else — a third party's service reached with a key, or an entry nobody
+# has validated — is offered just the same and SIGNALLED: the person is told before
+# the call, the product carries the model in its DTC, and the call is counted.
+#
+# Qwen is excluded from the validated list (E.D., 30 November 2026). An entry of
+# that family is read, never becomes sovereign, and is reported among the problems.
+#
+# Read by `app/models_catalog.py` — a strict subset of YAML: `models:` and then
+# entries with the keys below. Anything else is refused with its line number,
+# because a list of what may answer in the name of this node must not be read
+# «more or less». The server finds this file through EM_MODELS_FILE
+# (`GET /v1/models`, and the roles alone on the public `GET /v1/node`).
+#
+#   id            the same id as in the catalogue of candidates,
+#                 `stx-engine/config/models.json` — that file stays the catalogue
+#                 of what can be installed and measured; this one is what THIS
+#                 node answers with. Two files with two jobs, never two copies.
+#   roles         one or more of: translation, sheet_and_commands, long_reasoning,
+#                 transcription, image_reading. Clients ask for a role, never for
+#                 a name.
+#   runs_at       local · node · partner · external
+#   provider      ollama, llama.cpp, vLLM, openai-compatible, anthropic, …
+#   endpoint      where it answers (shown only to an operator)
+#   licence       the model's own licence, separate from this repository's
+#   validated_by / validated_on / runtime
+#                 the three TOGETHER, or none: who validated the entry, when, and
+#                 with which program running it.
+#
+# THE KEYS OF EXTERNAL SERVICES ARE NOT HERE and never will be: they live in the
+# node's secrets (environment or the orchestrator's secret store), never in em.json,
+# never in this file, never in the logs.
+#
+# DEFAULTS BY KIND OF NODE (advice, not a rule — `app/node_kind.py`): a personal
+# node offers what the person has attached; a field node offers the models that run
+# on it, because out there the network is a hope; an institutional node offers what
+# its manager chose.
+#
+# DEV STACK: the entries below are the ones of the development stack. On a real node
+# this file belongs to the node's manager.
+models:
+  # The local model of the dev stack, for the sheet and the short commands of
+  # StratiField. Validated here on the day the list was born.
+  - id: mistral-small:24b
+    roles: [sheet_and_commands, translation]
+    runs_at: node
+    provider: ollama
+    endpoint: http://ollama:11434/v1
+    licence: Apache-2.0
+    size_class: medium
+    validated_by: 0000-0002-5065-7970
+    validated_on: 2026-11-30
+    runtime: ollama 0.12
+
+  # The same family, smaller, for a laptop that carries the node to the field.
+  # Not validated yet: it is offered and signalled, exactly like an external one,
+  # until somebody measures it and writes the three lines of the validation.
+  - id: ministral:8b
+    roles: [sheet_and_commands]
+    runs_at: local
+    provider: ollama
+    licence: Apache-2.0
+    size_class: small
+    note: da misurare sul compito della scheda prima di validarlo
+
+  # An example of an external service, kept commented out: on a dev stack nothing
+  # should leave by accident. Uncomment it only on a node whose manager decided so,
+  # and put the key in the node's secrets.
+  # - id: claude-sonnet
+  #   roles: [long_reasoning]
+  #   runs_at: external
+  #   provider: anthropic
+  #   endpoint: https://api.anthropic.com/v1
+  #   licence: proprietary (servizio)

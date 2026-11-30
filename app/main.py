@@ -59,6 +59,7 @@ from .identity import auth_mode_of, identity_of, node_name, orcid_idp_alias, sig
 from . import accredited as accredited_module
 from . import people as people_module
 from . import keycloak_admin
+from . import models_catalog as models_module
 from . import node_kind as node_kind_module
 from . import numbers as numbers_module
 from . import transfer as transfer_module
@@ -791,6 +792,25 @@ class NodeFace(BaseModel):
     url: str = ""
 
 
+class NodeAI(BaseModel):
+    """What this node can be asked of a model — in ROLES, never in names.
+
+    Public on purpose, and reduced on purpose (E.D., 30 Nov 2026). A client
+    needs to know whether this node can translate or fill a sheet before it
+    asks; WHICH model does it, and at which address, is the configuration of
+    somebody's field node, and that is told to a person with a token.
+    """
+
+    #: whether this node offers any model at all
+    offered: bool = False
+    #: the roles it can cover, in the order `models_catalog.ROLES` declares
+    roles: List[str] = Field(default_factory=list)
+    #: whether anything on this node's list is a third party's service. Said
+    #: out loud because it is the fact a person deserves BEFORE asking: on a
+    #: node that offers only sovereign models nothing ever leaves.
+    external_offered: bool = False
+
+
 class NodeOffers(BaseModel):
     """What this node is, and what it offers."""
 
@@ -828,6 +848,13 @@ class NodeOffers(BaseModel):
     #: carries. Here so that a page can find its siblings without owning their
     #: addresses; `offers` above is the other direction, the neighbours.
     faces: List[NodeFace] = Field(default_factory=list)
+    #: WHAT THIS NODE CAN BE ASKED OF A MODEL — the ROLES, never the names
+    #: (E.D., 30 Nov 2026). A client decides from this whether it is worth
+    #: asking; which model covers a role, and where it answers, is the node's
+    #: own business and is told to somebody with a token (`GET /v1/models`).
+    #: The repertoire of spoken intentions and the languages of the commands
+    #: stay with StratiField, where they are compiled.
+    ai: NodeAI = Field(default_factory=lambda: NodeAI())
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -888,7 +915,21 @@ def node_offers() -> NodeOffers:
         # below next to the mounts it describes — imported at call time, which is
         # why this route can name it before Python has read that far.
         faces=[NodeFace(**face) for face in entrances(ho.public_base())],
+        ai=_node_ai(),
     )
+
+
+def _node_ai() -> NodeAI:
+    """The public half of the models: the roles, and whether anything leaves.
+
+    A list that is named and unreadable answers like a node with no list — the
+    page stays up and the problem is shown where problems are shown (the
+    console, `describe`), instead of taking down the entrance of the node.
+    """
+    told = models_module.describe()
+    return NodeAI(offered=bool(told["offered"]),
+                  roles=list(told["roles"]),
+                  external_offered=told["external"] > 0)
 
 
 #: N2 · what a personal node says about the files, in the desks' words
@@ -950,6 +991,12 @@ def health() -> Health:
             # verbo `number` sul filo, `POST /v1/rooms/{id}/numbers` in REST —
             # StratiField parla REST, EMStudio e Blender il filo
             "room_numbers": True,
+            # QUALI MODELLI OFFRE QUESTO NODO (30 nov 2026): l'elenco con i
+            # nomi è `GET /v1/models`, col token; i soli ruoli stanno sulla
+            # pubblica `GET /v1/node`. Falso quando il nodo non dichiara
+            # nessun elenco: annunciare una porta che risponde sempre vuota
+            # è un 501 travestito.
+            "node_models": bool(models_module.describe()["offered"]),
         },
         # read at call time: the constant is defined with the ops door below
         limits={"ops_batch_max": OPS_BATCH_MAX,
@@ -5973,6 +6020,91 @@ def node_kind_report(request: Request) -> Dict[str, Any]:
         kc_alive=kc_alive, kc_why=kc_why,
         trusted_nodes=len(transfer_module.trusted()),
         test_people_on=people_module.test_people_switch(), node_name=node_name())
+
+
+class ModelOut(BaseModel):
+    """One model this node offers."""
+
+    id: str
+    #: what it may be asked for: the closed list of `app/models_catalog.py`
+    roles: List[str] = Field(default_factory=list)
+    #: local · node · partner · external — where the weights actually run
+    runs_at: str = ""
+    #: DERIVED, never written by hand: not external, and validated with the
+    #: runtime it was measured with (E.D., 30 Nov 2026). A false here does not
+    #: mean refused: it means the call is signalled, written into the DTC of
+    #: whatever it produces, and counted.
+    sovereign: bool = False
+    provider: str = ""
+    licence: str = ""
+    size_class: str = ""
+    validated_by: str = ""
+    validated_on: str = ""
+    runtime: str = ""
+    note: str = ""
+    #: why this id can never be sovereign, when a decision excluded its family
+    denied: str = ""
+    #: WHERE IT ANSWERS — operators only, and empty for everybody else: on a
+    #: field node this is an address inside somebody's excavation network.
+    endpoint: str = ""
+
+
+class ModelsOut(BaseModel):
+    """The models of this node, and what is worth saying about the list."""
+
+    offered: bool = False
+    #: the roles covered, in the order the roles are declared
+    roles: List[str] = Field(default_factory=list)
+    models: List[ModelOut] = Field(default_factory=list)
+    #: the file the list was read from — operators only
+    file: str = ""
+    #: sentences in Italian and English, levels bad / warn / info, the shape
+    #: `/v1/admin/node-kind` uses
+    problems: List[Dict[str, str]] = Field(default_factory=list)
+
+
+@v1.get("/models", summary="Which models this node offers, and which of them are sovereign",
+        response_model=ModelsOut, tags=["node"])
+def node_models(request: Request) -> ModelsOut:
+    """The node's list of models, with the standing of each one.
+
+    **Sovereign** (E.D., 30 November 2026) means two things together: the
+    weights run on infrastructure the ecosystem governs — the person's own
+    computer, the field node, this node, a partner's platform — **and** the
+    entry is validated, with the runtime it was validated with. Running
+    locally is not enough.
+
+    A model that is not sovereign is **offered just the same and signalled**:
+    whoever asks is told before the call, the product carries the model in its
+    DTC, and the call is counted. Nothing here is a refusal.
+
+    With a token, because the configuration of a node's models is the business
+    of the people working on that node; the public `GET /v1/node` carries the
+    roles alone. The address a model answers at, and the file the list was read
+    from, are for operators: the keys of external services are in the node's
+    secrets and are never in this answer, in em.json, or in the logs.
+    """
+    principal = authenticator.require_token(request)
+    is_op = ops.is_operator(principal)
+    told = models_module.describe()
+    try:
+        entries = models_module.models() or []
+    except (OSError, models_module.ModelsListError):
+        entries = []            # `told["problems"]` already carries the why
+    return ModelsOut(
+        offered=bool(told["offered"]),
+        roles=list(told["roles"]),
+        models=[ModelOut(**{key: entry.get(key, "") for key in
+                            ("id", "runs_at", "provider", "licence", "size_class",
+                             "validated_by", "validated_on", "runtime", "note",
+                             "denied")},
+                         roles=list(entry["roles"]),
+                         sovereign=bool(entry["sovereign"]),
+                         endpoint=(entry.get("endpoint", "") if is_op else ""))
+                for entry in entries],
+        file=(told["file"] if is_op else ""),
+        problems=list(told["problems"]),
+    )
 
 
 @v1.get("/admin/trusted-nodes", summary="The nodes whose people packages this node accepts (operators)",
