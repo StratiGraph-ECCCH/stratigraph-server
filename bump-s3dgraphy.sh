@@ -11,16 +11,22 @@
 #   ./bump-s3dgraphy.sh 1.6.0.dev15            # imposta questa versione
 #   ./bump-s3dgraphy.sh --latest              # prende l'ultima da PyPI (pre comprese)
 #   ./bump-s3dgraphy.sh 1.6.0.dev15 --build   # bumpa E ricostruisce+riavvia StratiGraph Server
+#   ./bump-s3dgraphy.sh 1.6.0.dev15 --no-commit  # lascia i file da committare a mano
+#
+# Di difetto COMMITTA i quattro file che tocca (e non spinge): un bump a metà
+# nell'albero finisce dentro il commit di qualcun altro, e siccome cambiare la
+# versione è rilasciare, il rilascio parte attaccato a un commit che non lo dice.
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next} /^[[:space:]]*$/{next} {exit}' "$0"; exit 0
 fi
 set -euo pipefail
 cd "$(dirname "$0")"                          # stratigraph-server (dove stanno pyproject.toml + Dockerfile)
 
-BUILD="no"; VER=""
+BUILD="no"; VER=""; COMMIT="yes"
 for a in "$@"; do
   case "$a" in
     --build)  BUILD="yes" ;;
+    --no-commit) COMMIT="no" ;;
     --latest) VER="__latest__" ;;
     -* )      echo "flag sconosciuto: $a"; exit 2 ;;
     * )       VER="$a" ;;
@@ -95,6 +101,37 @@ if [ -x .venv/bin/python ]; then
     || { echo "✗ le tre righe non coincidono: guarda il diff qui sopra"; exit 1; }
   .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_version.py -k "pyproject_and_the_package_agree" \
     || { echo "✗ app/__init__.py e pyproject.toml non dicono la stessa versione del server"; exit 1; }
+fi
+
+# ── IL COMMIT, PERCHÉ UN BUMP A META' E' UNA TRAPPOLA ────────────────────────
+#
+# Misurato il 1 dicembre 2026, due volte nella stessa mattina. Questo script
+# scriveva quattro file e non committava niente, quindi la versione restava
+# «in sospeso» nell'albero: chiunque facesse il commit successivo se la
+# portava dentro senza saperlo, sotto un messaggio che parlava d'altro. E
+# siccome **cambiare la versione È rilasciare** (vedi `.github/workflows/immagine.yml`),
+# il rilascio partiva attaccato a un commit che non lo nominava — «è già
+# online, però di fatto non è committato».
+#
+# Peggio: `pyproject.toml` tiene insieme il pin della libreria e la versione
+# del server, quindi stagiare quel file per un bump di versione si tira dietro
+# il pin e lascia indietro il Dockerfile e il compose. I tre posti dicono due
+# cose, e `tests/test_s3dgraphy_pin.py` diventa rosso in CI (è successo).
+#
+# Lo script di s3Dgraphy (`bump_and_push.sh`) il suo commit lo fa già. Questo
+# lo fa adesso, e si ferma lì: **non spinge**, perché spingere è rilasciare e
+# quella resta una decisione di chi guarda il diff.
+if [ "$COMMIT" = "yes" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+  if git diff --quiet -- pyproject.toml Dockerfile dev-stack/docker-compose.dev.yml app/__init__.py; then
+    echo "  (niente da committare: i file erano già a $VER)"
+  else
+    git add pyproject.toml Dockerfile dev-stack/docker-compose.dev.yml app/__init__.py
+    git commit -q -m "s3dgraphy pin to $VER${NEXT:+, server $NEXT}" \
+      && echo "✔ committato il bump (NON spinto: spingere è rilasciare)" \
+      || echo "✗ il commit del bump non è riuscito: i file sono cambiati, committali tu"
+  fi
+else
+  [ "$COMMIT" = "no" ] && echo "  --no-commit: i quattro file restano da committare a mano."
 fi
 
 if [ "$BUILD" = "yes" ]; then
