@@ -28,6 +28,20 @@ published images*](../docs/DEPLOYMENT.md#from-the-code-or-from-the-published-ima
 `EM_NODE_ROAD`, the node kind), where the tags live, and the test that holds the
 images road to its promise.
 
+**On a development machine the road is `--source`** (E.D., 1 December 2026),
+and the reason is worth a sentence because it is easy to pick the other one by
+accident while chasing a version. The three services are not published at the
+same pace: the server comes out almost daily, StratiField and the Catalogue are
+released rarely. Measured on 1 December, the published tags were
+`stratigraph-server:1.6.0-dev.113` beside `stratigraph-stratifield:1.6.0-dev.3`
+and `stratigraph-catalog:1.6.0-dev.3`. So switching a development stack to the
+images road to get a newer SERVER drags the field assistant and the catalogue
+back by weeks — their code and the s3Dgraphy inside them. From the code, every
+service is what the checkout says, which is what a development machine is for.
+
+The images road stays what it was built for: a node somebody else installs,
+where nothing is compiled and the tags say exactly what is running.
+
 ---
 
 ## Prerequisites — WHAT IS ACTUALLY NEEDED, PER PLATFORM
