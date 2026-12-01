@@ -95,6 +95,14 @@ class Member:
     #: appiattisse farebbe passare «0000-0002-…» per un nome e, peggio,
     #: farebbe sembrare dichiarato un nome che il nodo ha solo dedotto.
     display_from: str = "id"
+    #: I BADGE: cose vere che il nodo sa di questa persona e che a chi guarda
+    #: il roster servono (1 dic 2026). Una lista e non un campo per volta,
+    #: perché il prossimo — la foto — non deve far cambiare di nuovo il
+    #: contratto del socket a tutti i tool. Ogni badge porta il suo stato e da
+    #: dove viene; un badge ASSENTE vuol dire «il nodo non lo sa», che non è
+    #: «no». Si risolvono una volta all'ingresso: una domanda per persona per
+    #: connessione, mai una per ogni ridiffusione del roster.
+    badges: List[Dict[str, Any]] = field(default_factory=list)
     #: dev28 · HOW this member had entered, from the TOKEN
     #: (`identity.signature_auth`): the access mode the relay stamps on every op
     #: it forwards (`s3dgraphy.crdt.stamp_auth`), never the client's declaration
@@ -170,6 +178,7 @@ class Member:
         silent = presence.silent_for(self)
         entry = {"id": self.connection_id, "author": self.author,
                  "display": self.display, "display_from": self.display_from,
+                 "badges": list(self.badges),
                  "selection": list(self.selection),
                  "role": getattr(self.role, "value", self.role),
                  # …E LA RISPOSTA, non solo il nome del ruolo. Il commento qui
@@ -335,12 +344,14 @@ class Room:
 
     def join(self, connection_id: str, socket: Any, author: Optional[str],
              display: str = "", role: Any = None,
-             dev_mode: bool = False, display_from: str = "") -> Member:
+             dev_mode: bool = False, display_from: str = "",
+             badges: Optional[List[Dict[str, Any]]] = None) -> Member:
         member = Member(connection_id=connection_id, author=author,
                         display=display or (author or "anon"), role=role,
                         dev_mode=dev_mode,
                         display_from=display_from or ("token" if display
-                                                      else "id"))
+                                                      else "id"),
+                        badges=list(badges or []))
         self.members[connection_id] = member
         self.sockets[connection_id] = socket
         # È TORNATO: la riga «uscito» non deve restare accanto a lui presente,

@@ -532,6 +532,7 @@ async def room_socket(websocket: WebSocket, room_id: str,
     shown, whence = _name_for(author, claims)
     member = room.join(connection_id, websocket, author,
                        display=shown, display_from=whence,
+                       badges=_badges_for(author),
                        role=role, dev_mode=bool(claims.get("em_dev_mode")))
     member.token_exp = claims.get("exp")
     member.auth = signature_auth(claims)
@@ -1359,6 +1360,48 @@ def _name_for(author, claims) -> tuple:
             #: dice che è un iD, invece di far cadere un ingresso nella stanza.
             pass
     return str(author or "anon"), "id"
+
+
+def _badges_for(author) -> list:
+    """Quello che il nodo sa di questa persona e che a chi guarda serve.
+
+    Oggi uno solo, e vale la pena dire perché è utile prima di dire com'è
+    fatto: su uno scavo, sapere **chi continua a lavorare quando cade la rete**
+    cambia come ci si organizza. Una persona con una password locale sul nodo
+    da campo resta dentro; chi entra solo attraverso l'identità federata, no.
+
+    **Solo sul nodo da campo** (E.D., 1 dic 2026). Là è informazione di
+    servizio per una squadra che si conosce; su un nodo istituzionale con
+    cinquanta persone sarebbe un indizio su quali account esistono, e non è
+    una cosa che il roster di una stanza deve dire.
+
+    **Tre stati, e il terzo è il motivo di questa forma.** `yes` e `no` sono
+    risposte; «non l'ho potuto leggere» **non è un badge**, è un badge che non
+    c'è. Un pallino grigio che significa «credo di no» sul campo è peggio di
+    nessun pallino, perché è lì che la gente ci fa affidamento.
+
+    Si chiama una volta, all'ingresso: `facts()` interroga Keycloak, e farlo a
+    ogni ridiffusione del roster vorrebbe dire martellarlo ogni volta che
+    qualcuno si muove.
+    """
+    if not author:
+        return []
+    try:
+        from . import keycloak_admin, node_kind
+        if node_kind.kind() != "field":
+            return []
+        kc = keycloak_admin.admin()
+        if not kc.configured():
+            return []
+        has = kc.facts(author).get("password")
+    except Exception:                      # noqa: BLE001
+        #: un badge è una comodità: se non si legge, si tace e si entra lo
+        #: stesso. Nessun badge non è mai «no».
+        return []
+    if has is None:
+        return []
+    return [{"badge": "offline_password", "state": "yes" if has else "no",
+             "from": "keycloak"}]
 
 
 async def _broadcast_presence(room) -> None:

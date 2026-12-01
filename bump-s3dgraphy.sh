@@ -122,7 +122,7 @@ fi
 # lo fa adesso, e si ferma lì: **non spinge**, perché spingere è rilasciare e
 # quella resta una decisione di chi guarda il diff.
 if [ "$COMMIT" = "yes" ] && git rev-parse --git-dir >/dev/null 2>&1; then
-  if git diff --quiet -- pyproject.toml Dockerfile dev-stack/docker-compose.dev.yml app/__init__.py; then
+  if git --no-pager diff --quiet -- pyproject.toml Dockerfile dev-stack/docker-compose.dev.yml app/__init__.py; then
     echo "  (niente da committare: i file erano già a $VER)"
   else
     git add pyproject.toml Dockerfile dev-stack/docker-compose.dev.yml app/__init__.py

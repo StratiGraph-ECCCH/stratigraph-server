@@ -43,8 +43,9 @@ def copy(tmp_path):
     return tmp_path
 
 
-def _bump(where, v):
-    r = subprocess.run(["bash", "bump-s3dgraphy.sh", v], cwd=where, capture_output=True, text=True)
+def _bump(where, v, *flags):
+    r = subprocess.run(["bash", "bump-s3dgraphy.sh", v, *flags],
+                       cwd=where, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
     return r.stdout
 
@@ -76,13 +77,61 @@ def test_the_same_pin_again_counts_nothing(copy):
 
 
 def test_once_per_commit(copy):
+    """La regola è «un'iterazione per commit», e dal 1 dicembre 2026 lo
+    scenario in cui si vede è `--no-commit`: con il commit automatico ogni
+    bump È un commit, quindi contarne una per bump è contarne una per commit.
+    Qui si tiene fermo il caso dei bump che restano nell'albero."""
     own, _, _ = _versions(copy)
-    _bump(copy, "1.6.0.dev990")
-    _bump(copy, "1.6.0.dev991")                 # not committed yet: already counted
+    _bump(copy, "1.6.0.dev990", "--no-commit")
+    _bump(copy, "1.6.0.dev991", "--no-commit")  # not committed yet: already counted
     assert _versions(copy) == (_next(own), _next(own), "1.6.0.dev991")
     _git(copy, "commit", "-q", "-am", "Pin")
-    _bump(copy, "1.6.0.dev992")                 # a new commit, a new iteration
+    _bump(copy, "1.6.0.dev992", "--no-commit")  # a new commit, a new iteration
     assert _versions(copy)[:2] == (_next(_next(own)),) * 2
+
+
+# ── e il commit che lo script fa da sé (1 dic 2026) ─────────────────────────
+#
+# Lo script scriveva quattro file e non committava: la versione restava in
+# sospeso nell'albero e finiva dentro il commit di qualcun altro, mentre il
+# rilascio — che è il cambio di versione — era già partito. Queste prove
+# tengono fermo il comportamento nuovo e il suo confine.
+
+def _ultimo_messaggio(where):
+    return _git(where, "log", "-1", "--format=%s").strip()
+
+
+def _sporco(where):
+    return _git(where, "status", "--porcelain").strip()
+
+
+def test_il_bump_si_committa_da_se(copy):
+    own, _, _ = _versions(copy)
+    _bump(copy, "1.6.0.dev990")
+    assert _sporco(copy) == "", "il bump non deve restare in sospeso nell'albero"
+    assert _ultimo_messaggio(copy) == f"s3dgraphy pin to 1.6.0.dev990, server {_next(own)}"
+
+
+def test_con_no_commit_resta_da_committare_come_prima(copy):
+    _bump(copy, "1.6.0.dev990", "--no-commit")
+    assert "pyproject.toml" in _sporco(copy)
+    assert _ultimo_messaggio(copy) == "start"
+
+
+def test_un_bump_che_non_cambia_niente_non_fa_un_commit_vuoto(copy):
+    _bump(copy, "1.6.0.dev990")
+    primo = _ultimo_messaggio(copy)
+    _bump(copy, "1.6.0.dev990")
+    assert _ultimo_messaggio(copy) == primo and _sporco(copy) == ""
+
+
+def test_committa_e_NON_spinge(copy):
+    """Spingere è rilasciare, e quella resta una decisione di chi guarda il
+    diff: il commento della riga `git commit` lo dice, e qui si tiene fermo
+    che nello script non ci sia nessun `git push`."""
+    testo = (REPO / "bump-s3dgraphy.sh").read_text(encoding="utf-8")
+    righe = [r for r in testo.splitlines() if not r.lstrip().startswith("#")]
+    assert not [r for r in righe if re.search(r"\bgit\s+push\b", r)]
 
 
 def test_a_new_language_starts_the_server_at_dev1(copy):
