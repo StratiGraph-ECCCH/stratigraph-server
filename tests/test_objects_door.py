@@ -567,3 +567,54 @@ def test_a_deposit_without_a_model_is_unchanged(client, node, whoever):
     answer = deposit(client, record())
     assert answer.status_code == 200
     assert "derivation" not in answer.json()["acts"]
+
+
+# ── il timbro è di UN file, non del lotto ───────────────────────────────────
+#
+# Trovato dal lato EMStudio il 30 novembre 2026 (referto BK5 in s3Dgraphy,
+# «Per E.D.» punto 2): sette oggetti diversi tornavano con lo stesso
+# `stamp_ref`. `_stamp_of` prendeva il primo `dtc_stamp` trovato fra i nodi
+# della fetta, e una fetta non è un file solo — `corpus.slice_for` cammina
+# sugli archi apposta, quindi il lotto e i file fratelli arrivano con lei.
+
+def _due_file(client):
+    """Due depositi nello stesso lotto: byte diversi, quindi impronte diverse,
+    e una fetta che li contiene entrambi."""
+    uno = deposit(client, record()).json()["ref"]
+    altro = deposit(client, record(object={"name": "sud.png"}),
+                    blob=PIXELS + b" il secondo file").json()["ref"]
+    assert uno != altro
+    return uno, altro
+
+
+def test_il_timbro_di_un_FRATELLO_non_diventa_il_timbro_di_questo_oggetto(
+        client, node, whoever):
+    whoever(CARLA)
+    uno, altro = _due_file(client)
+    bound = client.post(f"/v1/rooms/scavo/objects/{uno}/stamp", headers=HEAD,
+                        json=_stamp_for(uno))
+    assert bound.status_code == 200, bound.text
+
+    mio = client.get(f"/v1/rooms/scavo/objects/{uno}/dtc", headers=HEAD).json()
+    suo = client.get(f"/v1/rooms/scavo/objects/{altro}/dtc", headers=HEAD).json()
+    assert mio["stamp_ref"] == bound.json()["stamp_ref"]
+    assert suo["stamp_ref"] is None, (
+        "il secondo file non ha un timbro suo, e il timbro del primo viaggia "
+        "nella stessa fetta: dirlo suo sarebbe attribuirgli una dichiarazione "
+        "che nessuno ha fatto su di lui")
+
+
+def test_e_non_IMPEDISCE_a_un_fratello_di_prendere_il_suo(client, node, whoever):
+    """Il danno peggiore era in scrittura: `POST …/stamp` fa la stessa domanda
+    prima di legare, e il timbro di un fratello rispondeva — così un primo
+    timbro legittimo veniva rifiutato con un 409 «ne ha già uno»."""
+    whoever(CARLA)
+    uno, altro = _due_file(client)
+    client.post(f"/v1/rooms/scavo/objects/{uno}/stamp", headers=HEAD,
+                json=_stamp_for(uno))
+    secondo = client.post(f"/v1/rooms/scavo/objects/{altro}/stamp", headers=HEAD,
+                          json=_stamp_for(altro))
+    assert secondo.status_code == 200, secondo.text
+    assert secondo.json()["bound"] is True
+    assert secondo.json()["stamp_ref"] != client.get(
+        f"/v1/rooms/scavo/objects/{uno}/dtc", headers=HEAD).json()["stamp_ref"]

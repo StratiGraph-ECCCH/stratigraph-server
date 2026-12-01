@@ -612,7 +612,7 @@ async def get_object_story(room_id: str, sha: str, request: Request) -> ObjectSt
         ref=ref, room=room_id, held=held is not None,
         media_type=(held or {}).get("media_type") if isinstance(held, dict) else None,
         size=(held or {}).get("size") if isinstance(held, dict) else None,
-        home=home, stamp_ref=_stamp_of(told),
+        home=home, stamp_ref=_stamp_of(told, ref),
         corpus=told, neighbourhood=walk, version=version)
 
 
@@ -700,7 +700,7 @@ async def post_object_stamp(room_id: str, sha: str, request: Request) -> StampBo
     # THE LINK FIRST, as a question: a stamp already bound and different is a
     # refusal, and a refusal must not leave new bytes behind.
     story = main_module.RESIDENT.read_slice([digest])
-    already = _stamp_of(story if isinstance(story, dict) else {})
+    already = _stamp_of(story if isinstance(story, dict) else {}, ref)
 
     body = _json.dumps(stamp, ensure_ascii=False, sort_keys=True,
                        separators=(",", ":")).encode("utf-8")
@@ -740,15 +740,32 @@ async def post_object_stamp(room_id: str, sha: str, request: Request) -> StampBo
                       bound=already != stamp_ref)
 
 
-def _stamp_of(slice_: Dict[str, Any]) -> Optional[str]:
-    """The stamp bound to the object in the register, when one is.
+def _stamp_of(slice_: Dict[str, Any], ref: str) -> Optional[str]:
+    """The stamp bound to THIS object in the register, when one is.
 
-    Reads `data.dtc_stamp` off the resource node — the key D5 names. Nothing
-    writes it yet; it is read here so that the day the stamp route does, this
-    answer carries it without a second deployment.
+    Reads `data.dtc_stamp` off the resource node whose `data.checksum` is the
+    digest asked for — and the second half of that sentence is the whole fix.
+
+    **Measured on 30 November 2026 from the EMStudio side** (referto BK5,
+    «Per E.D.» punto 2): this function used to return the first `dtc_stamp`
+    found among the slice's nodes, whichever resource it belonged to. A slice
+    is not one file: `corpus.slice_for` walks the DTC edges outward on purpose,
+    so the lot and its sibling files come with it, and seven different objects
+    came back wearing the same `stamp_ref`.
+
+    The reading was the smaller harm. `POST …/stamp` asks this same question
+    before binding, and a brother's stamp answered it: a first, legitimate
+    stamp could be refused with a 409 saying the object «already has one».
     """
+    wanted = str(ref or "").rsplit(":", 1)[-1].strip().lower()
     for node in (slice_ or {}).get("nodes") or []:
-        value = (node.get("data") or {}).get("dtc_stamp")
+        data = node.get("data")
+        if not isinstance(data, dict):
+            continue
+        mine = str(data.get("checksum") or "").rsplit(":", 1)[-1].strip().lower()
+        if not wanted or mine != wanted:
+            continue
+        value = data.get("dtc_stamp")
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
