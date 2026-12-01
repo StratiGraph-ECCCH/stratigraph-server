@@ -529,8 +529,9 @@ async def room_socket(websocket: WebSocket, room_id: str,
     plan = _replay_plan(room, since)
 
     connection_id = uuid.uuid4().hex[:12]
+    shown, whence = _name_for(author, claims)
     member = room.join(connection_id, websocket, author,
-                       display=str(claims.get("name") or author or "anon"),
+                       display=shown, display_from=whence,
                        role=role, dev_mode=bool(claims.get("em_dev_mode")))
     member.token_exp = claims.get("exp")
     member.auth = signature_auth(claims)
@@ -1322,6 +1323,42 @@ def _roster_shape(room) -> tuple:
         (m.connection_id, presence.state_of(m),
          getattr(m.role, "value", m.role))
         for m in room.members.values()))
+
+
+def _name_for(author, claims) -> tuple:
+    """Il nome da mostrare accanto a chi è nella stanza, e DA DOVE viene.
+
+    Tre fonti, in quest'ordine, e l'ordine è un giudizio: **chi ha firmato
+    l'accesso viene prima del registro del nodo**. Il token lo scrive l'identità
+    con cui quella persona è entrata adesso; il registro è ciò che il nodo
+    sapeva di lei, e può essere vecchio di mesi.
+
+    1. `token` — il claim `name`. C'è quando l'identità lo porta.
+    2. `register` — il nome che il nodo conosce (`people.json` e la lista degli
+       accreditati, gli stessi di `GET /v1/people`). Serve al caso che sul
+       nodo del CNR è la regola e non l'eccezione: un accesso mediato da ORCID
+       che non porta nessun `name`, e un roster che finiva per mostrare
+       «0000-0002-…» a chi cercava una persona.
+    3. `id` — non c'è nessun nome, e quello che si legge è l'identificatore.
+       Si dice invece di travestirlo: un iD mostrato come nome è un nome finto.
+
+    Il registro si legge una volta sola, all'ingresso: un nome cambiato mentre
+    la persona è seduta è un caso che non vale una lettura per frame.
+    """
+    said = str((claims or {}).get("name") or "").strip()
+    if said:
+        return said, "token"
+    if author:
+        try:
+            from . import people as people_module
+            person = people_module.registry().get(author)
+            if person is not None and (person.name or "").strip():
+                return person.name.strip(), "register"
+        except Exception:                  # noqa: BLE001
+            #: il registro è una comodità: se non si legge, si mostra l'iD e si
+            #: dice che è un iD, invece di far cadere un ingresso nella stanza.
+            pass
+    return str(author or "anon"), "id"
 
 
 async def _broadcast_presence(room) -> None:

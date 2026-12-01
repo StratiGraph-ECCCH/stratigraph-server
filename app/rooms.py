@@ -88,6 +88,13 @@ class Member:
     #: the ORCID (or subject) from the TOKEN, never what the client said it was
     author: Optional[str]
     display: str = ""
+    #: DA DOVE VIENE QUEL NOME (1 dic 2026). Tre risposte e nessuna è un
+    #: dettaglio: `token` l'ha detto chi ha firmato l'accesso, `register` lo sa
+    #: il nodo dalla sua lista degli accreditati, `id` vuol dire che un nome
+    #: non c'è e quello che si legge è l'identificatore. Un roster che le
+    #: appiattisse farebbe passare «0000-0002-…» per un nome e, peggio,
+    #: farebbe sembrare dichiarato un nome che il nodo ha solo dedotto.
+    display_from: str = "id"
     #: dev28 · HOW this member had entered, from the TOKEN
     #: (`identity.signature_auth`): the access mode the relay stamps on every op
     #: it forwards (`s3dgraphy.crdt.stamp_auth`), never the client's declaration
@@ -162,7 +169,8 @@ class Member:
         state = presence.state_of(self)
         silent = presence.silent_for(self)
         entry = {"id": self.connection_id, "author": self.author,
-                 "display": self.display, "selection": list(self.selection),
+                 "display": self.display, "display_from": self.display_from,
+                 "selection": list(self.selection),
                  "role": getattr(self.role, "value", self.role),
                  # …E LA RISPOSTA, non solo il nome del ruolo. Il commento qui
                  # sopra dichiarava che «chi c'è e chi può scrivere sono una
@@ -327,10 +335,12 @@ class Room:
 
     def join(self, connection_id: str, socket: Any, author: Optional[str],
              display: str = "", role: Any = None,
-             dev_mode: bool = False) -> Member:
+             dev_mode: bool = False, display_from: str = "") -> Member:
         member = Member(connection_id=connection_id, author=author,
                         display=display or (author or "anon"), role=role,
-                        dev_mode=dev_mode)
+                        dev_mode=dev_mode,
+                        display_from=display_from or ("token" if display
+                                                      else "id"))
         self.members[connection_id] = member
         self.sockets[connection_id] = socket
         # È TORNATO: la riga «uscito» non deve restare accanto a lui presente,
