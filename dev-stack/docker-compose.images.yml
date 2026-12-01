@@ -44,9 +44,19 @@
 # (`1.6.0.devN` → `1.6.0-dev.N`). Alzarne una è cambiare la riga qui, poi
 # `./fcn-up.sh` (che fa `pull` prima di accendere).
 #
-# Tutte e tre portano s3Dgraphy 1.6.0.dev83, la stessa dell'ancora
-# `x-s3dgraphy-version` del compose di base: si legge nell'etichetta
-# `org.stratigraph.s3dgraphy.version` e nel file `/licenses/s3dgraphy-version`.
+# NON portano tutte e tre la stessa s3Dgraphy, e la riga che diceva di sì è
+# invecchiata insieme ai tag. Misurato il 1 dicembre 2026 leggendo l'etichetta
+# `org.stratigraph.s3dgraphy.version` dei manifesti pubblicati:
+#
+#   stratigraph-server     1.6.0-dev.113  →  s3Dgraphy 1.6.0.dev151
+#   stratigraph-stratifield 1.6.0-dev.3   →  s3Dgraphy 1.6.0.dev83
+#   stratigraph-catalog     1.6.0-dev.3   →  s3Dgraphy 1.6.0.dev83
+#
+# Lo scarto è di chi pubblica, non di questo file: il server esce quasi ogni
+# giorno, gli altri due sono fermi da settimane. La verità sta nell'etichetta e
+# in `/licenses/s3dgraphy-version` dentro l'immagine, mai in questo commento:
+# quando i due tag si alzeranno, questa tabella va rimisurata, non ritoccata a
+# memoria.
 # (StratiField si pubblica come `stratigraph-stratifield`, il nome del suo
 # repository, e dal 30 novembre il servizio qui si chiama `stratifield`.)
 #
@@ -57,7 +67,7 @@
 
 services:
   stratigraph-server:
-    image: ghcr.io/stratigraph-eccch/stratigraph-server:1.6.0-dev.47
+    image: ghcr.io/stratigraph-eccch/stratigraph-server:1.6.0-dev.113
     build: !reset null
     environment:
       # il sorgente di s3Dgraphy non c'è: vale il wheel dell'immagine
