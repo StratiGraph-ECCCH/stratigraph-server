@@ -38,16 +38,37 @@ def copy(tmp_path):
         (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / f, tmp_path / f)
     _git(tmp_path, "init", "-q")
+    # L'IDENTITÀ VA SCRITTA NEL REPO DI PROVA (9 dic 2026). `_git` la passa con
+    # `-c` alle SUE chiamate, ma il commit lo fa lo script, con la configurazione
+    # che trova: su un Mac git se la indovina da solo, su un runner di CI no, e
+    # il commit falliva. La prova misurava il Mac e non la CI, che è rimasta
+    # rossa dal 1° dicembre.
+    _git(tmp_path, "config", "user.name", "T")
+    _git(tmp_path, "config", "user.email", "t@example.org")
+    _git(tmp_path, "config", "commit.gpgsign", "false")
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-q", "-m", "start")
     return tmp_path
 
 
-def _bump(where, v, *flags):
+def _senza_identita(where):
+    """Toglie al repo ogni modo di sapere chi commetta: la configurazione del
+    repo, quella globale e di sistema (le due variabili), e il ripiego con cui
+    git la indovina dal sistema (`user.useConfigOnly`). È lo stato di un runner
+    di CI."""
+    _git(where, "config", "--unset-all", "user.name")
+    _git(where, "config", "--unset-all", "user.email")
+    _git(where, "config", "user.useConfigOnly", "true")
+    return {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+
+
+def _bump(where, v, *flags, env=None, atteso=0):
+    import os
     r = subprocess.run(["bash", "bump-s3dgraphy.sh", v, *flags],
-                       cwd=where, capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout
+                       cwd=where, capture_output=True, text=True,
+                       env={**os.environ, **env} if env else None)
+    assert r.returncode == atteso, r.stdout + r.stderr
+    return r.stdout + r.stderr
 
 
 def _versions(where):
@@ -132,6 +153,23 @@ def test_committa_e_NON_spinge(copy):
     testo = (REPO / "bump-s3dgraphy.sh").read_text(encoding="utf-8")
     righe = [r for r in testo.splitlines() if not r.lstrip().startswith("#")]
     assert not [r for r in righe if re.search(r"\bgit\s+push\b", r)]
+
+
+def test_se_il_commit_non_riesce_lo_script_lo_dice_e_fallisce(copy):
+    """Il guasto misurato in CI il 9 dicembre: senza identità git il commit non
+    avveniva, i quattro file restavano stagiati e lo script usciva 0 dicendo di
+    sì. Adesso esce 1 e nomina lo stato in cui ha lasciato l'albero."""
+    env = _senza_identita(copy)
+    detto = _bump(copy, "1.6.0.dev990", env=env, atteso=1)
+    assert "non è riuscito" in detto and "STAGIATI" in detto
+    assert _ultimo_messaggio(copy) == "start"
+    # i quattro file restano stagiati INSIEME: è l'unico stato onesto, perché
+    # pyproject.toml da solo porterebbe il pin e lascerebbe indietro gli altri.
+    sporco = _sporco(copy).splitlines()
+    assert sorted(r.split()[-1] for r in sporco) == [
+        "Dockerfile", "app/__init__.py", "dev-stack/docker-compose.dev.yml",
+        "pyproject.toml"]
+    assert all(r.startswith("M ") for r in sporco)
 
 
 def test_a_new_language_starts_the_server_at_dev1(copy):

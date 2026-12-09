@@ -126,9 +126,21 @@ if [ "$COMMIT" = "yes" ] && git rev-parse --git-dir >/dev/null 2>&1; then
     echo "  (niente da committare: i file erano già a $VER)"
   else
     git add pyproject.toml Dockerfile dev-stack/docker-compose.dev.yml app/__init__.py
-    git commit -q -m "s3dgraphy pin to $VER${NEXT:+, server $NEXT}" \
-      && echo "✔ committato il bump (NON spinto: spingere è rilasciare)" \
-      || echo "✗ il commit del bump non è riuscito: i file sono cambiati, committali tu"
+    # E SE IL COMMIT NON RIESCE, LO SCRIPT FALLISCE (9 dic 2026). Fino a oggi
+    # stampava «✗ … committali tu» e usciva 0: in CI, dove il repo di prova non
+    # ha un'identità git, il commit non avveniva, i quattro file restavano
+    # STAGIATI e lo script diceva di sì. È lo stesso guasto che questo blocco
+    # esiste per impedire — un bump in sospeso che finisce nel commit di
+    # qualcun altro —, solo più insidioso perché silenzioso. Chi lo chiama da
+    # una catena (`em.sh propagate --pins`) deve potersene accorgere.
+    if git commit -q -m "s3dgraphy pin to $VER${NEXT:+, server $NEXT}"; then
+      echo "✔ committato il bump (NON spinto: spingere è rilasciare)"
+    else
+      echo "✗ il commit del bump non è riuscito: i quattro file sono STAGIATI e"
+      echo "  la versione è già cambiata nell'albero. Committali tu, oppure"
+      echo "  togli lo stage, prima che finiscano nel commit di qualcun altro."
+      exit 1
+    fi
   fi
 else
   [ "$COMMIT" = "no" ] && echo "  --no-commit: i quattro file restano da committare a mano."
