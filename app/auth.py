@@ -281,6 +281,18 @@ class Authenticator:
         Split out from :meth:`require_token` so the checks are testable without
         constructing a request.
         """
+        # UN TOKEN DI SESSIONE DEL NODO non è un JWT e non passa di qui
+        # (11 dic 2026, `app/handoff_tickets.py`): si riconosce dal prefisso,
+        # si verifica contro il registro in memoria che l'ha emesso, e torna
+        # con le sue pretese senza sfiorare né le chiavi del realm né la
+        # scelta dell'algoritmo. Tenerlo FUORI da quella strada è il punto:
+        # due modi di dire chi sei, nessun posto dove si possano confondere.
+        from .handoff_tickets import SESSIONS
+
+        session = SESSIONS.claims(token)
+        if session is not None:
+            return session
+
         import jwt
 
         try:

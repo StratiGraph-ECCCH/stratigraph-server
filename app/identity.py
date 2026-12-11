@@ -73,7 +73,12 @@ def identity_of(claims: Optional[Mapping[str, Any]]) -> Optional[str]:
 # An explicit `em_auth` claim, if a realm ever writes one (a script mapper on
 # the institutional Keycloak, say), wins over both.
 
-AUTH_MODES: Tuple[str, ...] = ("orcid", "node_password")
+AUTH_MODES: Tuple[str, ...] = ("orcid", "node_password", "handoff")
+#: `handoff` (11 dic 2026): il token di sessione nato da un biglietto
+#: d'ingresso (`app/handoff_tickets.py`). Chi lo porta ha un'identità già
+#: verificata dal realm un momento prima, sulla pagina della stanza: il
+#: nodo la attesta, e `/v1/whoami` lo dice invece di far finta che sia un
+#: login come gli altri.
 #: the identity-provider aliases that ARE ORCID. `orcid` in the dev realm.
 ORCID_IDP_ALIASES: Tuple[str, ...] = ("orcid",)
 

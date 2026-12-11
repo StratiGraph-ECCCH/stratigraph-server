@@ -3667,6 +3667,11 @@ async def _acting_role(room_id: str, request: Request) -> tuple:
     # maiuscolo avrebbe dato due identità alla stessa persona — una per il
     # socket e una per il REST, cioè due ruoli nella stessa stanza.
     orcid = None if dev_mode else _ws._identity(principal)
+    # un token di sessione nato da un biglietto vale per la SUA stanza (11 dic)
+    suo = principal.get("em_room")
+    if suo and suo != room_id:
+        raise HTTPException(status_code=403,
+                            detail="this session token belongs to another room")
     # A READ never opens a room that does not exist (see `_room_to_read`); a
     # write opens it, e aprirla è crearla — quindi vale la politica di creazione
     # del nodo, come per `POST /v1/rooms` e come per la porta del socket
@@ -7770,7 +7775,8 @@ def member_whoami(request: Request) -> WhoAmI:
         name=principal.get("name") or None,
         enforcing=bool(authenticator.settings.enforcing),
         auth_mode=mode,
-        attested_by=(node_name() or None) if mode == "node_password" else None,
+        attested_by=((node_name() or None)
+                     if mode in ("node_password", "handoff") else None),
         accredited=accredited,
         profile=people_module.profile_of(principal),
         may_create=people_module.may_create(principal) is None)
@@ -7803,6 +7809,68 @@ async def room_handoff(room_id: str, request: Request) -> HandoffOut:
         # a node that does not know its own public address cannot write a link
         # another machine could follow, and saying so beats writing localhost
         raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
+class TicketOut(BaseModel):
+    ticket: str
+    expires_in: int
+
+
+@v1.post("/rooms/{room_id}/handoff-ticket", summary="A one-minute ticket to open this room in a tool without signing in again", response_model=TicketOut, tags=["rooms"])
+async def room_handoff_ticket(room_id: str, request: Request) -> TicketOut:
+    """Un biglietto d'ingresso per QUESTA stanza, valido un minuto e una volta.
+
+    Lo chiede la pagina **al clic** su «Apri con EMStudio», non quando si
+    disegna: un biglietto nell'HTML finirebbe nella cache, e un biglietto in
+    cache è un biglietto che qualcun altro può leggere.
+
+    Lo emette solo chi ha già un ruolo qui — la stessa domanda di `/open` —, e
+    porta con sé **quella** identità: non è un invito (quello porta un ruolo e
+    lo si manda a qualcun altro), è il modo di non rifare un login che è già
+    stato fatto un momento fa sulla stessa macchina.
+    """
+    from . import access
+    from .handoff_tickets import TICKETS, TICKET_TTL_SECONDS
+
+    _acl, _room, role, who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(
+            status_code=access.http_refusal_code(who),
+            detail="no grant in this room: a ticket carries the identity you "
+                   "already have here, and you have none")
+    principal = authenticator.require_token(request)
+    ticket = TICKETS.mint(room_id, who, str(principal.get("name") or ""))
+    return TicketOut(ticket=ticket, expires_in=TICKET_TTL_SECONDS)
+
+
+@v1_public.post("/handoff/redeem", summary="Spend an «Open in…» ticket: a token for that room", tags=["rooms"])
+def redeem_handoff(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+    """`{ticket, room}` → un token di sessione del nodo per quella stanza.
+
+    Pubblica per forza: chi la chiama un token ancora non ce l'ha, ed è tutto
+    il punto. Il biglietto viaggia nel CORPO e non nel percorso, così il log
+    d'accesso di uvicorn non lo vede passare; qui dentro non si scrive da
+    nessuna parte.
+
+    **Un biglietto sconosciuto risponde 410, mai 404**: EMStudio legge
+    404/405/501 come «questo nodo non conosce i biglietti» e passa al login
+    senza dire altro, il che per un biglietto scaduto sarebbe una bugia.
+    """
+    from .handoff_tickets import SESSIONS, SESSION_TTL_SECONDS, TICKETS, TicketRefused
+
+    ticket = str(body.get("ticket") or "")
+    room_id = str(body.get("room") or "")
+    if not ticket or not room_id:
+        raise HTTPException(status_code=400,
+                            detail="a redemption needs {ticket, room}")
+    try:
+        spent = TICKETS.redeem(ticket, room_id)
+    except TicketRefused as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from None
+    token = SESSIONS.mint(spent.room_id, spent.orcid, spent.name)
+    return {"access_token": token, "token_type": "Bearer",
+            "expires_in": SESSION_TTL_SECONDS,
+            "orcid": spent.orcid, "name": spent.name or None}
 
 
 @v1_public.post("/handoff/parse", summary="Read an «Open in…» link: which server, which room", tags=["rooms"])

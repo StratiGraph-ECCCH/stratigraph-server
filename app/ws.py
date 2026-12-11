@@ -512,6 +512,15 @@ async def room_socket(websocket: WebSocket, room_id: str,
         return
     author = _identity(claims)
 
+    # UN TOKEN DI SESSIONE VALE PER LA SUA STANZA E BASTA (11 dic 2026). Nasce
+    # da un biglietto d'ingresso emesso dentro una stanza: portarlo altrove
+    # sarebbe trasformare una scorciatoia in una chiave del nodo.
+    suo = claims.get("em_room")
+    if suo and suo != room_id:
+        await websocket.close(code=4403, reason=(
+            "this session token belongs to another room"))
+        return
+
     # ── ENTRARE PER NOME È CREARE, E HA LA STESSA POLITICA (9 dic 2026) ────
     # Una stanza che non c'è nasce da chi entra per nome: è una decisione del
     # 3 ottobre («una stanza in cui sei entrato la trovi fra «Le tue»») e resta.

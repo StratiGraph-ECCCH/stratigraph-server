@@ -1017,6 +1017,52 @@ are the room's, the same ones the socket accepts. It does not deposit files —
 the bucket has its own door — and it adds no third way into the graph: the two
 ways in are still two, and a test counts them.
 
+## Opening a room in a tool without signing in again
+
+Decision of E.D., 11 December 2026 (PT30). Somebody reading a room's page has
+already signed in: their identity was verified by the realm a moment ago, on
+that very machine. Clicking «Open with EMStudio» and signing in all over again
+inside the application is friction, and the obvious shortcut — putting the
+token in the link — is the one thing not to do: a token in a link survives in
+the browser's history, in the proxy's log and in the clipboard of whoever
+copies the address for a colleague, and it is good for every room.
+
+A **ticket** is the alternative. It is not a credential: on its own it opens
+nothing, because it has to be exchanged on the node that issued it.
+
+    POST /v1/rooms/{room_id}/handoff-ticket      (a role in that room)
+    → {"ticket": "…", "expires_in": 60}
+
+The page asks for it **on the click**, never while drawing itself: a ticket in
+the HTML is a ticket in the cache. It lives one minute, it is good once, and it
+is good for that room only. The node keeps the digest, never the ticket.
+
+    POST /v1/handoff/redeem        {"ticket": "…", "room": "…"}
+    → 200 {"access_token": "…", "token_type": "Bearer",
+           "expires_in": 600, "orcid": "…", "name": "…"}
+    → 410  expired, already spent, or unknown
+    → 403  a good ticket spent on another room (it is not burned)
+
+The redemption is public, because whoever calls it has no token yet — that is
+the whole point — and the ticket travels in the **body**, so the access log
+never sees it. An unknown ticket answers **410 and never 404**: a client reads
+404/405/501 as «this node does not know about tickets» and falls back to the
+node's sign-in without saying anything, which for an expired ticket would be a
+lie.
+
+What comes back is a **session token of the node**: opaque, kept beside the
+tickets, good for ten minutes, for that room, and not renewable. `/v1/whoami`
+says `auth_mode: "handoff"` and names the node in `attested_by`, so nothing
+pretends it was an ordinary sign-in. When it expires the tool asks for the
+node's sign-in as it always has.
+
+It is deliberately not a JWT signed by the node: the node's key is Ed25519
+while the token verifier accepts only RS\* and ES\*, and teaching it a new
+algorithm means touching the guard against algorithm confusion — the last place
+to touch. Keycloak's token exchange (RFC 8693) was the other road, and it wants
+a confidential client configured on every node, field nodes included. The
+reasoning is written in `app/handoff_tickets.py`.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -1046,6 +1092,8 @@ is the complete one. The node console's own routes are told in
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |
 | `GET /open` | The web half of an «Open in…» link (an HTML page) *(rooms)* | — |
 | `POST /v1/handoff/parse` | Read an «Open in…» link: which server, which room *(rooms)* | — |
+| `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
+| `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
 | `GET /v1/rooms` | The rooms you have a role in *(rooms)* | yes |
 | `POST /v1/rooms` | Create a room *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}` | One room: its title, its containers, its state *(rooms)* | yes |
