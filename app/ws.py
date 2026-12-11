@@ -359,6 +359,15 @@ def authorize(room, author: Optional[str], *, dev_mode: bool = False
     run gets the role that lets it do everything, exactly as before this module
     existed, and authorisation begins the moment authentication does.
 
+    Il bootstrap qui sotto è anche il modo in cui si diventa proprietari di una
+    stanza entrando per nome (decisione del 3 ottobre 2026: «una stanza in cui
+    sei entrato la trovi fra «Le tue»»). Chi POSSA farlo non si decide qui: lo
+    decide la politica di creazione del nodo, chiesta alla porta prima di
+    arrivare fin qui — `people.may_create`, la stessa domanda di
+    `POST /v1/rooms`. Fino al 9 dicembre 2026 questa porta non la chiedeva, e
+    chiunque avesse un token valido poteva prendersi un id non ancora nato
+    (prova PT30).
+
     Also the place the **owner bootstrap** happens, and it happens once: a room
     whose study names nobody has no one who can grant access to it, so the first
     signed-in person through the door becomes the owner. It is written **in the
@@ -502,6 +511,27 @@ async def room_socket(websocket: WebSocket, room_id: str,
     if claims is None:
         return
     author = _identity(claims)
+
+    # ── ENTRARE PER NOME È CREARE, E HA LA STESSA POLITICA (9 dic 2026) ────
+    # Una stanza che non c'è nasce da chi entra per nome: è una decisione del
+    # 3 ottobre («una stanza in cui sei entrato la trovi fra «Le tue»») e resta.
+    # Quello che mancava è che questa porta non chiedeva la politica di
+    # creazione del nodo, mentre `POST /v1/rooms` la chiede: nella prova PT30
+    # del 9 dicembre la creazione di Prova Uno è stata rifiutata (profilo
+    # `user`) e un attimo dopo Prova Due si è preso lo stesso id dal socket,
+    # diventandone proprietario. Due porte sulla stessa stanza, una sola con
+    # la serratura. Adesso la domanda è una: chi può creare una stanza su
+    # questo nodo? `may_create` risponde (ed è `None` — sì — sul portatile
+    # senza identità e con `EM_CREATE_POLICY=anyone`).
+    if not ROOMS.exists(room_id):
+        # importata qui come alla riga del nome delle persone: `people` tira
+        # dentro il registro del nodo, e questo modulo lo si tiene leggero
+        from . import people as people_module
+        rifiuto = people_module.may_create(claims, "a room")
+        if rifiuto:
+            await websocket.close(code=4403, reason=(
+                "no such room, and creating one needs the editor profile"))
+            return
 
     try:
         room = await ROOMS.get(room_id)

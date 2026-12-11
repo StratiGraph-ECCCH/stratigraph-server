@@ -3668,7 +3668,14 @@ async def _acting_role(room_id: str, request: Request) -> tuple:
     # socket e una per il REST, cioè due ruoli nella stessa stanza.
     orcid = None if dev_mode else _ws._identity(principal)
     # A READ never opens a room that does not exist (see `_room_to_read`); a
-    # write keeps the old door, which opens it.
+    # write opens it, e aprirla è crearla — quindi vale la politica di creazione
+    # del nodo, come per `POST /v1/rooms` e come per la porta del socket
+    # (9 dic 2026, prova PT30: due porte sulla stessa stanza, una sola con la
+    # serratura).
+    if request.method not in ("GET", "HEAD") and not rooms().exists(room_id):
+        refusal = people_module.may_create(principal, "a room")
+        if refusal:
+            raise HTTPException(status_code=403, detail=refusal)
     room = (await _room_to_read(room_id)
             if request.method in ("GET", "HEAD") else await rooms().get(room_id))
     role = authorize(room, orcid, dev_mode=dev_mode)

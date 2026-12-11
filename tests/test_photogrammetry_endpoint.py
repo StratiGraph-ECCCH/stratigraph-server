@@ -141,6 +141,9 @@ def room(monkeypatch):
 
         find = get                      # a read (16 Oct 2026): the same room
 
+        def exists(self, room_id):      # la porta chiede «c'è?» (9 dic 2026)
+            return True                 # questa stanza, qui, c'è sempre
+
         def rooms(self):
             return {the_room.room_id: the_room}
 
@@ -389,6 +392,9 @@ def stored_room(monkeypatch):
             return the_room
 
         find = get                      # a read (16 Oct 2026): the same room
+
+        def exists(self, room_id):      # la porta chiede «c'è?» (9 dic 2026)
+            return True                 # questa stanza, qui, c'è sempre
 
         def rooms(self):
             return {the_room.room_id: the_room}
