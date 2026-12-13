@@ -37,6 +37,29 @@ class ProposalError(ValueError):
     """Something the caller can fix, with the sentence that says what."""
 
 
+#: THE GESTURES A CONFIRMATION MAY DECLARE (E.D., 13 December 2026). A delicate
+#: proposal — changing a written value, removing a relation, deleting a unit or
+#: an attachment — is confirmed only with one of the EXPLICIT ones: the voice
+#: that made the proposal must not be the voice that confirms its removal.
+GESTURES = ("touch", "click", "keyboard", "voice")
+EXPLICIT_GESTURES = ("touch", "click", "keyboard")
+RISKS = ("normal", "delicate")
+
+
+def confirmation_refused(item: Dict[str, Any], gesture: str) -> str:
+    """Why this confirmation cannot be taken, or ``""``. Checked BEFORE the
+    proposal is taken out of the list, so a refusal leaves it confirmable."""
+    gesture = str(gesture or "").strip().lower()
+    if gesture and gesture not in GESTURES:
+        return (f"a gesture is one of {', '.join(GESTURES)} (not {gesture!r})")
+    if item.get("risk") == "delicate" and gesture not in EXPLICIT_GESTURES:
+        return ("this proposal is DELICATE — it changes or removes what is already "
+                "written — and is confirmed only with an explicit gesture: declare "
+                "`gesture` as touch, click or keyboard. The voice does not confirm "
+                "a removal")
+    return ""
+
+
 # ── lo store, come quello delle prenotazioni ─────────────────────────────────
 
 class ProposalStore(Protocol):
@@ -166,7 +189,10 @@ class Proposals:
 
     def add(self, room_id: str, *, ops: List[Dict[str, Any]], person: str,
             model: str = "", note: str = "",
-            graph_id: str = "") -> Dict[str, Any]:
+            graph_id: str = "", risk: str = "normal", tool: str = "",
+            readback: Optional[Dict[str, str]] = None,
+            source: Optional[Dict[str, Any]] = None,
+            why: Optional[List[str]] = None) -> Dict[str, Any]:
         if not ops:
             raise ProposalError("a proposal with no operations proposes nothing")
         now = time.time()
@@ -182,11 +208,27 @@ class Proposals:
             item = {"id": pid, "room": room_id, "ops": list(ops),
                     "person": person, "model": model, "note": note,
                     "graph_id": graph_id, "since": now,
-                    "expires": now + TTL_SECONDS}
+                    "expires": now + TTL_SECONDS,
+                    # 13 Dec 2026: what the person reads back before saying
+                    # yes, how delicate it is, which tool made it and from
+                    # which recording — all of it on the proposal itself
+                    "risk": risk if risk in RISKS else "delicate",
+                    "tool": tool, "readback": dict(readback or {}),
+                    "source": dict(source or {}), "why": list(why or [])}
             items[pid] = item
             record["items"] = items
             self.store.put(room_id, record)
             return dict(item)
+
+    def peek(self, room_id: str, pid: str) -> Dict[str, Any]:
+        """A waiting proposal, left where it is — to check a confirmation
+        before taking it."""
+        for item in self.waiting(room_id):
+            if item.get("id") == str(pid):
+                return dict(item)
+        raise ProposalError(
+            f"{pid!r} is not a proposal waiting in this room: it was "
+            f"confirmed, discarded, or it expired")
 
     def take(self, room_id: str, pid: str) -> Dict[str, Any]:
         """Hand a proposal over and remove it: a proposal is confirmed once.

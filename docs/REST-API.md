@@ -1012,6 +1012,15 @@ true}`) and `apply_operations` writes at once. Off is the default; asked
 without it, `apply_operations` answers with what to do instead rather than
 with an error.
 
+**The field tools.** Since 13 December 2026 the surface also offers the typed
+tools of the field — `create_unit`, `describe_unit`, `add_relation`,
+`record_measurement`, `attach_file` and the others — read from the phrasebook
+of stratigraph-templates, with a risk class and a sentence to read back. They
+always propose; delicate operations are never written directly and are
+confirmed with an explicit gesture; an operation that came from a recording
+carries `source`. All of it is in [The field tools on the node's MCP
+surface](MCP.md).
+
 **What it does not do.** It does not plan and it does not interpret: the verbs
 are the room's, the same ones the socket accepts. It does not deposit files —
 the bucket has its own door — and it adds no third way into the graph: the two
@@ -1079,6 +1088,7 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |
 | `POST /v1/ask` | Ask the model that covers a role, and count the call *(node)* | yes |
 | `GET /v1/ask/usage` | How much was asked of the models, and of which ones *(node)* | yes |
+| `POST /v1/ask/usage` | Count a use of a model made directly, not through the node *(node)* | yes |
 | `POST /v1/ask/jobs` | Declare a round of work, with the ceiling it cannot pass *(node)* | yes |
 | `GET /v1/ask/jobs` | The rounds of work you have open *(node)* | yes |
 | `GET /v1/ask/jobs/{job_id}` | One round of work: what it has spent and what is left *(node)* | yes |

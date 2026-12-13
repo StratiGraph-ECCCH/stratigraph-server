@@ -168,6 +168,7 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_BACKUP_REGISTER_DIR` | `app/blend_backups.py:352` | `EM_SNAPSHOT_DIR/blend-backup-register` |
 | `EM_ACCREDITED_FILE` | `app/accredited.py:44` | none (no list applied at start) |
 | `EM_MODELS_FILE` | `app/models_catalog.py:53` | none (the node offers no model, and says so) |
+| `EM_PHRASEBOOK_DIR` | `app/phrasebook.py:37` | none (the node keeps no phrases of its own; the common phrasebook travels in the image) |
 | `EM_USAGE_DIR` | `app/switchboard.py:149` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
 | `EM_PROPOSALS_DIR` | `app/proposals.py:105` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
 | `EM_MODEL_TIMEOUT` | `app/switchboard.py:443` | `60` seconds |

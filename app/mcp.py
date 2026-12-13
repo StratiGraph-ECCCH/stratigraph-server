@@ -25,6 +25,19 @@ the client's, and the operation carries two annotations — `via: mcp` and the
 model the client declared. So an archaeologist rereading the story of a unit
 can see that this relation was written by them, by the hand of an assistant.
 
+**The families become tools** (E.D., 13 December 2026, NIGHT MCP2). Beside
+the generic operations — which stay, for EMStudio and for whatever the
+repertoire does not cover, and always as proposals — the surface offers the
+typed tools of the field (`app/family_tools.py`), read from the phrasebook of
+stratigraph-templates. A family tool PROPOSES and never writes; a delicate
+operation (changing a written value, removing a relation, deleting a unit or an
+attachment) is never written directly, not even where the room's direct
+writing is on, and its confirmation declares an explicit gesture. Every
+operation that comes from a recording carries `source` beside `via` and
+`model`: the recording's digest, the seconds, the transcript's version, the
+engine, the path (`rules` | `llm`) and the phrase — so that a corrected
+transcript finds the operations to review.
+
 **Written by hand, not with an SDK**, for the reason that cost a release on 28
 November: a new dependency also has to reach the Dockerfile's pip line, which
 is written by hand, and that is exactly where `python-multipart` went missing.
@@ -122,17 +135,107 @@ def _ops_or_refuse(raw: Any) -> List[Dict[str, Any]]:
     return out
 
 
-def _stamped(ops: List[Dict[str, Any]], model: str) -> List[Dict[str, Any]]:
-    """`via: mcp`, and the model if the client declared one. The author is NOT
-    set here: `apply_from_connector` takes it from the token, which is the
-    whole point."""
+#: the keys of `source` (decision 4 of E.D., 13 December 2026)
+SOURCE_KEYS = ("object", "start", "end", "transcript_version", "engine", "path",
+               "phrase")
+#: who interpreted what was said: the rules of the phrasebook, or a model
+SOURCE_PATHS = ("rules", "llm")
+
+
+def _source_or_refuse(raw: Any) -> Dict[str, Any]:
+    """`source`, checked: where an operation that came from a recording came
+    from. Written in the room's register beside `via` and `model`, so that when
+    a transcript is corrected the operations to review can be found
+    (`operations_from_recording`).
+
+    Strict on the shape (a digest is a digest, seconds are seconds, the path is
+    `rules` or `llm`); open on two names the node may not know yet — an engine
+    not on its list of models, a phrase not in its phrasebook — which are kept
+    and MARKED (`engine_listed`, `phrase_known`), because refusing the
+    provenance of a real recording would lose it, and losing it is worse.
+    """
+    if raw in (None, "", {}):
+        return {}
+    if not isinstance(raw, dict):
+        raise RpcError(BAD_PARAMS, "`source` is an object")
+    unknown = [k for k in raw if k not in SOURCE_KEYS]
+    if unknown:
+        raise RpcError(BAD_PARAMS, f"`source` takes {', '.join(SOURCE_KEYS)} "
+                                   f"(not {', '.join(unknown)})")
+    out: Dict[str, Any] = {}
+    obj = str(raw.get("object") or "").strip().lower()
+    if obj:
+        import re as _re
+        hit = _re.match(r"^(sha256:)?([0-9a-f]{64})$", obj)
+        if not hit:
+            raise RpcError(BAD_PARAMS, "`source.object` is the recording's digest "
+                                       "in the bucket: 'sha256:<64 hex>'")
+        out["object"] = f"sha256:{hit.group(2)}"
+    for key in ("start", "end"):
+        if raw.get(key) not in (None, ""):
+            try:
+                value = float(raw[key])
+            except (TypeError, ValueError):
+                raise RpcError(BAD_PARAMS, f"`source.{key}` is seconds, a number") from None
+            if value < 0:
+                raise RpcError(BAD_PARAMS, f"`source.{key}` is seconds from the "
+                                           f"start of the recording, not negative")
+            out[key] = value
+    if "start" in out and "end" in out and out["end"] < out["start"]:
+        raise RpcError(BAD_PARAMS, "`source.end` comes after `source.start`")
+    if (out.get("start") is not None or out.get("end") is not None) and not out.get("object"):
+        raise RpcError(BAD_PARAMS, "seconds without `source.object` point into no "
+                                   "recording")
+    for key in ("transcript_version", "engine", "phrase"):
+        if raw.get(key) not in (None, ""):
+            out[key] = str(raw[key]).strip()[:200]
+    path = str(raw.get("path") or "").strip().lower()
+    if path:
+        if path not in SOURCE_PATHS:
+            raise RpcError(BAD_PARAMS, f"`source.path` is {' or '.join(SOURCE_PATHS)}")
+        out["path"] = path
+    if out.get("engine"):
+        from . import models_catalog
+        try:
+            listed = models_catalog.models() or []
+        except Exception:                                   # noqa: BLE001
+            listed = []
+        out["engine_listed"] = any(m.get("id") == out["engine"] for m in listed)
+    if out.get("phrase"):
+        from . import phrasebook as _pb
+        try:
+            out["phrase_known"] = _pb.phrase_known(out["phrase"])
+        except Exception:                                   # noqa: BLE001
+            out["phrase_known"] = False
+    return out
+
+
+def _stamped(ops: List[Dict[str, Any]], model: str,
+             source: Optional[Dict[str, Any]] = None,
+             tool: str = "") -> List[Dict[str, Any]]:
+    """`via: mcp`, the model if the client declared one, and `source` when the
+    operation came from a recording. The author is NOT set here:
+    `apply_from_connector` takes it from the token, which is the whole point."""
     out = []
     for one in ops:
         entry = dict(one, via=VIA)
         if model:
             entry["model"] = model
+        if source:
+            entry["source"] = dict(source)
+        if tool:
+            entry["tool"] = tool
         out.append(entry)
     return out
+
+
+def _section_of(room, graph_id: str = "") -> Dict[str, Any]:
+    """The graph of the study a tool reads (the active one by default)."""
+    section = room._section(graph_id or None)
+    if section is None:
+        raise RpcError(BAD_PARAMS, f"the study has no graph {graph_id!r}"
+                       if graph_id else "the study has no graph yet")
+    return section
 
 
 # ── le risorse: quello che si legge ──────────────────────────────────────────
@@ -141,8 +244,20 @@ async def _resource_list(request: Request) -> Dict[str, Any]:
     rooms = await _rooms_of(request)
     found = [{"uri": "em://node",
               "name": "This node",
-              "description": "what kind of node this is, and the roles its "
-                             "models cover",
+              "description": "what kind of node this is, the roles its models "
+                             "cover, and its phrasebook",
+              "mimeType": "application/json"},
+             {"uri": "em://phrasebook",
+              "name": "The phrasebook of this node",
+              "description": "the families of field commands, the tools that "
+                             "answer them (fields, closed values, risk, readback) "
+                             "and which are not available, and why",
+              "mimeType": "application/json"},
+             {"uri": "em://phrasebook/phrases",
+              "name": "The phrases",
+              "description": "what can be said in the field, phrase by phrase, "
+                             "with the tool each calls — the common ones and "
+                             "this node's own",
               "mimeType": "application/json"}]
     for room in rooms:
         rid = str(room.get("room_id") or "")
@@ -165,11 +280,28 @@ async def _resource_read(request: Request, uri: str) -> Dict[str, Any]:
     from . import node_kind as node_kind_module
 
     async def payload() -> Any:
+        from . import phrasebook as phrasebook_module
         if uri == "em://node":
             told = node_models(request)
             return {"kind": node_kind_module.kind(),
                     "model_roles": list(told.roles),
-                    "models_offered": bool(told.offered)}
+                    "models_offered": bool(told.offered),
+                    "phrasebook": phrasebook_module.describe()}
+        if uri == "em://phrasebook":
+            try:
+                cat = phrasebook_module.catalogue()
+            except phrasebook_module.PhrasebookMissing as exc:
+                raise RpcError(INTERNAL, str(exc)) from None
+            return {**phrasebook_module.describe(),
+                    "unit_kinds": cat.get("unit_kinds"),
+                    "relations": cat.get("relations"),
+                    "quantities": cat.get("quantities"),
+                    "correctable": cat.get("correctable"),
+                    "vocabularies": cat.get("vocabularies"),
+                    "tools": cat.get("tools")}
+        if uri == "em://phrasebook/phrases":
+            return {"common": phrasebook_module.phrases(),
+                    "local": phrasebook_module.local_phrases()}
         parts = uri.split("/")
         if len(parts) == 5 and uri.startswith("em://rooms/"):
             room_id, what = parts[3], parts[4]
@@ -220,6 +352,7 @@ def _tools() -> List[Dict[str, Any]]:
                                                        "items": {"type": "object"}},
                                         "model": {"type": "string"},
                                         "note": {"type": "string"},
+                                        "source": {"type": "object"},
                                         "graph_id": {"type": "string"}},
                          "required": ["room", "operations"]}},
         {"name": "list_proposals",
@@ -228,10 +361,15 @@ def _tools() -> List[Dict[str, Any]]:
                          "required": ["room"]}},
         {"name": "confirm_proposal",
          "description": "Apply a waiting proposal. The author is the person "
-                        "whose token confirms it.",
+                        "whose token confirms it. A DELICATE proposal is "
+                        "confirmed only with an explicit `gesture` (touch, "
+                        "click, keyboard) — never the voice.",
          "inputSchema": {"type": "object",
                          "properties": {"room": room,
-                                        "proposal": {"type": "string"}},
+                                        "proposal": {"type": "string"},
+                                        "gesture": {"type": "string",
+                                                    "enum": ["touch", "click",
+                                                             "keyboard", "voice"]}},
                          "required": ["room", "proposal"]}},
         {"name": "discard_proposal",
          "description": "Throw a waiting proposal away.",
@@ -242,15 +380,23 @@ def _tools() -> List[Dict[str, Any]]:
         {"name": "apply_operations",
          "description": "Write graph operations into a room at once. Allowed "
                         "only where the room's manager turned direct writing "
-                        "on; otherwise it answers with what to do instead.",
+                        "on, and never for a delicate operation (a removal, "
+                        "or a change to a value already written): those are "
+                        "always proposals.",
          "inputSchema": {"type": "object",
                          "properties": {"room": room,
                                         "operations": {"type": "array",
                                                        "items": {"type": "object"}},
                                         "model": {"type": "string"},
+                                        "source": {"type": "object"},
                                         "graph_id": {"type": "string"}},
                          "required": ["room", "operations"]}},
-    ]
+    ] + _family_tools()
+
+
+def _family_tools() -> List[Dict[str, Any]]:
+    from . import family_tools
+    return family_tools.mcp_tools()
 
 
 async def apply_now(room, ops: List[Dict[str, Any]], *, request: Request,
@@ -294,20 +440,27 @@ async def _tool_call(request: Request, name: str,
                 "proposals": PROPOSALS.waiting(room_id)}
 
     if name == "propose_operations":
-        _room, _role, who = await _room_for(room_id, request, write=True)
-        ops = _stamped(_ops_or_refuse(args.get("operations")),
-                       str(args.get("model") or ""))
+        room, _role, who = await _room_for(room_id, request, write=True)
+        from . import family_tools
+        source = _source_or_refuse(args.get("source"))
+        raw_ops = _ops_or_refuse(args.get("operations"))
+        risk, why = family_tools.risk_of_ops(
+            raw_ops, room._section(str(args.get("graph_id") or "") or None))
+        ops = _stamped(raw_ops, str(args.get("model") or ""), source)
         try:
             made = PROPOSALS.add(room_id, ops=ops, person=str(who or ""),
                                  model=str(args.get("model") or ""),
                                  note=str(args.get("note") or ""),
-                                 graph_id=str(args.get("graph_id") or ""))
+                                 graph_id=str(args.get("graph_id") or ""),
+                                 risk=risk, source=source, why=why)
         except ProposalError as exc:
             raise RpcError(BAD_PARAMS, str(exc)) from None
         return {"proposed": made["id"], "operations": len(ops),
-                "applied": False,
+                "applied": False, "risk": risk, "why": why,
                 "said": "nothing changed in the study: somebody in the room "
-                        "confirms this proposal, and only then is it written"}
+                        "confirms this proposal, and only then is it written"
+                        + ("; it is DELICATE, so the confirmation declares an "
+                           "explicit gesture" if risk == "delicate" else "")}
 
     if name == "discard_proposal":
         _room, _role, _who = await _room_for(room_id, request, write=True)
@@ -319,11 +472,23 @@ async def _tool_call(request: Request, name: str,
 
     if name == "confirm_proposal":
         room, _role, who = await _room_for(room_id, request, write=True)
+        from .proposals import confirmation_refused
+        pid = str(args.get("proposal") or "")
+        gesture = str(args.get("gesture") or "").strip().lower()
         try:
-            item = PROPOSALS.take(room_id, str(args.get("proposal") or ""))
+            seen = PROPOSALS.peek(room_id, pid)
         except ProposalError as exc:
             raise RpcError(BAD_PARAMS, str(exc)) from None
-        outcome = await apply_now(room, item["ops"], request=request, who=who,
+        refused = confirmation_refused(seen, gesture)
+        if refused:
+            raise RpcError(BAD_PARAMS, refused, {"risk": seen.get("risk"),
+                                                 "proposal": pid})
+        try:
+            item = PROPOSALS.take(room_id, pid)
+        except ProposalError as exc:
+            raise RpcError(BAD_PARAMS, str(exc)) from None
+        outcome = await apply_now(room, confirmed_ops(item, gesture),
+                                  request=request, who=who,
                                   graph_id=item.get("graph_id") or "")
         return {"confirmed": item["id"], **outcome}
 
@@ -335,12 +500,175 @@ async def _tool_call(request: Request, name: str,
                             "propose_operations, and somebody in the room "
                             "confirms. Whoever manages the room can turn "
                             "direct writing on for it"}
-        ops = _stamped(_ops_or_refuse(args.get("operations")),
-                       str(args.get("model") or ""))
+        from . import family_tools
+        raw_ops = _ops_or_refuse(args.get("operations"))
+        risk, why = family_tools.risk_of_ops(
+            raw_ops, room._section(str(args.get("graph_id") or "") or None))
+        if risk == "delicate":
+            # MAI DIRETTE (decisione 3, 13 dic 2026): togliere, cancellare o
+            # cambiare un valore scritto resta una proposta anche dove la
+            # stanza scrive direttamente.
+            return {"applied": 0, "risk": risk, "why": why,
+                    "said": "these operations are DELICATE — they remove or change "
+                            "what is already written — and are never written "
+                            "directly, not even where direct writing is on: use "
+                            "propose_operations, and a person confirms with an "
+                            "explicit gesture"}
+        ops = _stamped(raw_ops, str(args.get("model") or ""),
+                       _source_or_refuse(args.get("source")))
         return await apply_now(room, ops, request=request, who=who,
                                graph_id=str(args.get("graph_id") or ""))
 
+    from . import family_tools
+    if name in family_tools.tool_names():
+        return await _family_call(request, name, args)
+
     raise RpcError(BAD_PARAMS, f"{name!r} is not a tool of this node")
+
+
+def confirmed_ops(item: Dict[str, Any], gesture: str) -> List[Dict[str, Any]]:
+    """The operations of a proposal as they are written: with the gesture that
+    confirmed them, when one was declared — part of the story of the unit."""
+    if not gesture:
+        return list(item["ops"])
+    return [dict(op, confirmed_with=gesture) for op in item["ops"]]
+
+
+class ToolAnswerError(Exception):
+    """A family tool refused: answered as a result with `isError: true`."""
+
+    def __init__(self, body: Dict[str, Any]) -> None:
+        super().__init__(str(body.get("said") or ""))
+        self.body = body
+
+
+async def _family_call(request: Request, name: str,
+                       args: Dict[str, Any]) -> Dict[str, Any]:
+    """One family tool: checks, plan, proposal — or a read."""
+    from . import family_tools, phrasebook as phrasebook_module
+    from .proposals import PROPOSALS, ProposalError
+
+    tool = phrasebook_module.tool(name) or {}
+    room_id = str(args.get("room") or "")
+    risk = str(tool.get("risk") or "normal")
+    proposing = risk != "read" and tool.get("status") == "available"
+    writes_aside = name in ("next_unit_number", "cancel_last_proposal")
+    room, _role, who = await _room_for(room_id, request,
+                                       write=proposing or writes_aside)
+    graph_id = str(args.get("graph_id") or "")
+    try:
+        if tool.get("status") != "available":
+            raise family_tools.ToolRefusal(
+                str((tool.get("reason") or {}).get("en") or "not available"),
+                available=False, family=tool.get("family"),
+                reason=tool.get("reason") or {})
+        if name == "next_unit_number":
+            return _next_number(room, room_id, args, who, tool)
+        if name == "cancel_last_proposal":
+            mine = [p for p in PROPOSALS.waiting(room_id)
+                    if p.get("person") == str(who or "")]
+            if not mine:
+                raise family_tools.ToolRefusal(
+                    "you have no proposal waiting in this room: what is already "
+                    "written is undone with remove_relation, delete_unit or "
+                    "correct_value")
+            last = mine[-1]
+            try:
+                PROPOSALS.drop(room_id, last["id"])
+            except ProposalError as exc:
+                raise family_tools.ToolRefusal(str(exc)) from None
+            lang = str(args.get("lang") or "en")[:2]
+            said = (last.get("readback") or {}).get(lang) or \
+                (last.get("readback") or {}).get("en") or f"{len(last['ops'])} operations"
+            return {"discarded": last["id"],
+                    "readback": family_tools.fill(
+                        (tool.get("readback") or {}).get(lang if lang in
+                                                         family_tools.LANGUAGES else "en", ""),
+                        {"readback": said})}
+        if name == "operations_from_recording":
+            return _from_recording(room, room_id, args, tool)
+        section = _section_of(room, graph_id)
+        if not proposing:
+            return family_tools.read_tool(name, args, section=section)
+        source = _source_or_refuse(args.get("source"))
+        from .assets import ASSET_STORE
+        from . import asset_homes as asset_homes_module
+        from .numbers import RESERVATIONS
+        plan = family_tools.plan_for(
+            name, args, section=section, document=room.document,
+            room_id=room_id, person=str(who or ""), reservations=RESERVATIONS,
+            asset_store=ASSET_STORE, asset_homes=asset_homes_module.ASSET_HOMES)
+    except family_tools.ToolRefusal as exc:
+        raise ToolAnswerError({"tool": name, "said": exc.message, **exc.details}) from None
+
+    model = str(args.get("model") or "")
+    ops = _stamped(plan.ops, model, source, tool=name)
+    try:
+        made = PROPOSALS.add(room_id, ops=ops, person=str(who or ""), model=model,
+                             note=str(args.get("note") or ""), graph_id=graph_id,
+                             risk=plan.risk, tool=name, readback=plan.readback,
+                             source=source, why=plan.overwrites)
+    except ProposalError as exc:
+        raise ToolAnswerError({"tool": name, "said": str(exc)}) from None
+    return {"proposed": made["id"], "tool": name, "risk": plan.risk,
+            "readback": plan.readback, "operations": len(ops), "applied": False,
+            **({"overwrites": plan.overwrites} if plan.overwrites else {}),
+            **{k: v for k, v in plan.answer.items() if k in ("unit", "before")},
+            "said": "nothing changed in the study: read the sentence back to the "
+                    "person; it is written only when they confirm"
+                    + (" with an explicit gesture (touch, click, keyboard)"
+                       if plan.risk == "delicate" else "")}
+
+
+def _next_number(room, room_id: str, args: Dict[str, Any], who: Optional[str],
+                 tool: Dict[str, Any]) -> Dict[str, Any]:
+    from . import family_tools
+    from .numbers import RESERVATIONS, NumberError
+
+    cat = family_tools.catalogue()
+    label, _node_type = family_tools._kind(cat, args.get("kind"))
+    try:
+        told = RESERVATIONS.ask(room_id, "next", kind=label,
+                                area=args.get("area") or "",
+                                person=str(who or ""), document=room.document)
+    except NumberError as exc:
+        raise family_tools.ToolRefusal(str(exc)) from None
+    if not told.get("ok"):
+        raise family_tools.ToolRefusal(str(told.get("reason") or "not kept"))
+    record = told["reservation"]
+    slots = {"kind": label, "number": record["number"], "area": record.get("area") or ""}
+    return {"reservation": record,
+            "readback": family_tools.readbacks(tool, {"en": slots, "it": slots}),
+            "said": "kept aside, not written: the number becomes a unit's name "
+                    "when create_unit is confirmed"}
+
+
+def _from_recording(room, room_id: str, args: Dict[str, Any],
+                    tool: Dict[str, Any]) -> Dict[str, Any]:
+    from . import family_tools
+    from .proposals import PROPOSALS
+
+    source = _source_or_refuse({"object": args.get("object")})
+    ref = source.get("object")
+    if not ref:
+        raise family_tools.ToolRefusal("name the recording by its digest: 'sha256:<64 hex>'")
+    version = str(args.get("transcript_version") or "").strip()
+
+    def same(op: Dict[str, Any]) -> bool:
+        src = op.get("source") if isinstance(op.get("source"), dict) else {}
+        return src.get("object") == ref and (
+            not version or str(src.get("transcript_version") or "") == version)
+
+    rows = room.journal.read() if getattr(room, "journal", None) is not None \
+        else list(room.oplog)
+    written = [op for op in rows if isinstance(op, dict) and same(op)]
+    waiting = [p for p in PROPOSALS.waiting(room_id) if any(same(o) for o in p["ops"])]
+    slots = {"count": len(written), "waiting": len(waiting)}
+    return {"object": ref, "transcript_version": version or None,
+            "operations": written,
+            "proposals": [{"id": p["id"], "tool": p.get("tool"), "risk": p.get("risk"),
+                           "readback": p.get("readback")} for p in waiting],
+            "readback": family_tools.readbacks(tool, {"en": slots, "it": slots})}
 
 
 # ── JSON-RPC ─────────────────────────────────────────────────────────────────
@@ -356,7 +684,12 @@ async def _dispatch(request: Request, method: str,
                     "Reads are resources and tools; writes are proposals a "
                     "person in the room confirms, unless that room's manager "
                     "turned direct writing on. Every operation carries your "
-                    "ORCID, taken from your token."}
+                    "ORCID, taken from your token. The field tools of the "
+                    "phrasebook (create_unit, describe_unit, add_relation…) "
+                    "always propose: read their `readback` to the person. "
+                    "Delicate proposals — removing, deleting, changing a "
+                    "written value — are confirmed only with an explicit "
+                    "gesture. Put `source` on what came from a recording."}
     if method == "ping":
         return {}
     if method == "resources/list":
@@ -368,8 +701,14 @@ async def _dispatch(request: Request, method: str,
     if method == "tools/call":
         name = str(params.get("name") or "")
         args = params.get("arguments")
-        told = await _tool_call(request, name,
-                                args if isinstance(args, dict) else {})
+        try:
+            told = await _tool_call(request, name,
+                                    args if isinstance(args, dict) else {})
+        except ToolAnswerError as exc:
+            return {"content": [{"type": "text",
+                                 "text": json.dumps(exc.body, ensure_ascii=False,
+                                                    default=str)}],
+                    "isError": True}
         return {"content": [{"type": "text",
                              "text": json.dumps(told, ensure_ascii=False,
                                                 default=str)}],

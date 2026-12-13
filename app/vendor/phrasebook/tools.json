@@ -1,0 +1,2141 @@
+{
+ "format": "stratigraph-templates/phrasebook",
+ "format_version": "1",
+ "digest": "sha256:b10847ed6164ba9dc6e91e459e0a41b2f8ab46c0fd8c3c18a6dbd0f069ea746d",
+ "phrasebook_version": "0.1.0",
+ "reference_sheet": "iccd-us-2021",
+ "unit_kinds": {
+  "US": "US",
+  "USM": "US",
+  "USN": "USN",
+  "USD": "USD",
+  "USVs": "USVs",
+  "USVn": "USVn"
+ },
+ "relations": [
+  {
+   "id": "overlies",
+   "edge_type": "overlies",
+   "direction": "forward",
+   "sheet_field": "copre",
+   "en": "overlies",
+   "it": "copre"
+  },
+  {
+   "id": "is_overlain_by",
+   "edge_type": "overlies",
+   "direction": "swap",
+   "sheet_field": "coperto_da",
+   "en": "is overlain by",
+   "it": "coperto da"
+  },
+  {
+   "id": "cuts",
+   "edge_type": "cuts",
+   "direction": "forward",
+   "sheet_field": "taglia",
+   "en": "cuts",
+   "it": "taglia"
+  },
+  {
+   "id": "is_cut_by",
+   "edge_type": "cuts",
+   "direction": "swap",
+   "sheet_field": "tagliato_da",
+   "en": "is cut by",
+   "it": "tagliato da"
+  },
+  {
+   "id": "fills",
+   "edge_type": "fills",
+   "direction": "forward",
+   "sheet_field": "riempie",
+   "en": "fills",
+   "it": "riempie"
+  },
+  {
+   "id": "is_filled_by",
+   "edge_type": "fills",
+   "direction": "swap",
+   "sheet_field": "riempito_da",
+   "en": "is filled by",
+   "it": "riempito da"
+  },
+  {
+   "id": "abuts",
+   "edge_type": "abuts",
+   "direction": "forward",
+   "sheet_field": "si_appoggia_a",
+   "en": "abuts",
+   "it": "si appoggia a"
+  },
+  {
+   "id": "is_abutted_by",
+   "edge_type": "abuts",
+   "direction": "swap",
+   "sheet_field": "gli_si_appoggia",
+   "en": "is abutted by",
+   "it": "gli si appoggia"
+  },
+  {
+   "id": "is_after",
+   "edge_type": "is_after",
+   "direction": "forward",
+   "sheet_field": "posteriore_a",
+   "en": "is later than",
+   "it": "posteriore a"
+  },
+  {
+   "id": "is_before",
+   "edge_type": "is_after",
+   "direction": "swap",
+   "sheet_field": "anteriore_a",
+   "en": "is earlier than",
+   "it": "anteriore a"
+  },
+  {
+   "id": "equals",
+   "edge_type": "equals",
+   "direction": "symmetric",
+   "sheet_field": "uguale_a",
+   "en": "is the same as",
+   "it": "uguale a"
+  },
+  {
+   "id": "bonded_to",
+   "edge_type": "bonded_to",
+   "direction": "symmetric",
+   "sheet_field": "si_lega_a",
+   "en": "is bonded to",
+   "it": "si lega a"
+  },
+  {
+   "id": "has_same_time",
+   "edge_type": "has_same_time",
+   "direction": "symmetric",
+   "sheet_field": "",
+   "en": "is contemporary with",
+   "it": "contemporaneo a"
+  },
+  {
+   "id": "is_part_of",
+   "edge_type": "is_part_of",
+   "direction": "forward",
+   "sheet_field": "",
+   "en": "is part of",
+   "it": "è parte di"
+  }
+ ],
+ "quantities": [
+  {
+   "id": "elevation",
+   "sheet_field": "quote",
+   "en": "elevation",
+   "it": "quota"
+  },
+  {
+   "id": "length",
+   "sheet_field": "misure",
+   "en": "length",
+   "it": "lunghezza"
+  },
+  {
+   "id": "width",
+   "sheet_field": "misure",
+   "en": "width",
+   "it": "larghezza"
+  },
+  {
+   "id": "thickness",
+   "sheet_field": "misure",
+   "en": "thickness",
+   "it": "spessore"
+  },
+  {
+   "id": "depth",
+   "sheet_field": "misure",
+   "en": "depth",
+   "it": "profondità"
+  },
+  {
+   "id": "height",
+   "sheet_field": "misure",
+   "en": "height",
+   "it": "altezza"
+  },
+  {
+   "id": "diameter",
+   "sheet_field": "misure",
+   "en": "diameter",
+   "it": "diametro"
+  }
+ ],
+ "correctable": [
+  {
+   "id": "description",
+   "target": "description",
+   "sheet_field": "descrizione",
+   "en": "description",
+   "it": "descrizione"
+  },
+  {
+   "id": "color",
+   "target": "property",
+   "sheet_field": "colore",
+   "en": "colour",
+   "it": "colore",
+   "scheme": "iccd-us-colore"
+  },
+  {
+   "id": "texture",
+   "target": "property",
+   "sheet_field": "consistenza",
+   "en": "consistency",
+   "it": "consistenza",
+   "scheme": "iccd-us-consistenza"
+  },
+  {
+   "id": "conservation_state",
+   "target": "property",
+   "sheet_field": "stato_conservazione",
+   "en": "state of conservation",
+   "it": "stato di conservazione",
+   "scheme": "iccd-us-stato-conservazione"
+  },
+  {
+   "id": "certainty_level",
+   "target": "property",
+   "sheet_field": "affidabilita",
+   "en": "reliability",
+   "it": "affidabilità",
+   "scheme": "iccd-us-affidabilita"
+  },
+  {
+   "id": "formation_mode_description",
+   "target": "property",
+   "sheet_field": "modo_formazione",
+   "en": "mode of formation",
+   "it": "modo di formazione"
+  },
+  {
+   "id": "inorganic_components",
+   "target": "property",
+   "sheet_field": "componenti_inorganici",
+   "en": "inorganic components",
+   "it": "componenti inorganici"
+  },
+  {
+   "id": "organic_components",
+   "target": "property",
+   "sheet_field": "componenti_organici",
+   "en": "organic components",
+   "it": "componenti organici"
+  },
+  {
+   "id": "criteria_of_distinction",
+   "target": "property",
+   "sheet_field": "criteri_distinzione",
+   "en": "criteria of distinction",
+   "it": "criteri di distinzione"
+  },
+  {
+   "id": "observations",
+   "target": "property",
+   "sheet_field": "osservazioni",
+   "en": "observations",
+   "it": "osservazioni"
+  },
+  {
+   "id": "interpretation",
+   "target": "property",
+   "sheet_field": "interpretazione",
+   "en": "interpretation",
+   "it": "interpretazione"
+  },
+  {
+   "id": "dating",
+   "target": "property",
+   "sheet_field": "datazione",
+   "en": "dating",
+   "it": "datazione"
+  }
+ ],
+ "vocabularies": {
+  "iccd-us-colore": {
+   "scheme": "iccd-us-colore",
+   "answered_by": "em-us-colore",
+   "terms": [
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/arancione",
+     "labels": {
+      "de": "orange",
+      "el": "πορτοκαλί",
+      "en": "orange",
+      "es": "naranja",
+      "he": "כתום",
+      "it": "arancione",
+      "pl": "pomarańczowy",
+      "ro": "portocaliu"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/azzurro",
+     "labels": {
+      "de": "hellblau",
+      "el": "γαλάζιο",
+      "en": "light blue",
+      "es": "azul claro",
+      "he": "תכלת",
+      "it": "azzurro",
+      "pl": "błękitny",
+      "ro": "albastru deschis"
+     },
+     "alt": {
+      "it": [
+       "azzurra"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/bianco",
+     "labels": {
+      "de": "weiß",
+      "el": "λευκό",
+      "en": "white",
+      "es": "blanco",
+      "he": "לבן",
+      "it": "bianco",
+      "pl": "biały",
+      "ro": "alb"
+     },
+     "alt": {
+      "it": [
+       "bianca"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/blu",
+     "labels": {
+      "de": "blau",
+      "el": "μπλε",
+      "en": "blue",
+      "es": "azul",
+      "he": "כחול",
+      "it": "blu",
+      "pl": "niebieski",
+      "ro": "albastru"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallo",
+     "labels": {
+      "de": "gelb",
+      "el": "κίτρινο",
+      "en": "yellow",
+      "es": "amarillo",
+      "he": "צהוב",
+      "it": "giallo",
+      "pl": "żółty",
+      "ro": "galben"
+     },
+     "alt": {
+      "it": [
+       "gialla"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallo-chiaro",
+     "labels": {
+      "de": "hellgelb",
+      "el": "ανοιχτό κίτρινο",
+      "en": "light yellow",
+      "es": "amarillo claro",
+      "he": "צהוב בהיר",
+      "it": "giallo chiaro",
+      "pl": "jasnożółty",
+      "ro": "galben deschis"
+     },
+     "alt": {
+      "it": [
+       "gialla chiara"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallo-scuro",
+     "labels": {
+      "de": "dunkelgelb",
+      "el": "σκούρο κίτρινο",
+      "en": "dark yellow",
+      "es": "amarillo oscuro",
+      "he": "צהוב כהה",
+      "it": "giallo scuro",
+      "pl": "ciemnożółty",
+      "ro": "galben închis"
+     },
+     "alt": {
+      "it": [
+       "gialla scura"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallorosso",
+     "labels": {
+      "de": "gelbrot",
+      "el": "κιτρινοκόκκινο",
+      "en": "yellowish red",
+      "es": "amarillo rojizo",
+      "he": "צהוב-אדמדם",
+      "it": "giallorosso",
+      "pl": "żółtoczerwony",
+      "ro": "galben-roșcat"
+     },
+     "alt": {
+      "it": [
+       "giallorossa"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio",
+     "labels": {
+      "de": "grau",
+      "el": "γκρι",
+      "en": "grey",
+      "es": "gris",
+      "he": "אפור",
+      "it": "grigio",
+      "pl": "szary",
+      "ro": "gri"
+     },
+     "alt": {
+      "it": [
+       "grigia"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio-azzurro",
+     "labels": {
+      "de": "blaugrau",
+      "el": "γαλαζωπό γκρι",
+      "en": "bluish grey",
+      "es": "gris azulado",
+      "he": "אפור-תכלכל",
+      "it": "grigio-azzurro",
+      "pl": "szaroniebieski",
+      "ro": "gri-albăstrui"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio-chiaro",
+     "labels": {
+      "de": "hellgrau",
+      "el": "ανοιχτό γκρι",
+      "en": "light grey",
+      "es": "gris claro",
+      "he": "אפור בהיר",
+      "it": "grigio chiaro",
+      "pl": "jasnoszary",
+      "ro": "gri deschis"
+     },
+     "alt": {
+      "it": [
+       "grigia chiara"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio-scuro",
+     "labels": {
+      "de": "dunkelgrau",
+      "el": "σκούρο γκρι",
+      "en": "dark grey",
+      "es": "gris oscuro",
+      "he": "אפור כהה",
+      "it": "grigio scuro",
+      "pl": "ciemnoszary",
+      "ro": "gri închis"
+     },
+     "alt": {
+      "it": [
+       "grigia scura"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio-verde",
+     "labels": {
+      "de": "grüngrau",
+      "el": "πρασινωπό γκρι",
+      "en": "greenish grey",
+      "es": "gris verdoso",
+      "he": "אפור-ירקרק",
+      "it": "grigio-verde",
+      "pl": "szarozielony",
+      "ro": "gri-verzui"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/marrone",
+     "labels": {
+      "de": "braun",
+      "el": "καφέ",
+      "en": "brown",
+      "es": "marrón",
+      "he": "חום",
+      "it": "marrone",
+      "pl": "brązowy",
+      "ro": "maro"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/marrone-chiaro",
+     "labels": {
+      "de": "hellbraun",
+      "el": "ανοιχτό καφέ",
+      "en": "light brown",
+      "es": "marrón claro",
+      "he": "חום בהיר",
+      "it": "marrone chiaro",
+      "pl": "jasnobrązowy",
+      "ro": "maro deschis"
+     },
+     "alt": {
+      "it": [
+       "marrone chiara"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/marrone-scuro",
+     "labels": {
+      "de": "dunkelbraun",
+      "el": "σκούρο καφέ",
+      "en": "dark brown",
+      "es": "marrón oscuro",
+      "he": "חום כהה",
+      "it": "marrone scuro",
+      "pl": "ciemnobrązowy",
+      "ro": "maro închis"
+     },
+     "alt": {
+      "it": [
+       "marrone scura"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/nero",
+     "labels": {
+      "de": "schwarz",
+      "el": "μαύρο",
+      "en": "black",
+      "es": "negro",
+      "he": "שחור",
+      "it": "nero",
+      "pl": "czarny",
+      "ro": "negru"
+     },
+     "alt": {
+      "it": [
+       "nera"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/rosato",
+     "labels": {
+      "de": "rosa",
+      "el": "ροδαλό",
+      "en": "pinkish",
+      "es": "rosado",
+      "he": "ורדרד",
+      "it": "rosato",
+      "pl": "różowawy",
+      "ro": "rozaliu"
+     },
+     "alt": {
+      "it": [
+       "rosata"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/rosso",
+     "labels": {
+      "de": "rot",
+      "el": "κόκκινο",
+      "en": "red",
+      "es": "rojo",
+      "he": "אדום",
+      "it": "rosso",
+      "pl": "czerwony",
+      "ro": "roșu"
+     },
+     "alt": {
+      "it": [
+       "rossa"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/verde",
+     "labels": {
+      "de": "grün",
+      "el": "πράσινο",
+      "en": "green",
+      "es": "verde",
+      "he": "ירוק",
+      "it": "verde",
+      "pl": "zielony",
+      "ro": "verde"
+     },
+     "alt": {}
+    }
+   ]
+  },
+  "iccd-us-consistenza": {
+   "scheme": "iccd-us-consistenza",
+   "answered_by": "em-us-consistenza",
+   "terms": [
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/argillosa",
+     "labels": {
+      "de": "tonig",
+      "el": "αργιλώδης",
+      "en": "clayey",
+      "es": "arcillosa",
+      "he": "חרסיתית",
+      "it": "argillosa",
+      "pl": "gliniasta",
+      "ro": "argiloasă"
+     },
+     "alt": {
+      "it": [
+       "argilloso"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/compatta",
+     "labels": {
+      "de": "kompakt",
+      "el": "συμπαγής",
+      "en": "compact",
+      "es": "compacta",
+      "he": "דחוסה",
+      "it": "compatta",
+      "pl": "zwarta",
+      "ro": "compactă"
+     },
+     "alt": {
+      "it": [
+       "compatto"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/friabile",
+     "labels": {
+      "de": "bröckelig",
+      "el": "εύθρυπτη",
+      "en": "friable",
+      "es": "friable",
+      "he": "פריכה",
+      "it": "friabile",
+      "pl": "krucha",
+      "ro": "friabilă"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/plastica",
+     "labels": {
+      "de": "plastisch",
+      "el": "πλαστική",
+      "en": "plastic",
+      "es": "plástica",
+      "he": "פלסטית",
+      "it": "plastica",
+      "pl": "plastyczna",
+      "ro": "plastică"
+     },
+     "alt": {
+      "it": [
+       "plastico"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/sabbiosa",
+     "labels": {
+      "de": "sandig",
+      "el": "αμμώδης",
+      "en": "sandy",
+      "es": "arenosa",
+      "he": "חולית",
+      "it": "sabbiosa",
+      "pl": "piaszczysta",
+      "ro": "nisipoasă"
+     },
+     "alt": {
+      "it": [
+       "sabbioso"
+      ]
+     }
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/sciolta",
+     "labels": {
+      "de": "locker",
+      "el": "χαλαρή",
+      "en": "loose",
+      "es": "suelta",
+      "he": "תפוחה",
+      "it": "sciolta",
+      "pl": "luźna",
+      "ro": "afânată"
+     },
+     "alt": {
+      "it": [
+       "sciolto"
+      ]
+     }
+    }
+   ]
+  },
+  "iccd-us-stato-conservazione": {
+   "scheme": "iccd-us-stato-conservazione",
+   "answered_by": "em-us-stato-conservazione",
+   "terms": [
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-stato-conservazione/buono",
+     "labels": {
+      "de": "gut",
+      "el": "καλή",
+      "en": "good",
+      "es": "bueno",
+      "he": "טוב",
+      "it": "buono",
+      "pl": "dobry",
+      "ro": "bun"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-stato-conservazione/discreto",
+     "labels": {
+      "de": "mäßig",
+      "el": "μέτρια",
+      "en": "fair",
+      "es": "regular",
+      "he": "סביר",
+      "it": "discreto",
+      "pl": "dostateczny",
+      "ro": "acceptabil"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-stato-conservazione/insufficiente",
+     "labels": {
+      "de": "unzureichend",
+      "el": "ανεπαρκής",
+      "en": "insufficient",
+      "es": "insuficiente",
+      "he": "בלתי מספק",
+      "it": "insufficiente",
+      "pl": "niedostateczny",
+      "ro": "insuficient"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-stato-conservazione/ottimo",
+     "labels": {
+      "de": "ausgezeichnet",
+      "el": "εξαιρετική",
+      "en": "excellent",
+      "es": "excelente",
+      "he": "מצוין",
+      "it": "ottimo",
+      "pl": "bardzo dobry",
+      "ro": "excelent"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-stato-conservazione/pessimo",
+     "labels": {
+      "de": "sehr schlecht",
+      "el": "πολύ κακή",
+      "en": "very poor",
+      "es": "pésimo",
+      "he": "גרוע מאוד",
+      "it": "pessimo",
+      "pl": "bardzo zły",
+      "ro": "foarte slab"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-stato-conservazione/scarso",
+     "labels": {
+      "de": "schlecht",
+      "el": "κακή",
+      "en": "poor",
+      "es": "escaso",
+      "he": "ירוד",
+      "it": "scarso",
+      "pl": "słaby",
+      "ro": "slab"
+     },
+     "alt": {}
+    }
+   ]
+  },
+  "iccd-us-affidabilita": {
+   "scheme": "iccd-us-affidabilita",
+   "answered_by": "em-us-affidabilita",
+   "terms": [
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-affidabilita/buona",
+     "labels": {
+      "de": "gut",
+      "el": "καλή",
+      "en": "good",
+      "es": "buena",
+      "he": "טובה",
+      "it": "buona",
+      "pl": "dobra",
+      "ro": "bună"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-affidabilita/discreta",
+     "labels": {
+      "de": "mäßig",
+      "el": "μέτρια",
+      "en": "fair",
+      "es": "regular",
+      "he": "סבירה",
+      "it": "discreta",
+      "pl": "dostateczna",
+      "ro": "acceptabilă"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-affidabilita/ottima",
+     "labels": {
+      "de": "sehr gut",
+      "el": "εξαιρετική",
+      "en": "excellent",
+      "es": "excelente",
+      "he": "מצוינת",
+      "it": "ottima",
+      "pl": "bardzo dobra",
+      "ro": "excelentă"
+     },
+     "alt": {}
+    },
+    {
+     "concept": "https://w3id.org/extendedmatrix/vocab/us-affidabilita/scarsa",
+     "labels": {
+      "de": "gering",
+      "el": "χαμηλή",
+      "en": "poor",
+      "es": "escasa",
+      "he": "נמוכה",
+      "it": "scarsa",
+      "pl": "słaba",
+      "ro": "slabă"
+     },
+     "alt": {
+      "it": [
+       "scarso"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "families": [
+  {
+   "id": "F01",
+   "name": "Opening and managing records",
+   "mode": "command",
+   "intents": [
+    "crea_unita",
+    "apri_unita",
+    "elenca_unita",
+    "contesto_di_lavoro",
+    "stato_record",
+    "quale_progetto",
+    "numera_unita",
+    "compila_campo"
+   ],
+   "tools": [
+    "create_unit",
+    "open_unit",
+    "next_unit_number",
+    "delete_unit"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F02",
+   "name": "Describing deposits and structures",
+   "mode": "command",
+   "intents": [
+    "descrivi_unita",
+    "colore"
+   ],
+   "tools": [
+    "describe_unit"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F03",
+   "name": "Stratigraphic relationships",
+   "mode": "command",
+   "intents": [
+    "rapporto",
+    "rimuovi_rapporto",
+    "parte_di"
+   ],
+   "tools": [
+    "add_relation",
+    "remove_relation"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F04",
+   "name": "Measurements, coordinates and codes",
+   "mode": "command",
+   "intents": [
+    "misure_e_quote"
+   ],
+   "tools": [
+    "record_measurement"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F05",
+   "name": "Finds",
+   "mode": "command",
+   "intents": [
+    "registra_reperto"
+   ],
+   "tools": [
+    "record_find"
+   ],
+   "status": "unavailable",
+   "reason": {
+    "en": "Finds wait for the datamodel: a find has a node type (SF) but no record sheet of its own yet, so a tool would have nowhere to write what is said. See the design note «StratiField — the sheets and nodes missing from the datamodel» (13 December 2026).",
+    "it": "I reperti aspettano il datamodel: un reperto ha un tipo di nodo (SF) ma non ancora una scheda sua, e uno strumento non avrebbe dove scrivere quello che si dice. Vedi la nota «StratiField — le schede e i nodi che mancano nel datamodel» (13 dicembre 2026)."
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F06",
+   "name": "Samples",
+   "mode": "command",
+   "intents": [
+    "registra_campione"
+   ],
+   "tools": [
+    "record_sample"
+   ],
+   "status": "unavailable",
+   "reason": {
+    "en": "Samples wait for the datamodel: there is no node type for a sample yet, and no edge that ties it to the unit it was taken from. See the design note «StratiField — the sheets and nodes missing from the datamodel» (13 December 2026).",
+    "it": "I campioni aspettano il datamodel: non c'è ancora un tipo di nodo per il campione, né un arco che lo leghi all'unità da cui è preso. Vedi la nota «StratiField — le schede e i nodi che mancano nel datamodel» (13 dicembre 2026)."
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F07",
+   "name": "Photos, drawings and 3D",
+   "mode": "command",
+   "intents": [
+    "allega_foto",
+    "allega_foto_multiple",
+    "allega_documento",
+    "sostituisci_allegato",
+    "fotogrammetria",
+    "apri_in_emstudio"
+   ],
+   "tools": [
+    "attach_file"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F08",
+   "name": "Interpretation and dating",
+   "mode": "command",
+   "intents": [
+    "interpretazione",
+    "datazione"
+   ],
+   "tools": [
+    "interpret_unit",
+    "date_unit"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F09",
+   "name": "Field diary, notes and reminders",
+   "mode": "diary",
+   "intents": [
+    "nota_di_campo",
+    "promemoria"
+   ],
+   "tools": [],
+   "status": "not_a_tool",
+   "reason": {
+    "en": "The field diary is dictated text kept as a note, not a command on the record: it is not a tool.",
+    "it": "Il diario di campo è testo dettato tenuto come nota, non un comando sulla scheda: non è uno strumento."
+   },
+   "languages": [
+    "el-CY",
+    "en",
+    "es",
+    "he",
+    "it",
+    "pl",
+    "ro"
+   ]
+  },
+  {
+   "id": "F10",
+   "name": "Corrections, confirmations and checks",
+   "mode": "command (dialogue)",
+   "intents": [
+    "correggi_valore",
+    "annulla",
+    "conferma",
+    "campi_mancanti",
+    "risposta_di_dialogo",
+    "verifica"
+   ],
+   "tools": [
+    "correct_value",
+    "cancel_last_proposal",
+    "missing_fields"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "en",
+    "it"
+   ]
+  },
+  {
+   "id": "F11",
+   "name": "Questions to the record and daily reports",
+   "mode": "command (query)",
+   "intents": [
+    "interroga",
+    "rileggi_unita"
+   ],
+   "tools": [
+    "query_units",
+    "operations_from_recording"
+   ],
+   "status": "available",
+   "reason": {
+    "en": "",
+    "it": ""
+   },
+   "languages": [
+    "en",
+    "it"
+   ]
+  },
+  {
+   "id": "F12",
+   "name": "Geophysics and remote sensing",
+   "mode": "diary + analysis requests",
+   "intents": [],
+   "tools": [],
+   "status": "not_a_tool",
+   "reason": {
+    "en": "Geophysics and remote sensing are diary entries and requests for analysis, not commands on the record: they are not tools.",
+    "it": "Geofisica e telerilevamento sono voci di diario e richieste di analisi, non comandi sulla scheda: non sono strumenti."
+   },
+   "languages": [
+    "en",
+    "es"
+   ]
+  }
+ ],
+ "tools": [
+  {
+   "name": "create_unit",
+   "family": "F01",
+   "intents": [
+    "crea_unita"
+   ],
+   "status": "available",
+   "risk": "normal",
+   "summary": {
+    "en": "Propose a new stratigraphic unit, with its number and, if said, its area.",
+    "it": "Propone una nuova unità stratigrafica, col suo numero e, se detta, la sua area."
+   },
+   "fields": [
+    {
+     "name": "kind",
+     "type": "choice",
+     "from": "unit_kinds",
+     "required": true
+    },
+    {
+     "name": "number",
+     "type": "integer",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "description",
+     "type": "longtext",
+     "required": false
+    }
+   ],
+   "sheet_fields": [
+    "us",
+    "area",
+    "descrizione"
+   ],
+   "checks": [
+    "kind_is_known",
+    "number_is_free_in_area"
+   ],
+   "emits": [
+    "add_node",
+    "add_edge",
+    "update_field"
+   ],
+   "readback": {
+    "en": "Create {kind} {number}[ in area {area}][: {description}].",
+    "it": "Crea {kind} {number}[ nell'area {area}][: {description}]."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "open_unit",
+   "family": "F01",
+   "intents": [
+    "apri_unita",
+    "rileggi_unita"
+   ],
+   "status": "available",
+   "risk": "read",
+   "summary": {
+    "en": "The record of one unit, its relations and its attachments, with a sentence that reads it back.",
+    "it": "La scheda di un'unità, i suoi rapporti e i suoi allegati, con la frase che la rilegge."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [],
+   "checks": [
+    "unit_exists"
+   ],
+   "emits": [],
+   "readback": {
+    "en": "{kind} {number}[ in area {area}][: {description}].",
+    "it": "{kind} {number}[ nell'area {area}][: {description}]."
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "next_unit_number",
+   "family": "F01",
+   "intents": [
+    "numera_unita"
+   ],
+   "status": "available",
+   "risk": "read",
+   "side_effect": "reservation",
+   "summary": {
+    "en": "Keep the next free number aside for a kind of unit in an area — the same reservation as POST /v1/rooms/{room}/numbers. Nothing is written in the study.",
+    "it": "Tiene da parte il prossimo numero libero per un tipo di unità in un'area — la stessa prenotazione di POST /v1/rooms/{room}/numbers. Nello studio non si scrive niente."
+   },
+   "fields": [
+    {
+     "name": "kind",
+     "type": "choice",
+     "from": "unit_kinds",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [
+    "us"
+   ],
+   "checks": [
+    "kind_is_known"
+   ],
+   "emits": [],
+   "readback": {
+    "en": "{kind} {number}[ in area {area}] is kept aside for you.",
+    "it": "{kind} {number}[ nell'area {area}] è tenuto da parte per te."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "delete_unit",
+   "family": "F01",
+   "intents": [],
+   "status": "available",
+   "risk": "delicate",
+   "summary": {
+    "en": "Propose to delete a unit, with its properties and its relations. Delicate — confirmed only with an explicit gesture.",
+    "it": "Propone di cancellare un'unità, con le sue proprietà e i suoi rapporti. Delicata — si conferma solo con un gesto esplicito."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [],
+   "checks": [
+    "unit_exists"
+   ],
+   "emits": [
+    "remove_edge",
+    "remove_node"
+   ],
+   "readback": {
+    "en": "Delete {kind} {number}[ in area {area}], its properties and its relations.",
+    "it": "Cancella {kind} {number}[ nell'area {area}], le sue proprietà e i suoi rapporti."
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "describe_unit",
+   "family": "F02",
+   "intents": [
+    "descrivi_unita",
+    "colore",
+    "compila_campo"
+   ],
+   "status": "available",
+   "risk": "normal",
+   "escalates": "on_overwrite",
+   "summary": {
+    "en": "Propose the description of a unit — free text and the closed values of the sheet (colour, consistency, state of conservation, reliability). Say at least one.",
+    "it": "Propone la descrizione di un'unità — testo libero e i valori chiusi della scheda (colore, consistenza, stato di conservazione, affidabilità). Almeno uno."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "description",
+     "type": "longtext",
+     "required": false,
+     "correctable": "description"
+    },
+    {
+     "name": "color",
+     "type": "term",
+     "scheme": "iccd-us-colore",
+     "required": false,
+     "correctable": "color"
+    },
+    {
+     "name": "texture",
+     "type": "term",
+     "scheme": "iccd-us-consistenza",
+     "required": false,
+     "correctable": "texture"
+    },
+    {
+     "name": "conservation_state",
+     "type": "term",
+     "scheme": "iccd-us-stato-conservazione",
+     "required": false,
+     "correctable": "conservation_state"
+    },
+    {
+     "name": "certainty_level",
+     "type": "term",
+     "scheme": "iccd-us-affidabilita",
+     "required": false,
+     "correctable": "certainty_level"
+    },
+    {
+     "name": "formation_mode_description",
+     "type": "longtext",
+     "required": false,
+     "correctable": "formation_mode_description"
+    },
+    {
+     "name": "inorganic_components",
+     "type": "longtext",
+     "required": false,
+     "correctable": "inorganic_components"
+    },
+    {
+     "name": "organic_components",
+     "type": "longtext",
+     "required": false,
+     "correctable": "organic_components"
+    },
+    {
+     "name": "criteria_of_distinction",
+     "type": "longtext",
+     "required": false,
+     "correctable": "criteria_of_distinction"
+    },
+    {
+     "name": "observations",
+     "type": "longtext",
+     "required": false,
+     "correctable": "observations"
+    }
+   ],
+   "sheet_fields": [
+    "descrizione",
+    "colore",
+    "consistenza",
+    "stato_conservazione",
+    "affidabilita",
+    "modo_formazione",
+    "componenti_inorganici",
+    "componenti_organici",
+    "criteri_distinzione",
+    "osservazioni"
+   ],
+   "checks": [
+    "unit_exists",
+    "terms_in_vocabulary",
+    "at_least_one_value"
+   ],
+   "emits": [
+    "update_field",
+    "add_node",
+    "add_edge"
+   ],
+   "readback": {
+    "en": "{kind} {number}: {values}.",
+    "it": "{kind} {number}: {values}."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "add_relation",
+   "family": "F03",
+   "intents": [
+    "rapporto",
+    "parte_di"
+   ],
+   "status": "available",
+   "risk": "normal",
+   "summary": {
+    "en": "Propose a stratigraphic relation between two units that exist in this room.",
+    "it": "Propone un rapporto stratigrafico fra due unità che esistono in questa stanza."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "relation",
+     "type": "choice",
+     "from": "relations",
+     "required": true
+    },
+    {
+     "name": "other",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "other_area",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [
+    "copre",
+    "coperto_da",
+    "taglia",
+    "tagliato_da",
+    "riempie",
+    "riempito_da",
+    "si_appoggia_a",
+    "gli_si_appoggia",
+    "posteriore_a",
+    "anteriore_a",
+    "uguale_a",
+    "si_lega_a"
+   ],
+   "checks": [
+    "unit_exists",
+    "other_exists",
+    "not_the_same_unit",
+    "relation_not_already_there"
+   ],
+   "emits": [
+    "add_edge"
+   ],
+   "readback": {
+    "en": "{unit_name} {relation} {other_name}.",
+    "it": "{unit_name} {relation} {other_name}."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "remove_relation",
+   "family": "F03",
+   "intents": [
+    "rimuovi_rapporto"
+   ],
+   "status": "available",
+   "risk": "delicate",
+   "summary": {
+    "en": "Propose to remove a relation already recorded between two units. Delicate — confirmed only with an explicit gesture.",
+    "it": "Propone di togliere un rapporto già registrato fra due unità. Delicata — si conferma solo con un gesto esplicito."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "relation",
+     "type": "choice",
+     "from": "relations",
+     "required": true
+    },
+    {
+     "name": "other",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "other_area",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [
+    "copre",
+    "coperto_da",
+    "taglia",
+    "tagliato_da",
+    "riempie",
+    "riempito_da",
+    "si_appoggia_a",
+    "gli_si_appoggia",
+    "posteriore_a",
+    "anteriore_a",
+    "uguale_a",
+    "si_lega_a"
+   ],
+   "checks": [
+    "unit_exists",
+    "other_exists",
+    "relation_is_there"
+   ],
+   "emits": [
+    "remove_edge"
+   ],
+   "readback": {
+    "en": "Remove the relation: {unit_name} {relation} {other_name}.",
+    "it": "Togli il rapporto: {unit_name} {relation} {other_name}."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "record_measurement",
+   "family": "F04",
+   "intents": [
+    "misure_e_quote"
+   ],
+   "status": "available",
+   "risk": "normal",
+   "summary": {
+    "en": "Propose one measurement or elevation of a unit, with its unit of measure.",
+    "it": "Propone una misura o una quota di un'unità, con la sua unità di misura."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "quantity",
+     "type": "choice",
+     "from": "quantities",
+     "required": true
+    },
+    {
+     "name": "value",
+     "type": "number",
+     "required": true
+    },
+    {
+     "name": "units",
+     "type": "choice",
+     "values": [
+      "m",
+      "cm",
+      "mm",
+      "m a.s.l."
+     ],
+     "required": true
+    },
+    {
+     "name": "point",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [
+    "quote",
+    "misure"
+   ],
+   "checks": [
+    "unit_exists"
+   ],
+   "emits": [
+    "add_node",
+    "add_edge"
+   ],
+   "readback": {
+    "en": "{kind} {number}: {quantity} {value} {units}[ at point {point}].",
+    "it": "{kind} {number}: {quantity} {value} {units}[ al punto {point}]."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "record_find",
+   "family": "F05",
+   "intents": [
+    "registra_reperto"
+   ],
+   "status": "unavailable",
+   "reason": {
+    "en": "Finds wait for the datamodel: a find has a node type (SF) but no record sheet of its own yet, so a tool would have nowhere to write what is said. See the design note «StratiField — the sheets and nodes missing from the datamodel» (13 December 2026).",
+    "it": "I reperti aspettano il datamodel: un reperto ha un tipo di nodo (SF) ma non ancora una scheda sua, e uno strumento non avrebbe dove scrivere quello che si dice. Vedi la nota «StratiField — le schede e i nodi che mancano nel datamodel» (13 dicembre 2026)."
+   },
+   "risk": "normal",
+   "summary": {
+    "en": "Not available yet — finds wait for the datamodel.",
+    "it": "Non ancora disponibile — i reperti aspettano il datamodel."
+   },
+   "fields": [],
+   "sheet_fields": [],
+   "checks": [],
+   "emits": [],
+   "readback": {
+    "en": "",
+    "it": ""
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "record_sample",
+   "family": "F06",
+   "intents": [
+    "registra_campione"
+   ],
+   "status": "unavailable",
+   "reason": {
+    "en": "Samples wait for the datamodel: there is no node type for a sample yet, and no edge that ties it to the unit it was taken from. See the design note «StratiField — the sheets and nodes missing from the datamodel» (13 December 2026).",
+    "it": "I campioni aspettano il datamodel: non c'è ancora un tipo di nodo per il campione, né un arco che lo leghi all'unità da cui è preso. Vedi la nota «StratiField — le schede e i nodi che mancano nel datamodel» (13 dicembre 2026)."
+   },
+   "risk": "normal",
+   "summary": {
+    "en": "Not available yet — samples wait for the datamodel.",
+    "it": "Non ancora disponibile — i campioni aspettano il datamodel."
+   },
+   "fields": [],
+   "sheet_fields": [],
+   "checks": [],
+   "emits": [],
+   "readback": {
+    "en": "",
+    "it": ""
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "attach_file",
+   "family": "F07",
+   "intents": [
+    "allega_foto",
+    "allega_foto_multiple",
+    "allega_documento"
+   ],
+   "status": "available",
+   "risk": "normal",
+   "summary": {
+    "en": "Propose to attach to a unit a file ALREADY deposited in this room's bucket (POST /v1/rooms/{room}/objects), named by its digest.",
+    "it": "Propone di allegare a un'unità un file GIÀ depositato nel bucket della stanza (POST /v1/rooms/{room}/objects), nominato col suo digest."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "object",
+     "type": "object_ref",
+     "required": true
+    },
+    {
+     "name": "label",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [
+    "fotografie",
+    "piante",
+    "sezioni",
+    "prospetti"
+   ],
+   "checks": [
+    "unit_exists",
+    "object_is_in_bucket",
+    "not_already_attached"
+   ],
+   "emits": [
+    "add_node",
+    "add_edge"
+   ],
+   "readback": {
+    "en": "Attach {object_name} to {kind} {number}[: {label}].",
+    "it": "Allega {object_name} a {kind} {number}[: {label}]."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "interpret_unit",
+   "family": "F08",
+   "intents": [
+    "interpretazione"
+   ],
+   "status": "available",
+   "risk": "normal",
+   "escalates": "on_overwrite",
+   "summary": {
+    "en": "Propose the interpretation of a unit, as the archaeologist says it — uncertainty included.",
+    "it": "Propone l'interpretazione di un'unità, come la dice l'archeologo — incertezza compresa."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "interpretation",
+     "type": "longtext",
+     "required": true,
+     "correctable": "interpretation"
+    }
+   ],
+   "sheet_fields": [
+    "interpretazione"
+   ],
+   "checks": [
+    "unit_exists"
+   ],
+   "emits": [
+    "add_node",
+    "add_edge",
+    "update_field"
+   ],
+   "readback": {
+    "en": "{kind} {number}, interpretation: {interpretation}.",
+    "it": "{kind} {number}, interpretazione: {interpretation}."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "date_unit",
+   "family": "F08",
+   "intents": [
+    "datazione"
+   ],
+   "status": "available",
+   "risk": "normal",
+   "escalates": "on_overwrite",
+   "summary": {
+    "en": "Propose the dating of a unit, in the words of whoever dates it.",
+    "it": "Propone la datazione di un'unità, nelle parole di chi la data."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "dating",
+     "type": "text",
+     "required": true,
+     "correctable": "dating"
+    }
+   ],
+   "sheet_fields": [
+    "datazione"
+   ],
+   "checks": [
+    "unit_exists"
+   ],
+   "emits": [
+    "add_node",
+    "add_edge",
+    "update_field"
+   ],
+   "readback": {
+    "en": "{kind} {number}, dating: {dating}.",
+    "it": "{kind} {number}, datazione: {dating}."
+   },
+   "sheets": [
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "correct_value",
+   "family": "F10",
+   "intents": [
+    "correggi_valore"
+   ],
+   "status": "available",
+   "risk": "delicate",
+   "summary": {
+    "en": "Propose to change a value already written on a unit. Delicate — confirmed only with an explicit gesture.",
+    "it": "Propone di cambiare un valore già scritto su un'unità. Delicata — si conferma solo con un gesto esplicito."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "field",
+     "type": "choice",
+     "from": "correctable",
+     "required": true
+    },
+    {
+     "name": "value",
+     "type": "longtext",
+     "required": true
+    }
+   ],
+   "sheet_fields": [],
+   "checks": [
+    "unit_exists",
+    "value_is_written",
+    "terms_in_vocabulary"
+   ],
+   "emits": [
+    "update_field"
+   ],
+   "readback": {
+    "en": "{kind} {number}: change {field} from «{before}» to «{value}».",
+    "it": "{kind} {number}: cambia {field} da «{before}» a «{value}»."
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "cancel_last_proposal",
+   "family": "F10",
+   "intents": [
+    "annulla"
+   ],
+   "status": "available",
+   "risk": "read",
+   "side_effect": "discards_a_proposal",
+   "summary": {
+    "en": "«Undo» before anything is written — throw away your most recent proposal still waiting in this room. What is already confirmed is undone by remove_relation, delete_unit or correct_value.",
+    "it": "«Annulla» prima che si scriva — butta la tua proposta più recente ancora in attesa in questa stanza. Quello che è già confermato si annulla con remove_relation, delete_unit o correct_value."
+   },
+   "fields": [],
+   "sheet_fields": [],
+   "checks": [
+    "a_proposal_of_yours_is_waiting"
+   ],
+   "emits": [],
+   "readback": {
+    "en": "Discarded: {readback}",
+    "it": "Buttata: {readback}"
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "missing_fields",
+   "family": "F10",
+   "intents": [
+    "campi_mancanti",
+    "verifica"
+   ],
+   "status": "available",
+   "risk": "read",
+   "summary": {
+    "en": "Which boxes of a unit are still empty, among those the field tools can fill.",
+    "it": "Quali caselle di un'unità sono ancora vuote, fra quelle che gli strumenti di campo sanno riempire."
+   },
+   "fields": [
+    {
+     "name": "unit",
+     "type": "unit_ref",
+     "required": true
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [],
+   "checks": [
+    "unit_exists"
+   ],
+   "emits": [],
+   "readback": {
+    "en": "{kind} {number} still lacks: {missing}.",
+    "it": "A {kind} {number} mancano ancora: {missing}."
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "query_units",
+   "family": "F11",
+   "intents": [
+    "interroga",
+    "elenca_unita"
+   ],
+   "status": "available",
+   "risk": "read",
+   "summary": {
+    "en": "The units of this room, filtered by kind, area or a word in their name or description.",
+    "it": "Le unità di questa stanza, filtrate per tipo, area o una parola nel nome o nella descrizione."
+   },
+   "fields": [
+    {
+     "name": "kind",
+     "type": "choice",
+     "from": "unit_kinds",
+     "required": false
+    },
+    {
+     "name": "area",
+     "type": "text",
+     "required": false
+    },
+    {
+     "name": "text",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [],
+   "checks": [],
+   "emits": [],
+   "readback": {
+    "en": "{count} units[ of kind {kind}][ in area {area}].",
+    "it": "{count} unità[ di tipo {kind}][ nell'area {area}]."
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  },
+  {
+   "name": "operations_from_recording",
+   "family": "F11",
+   "intents": [],
+   "status": "available",
+   "risk": "read",
+   "summary": {
+    "en": "The operations written, and the proposals waiting, that came from one recording — to find what to review when its transcript is corrected.",
+    "it": "Le operazioni scritte, e le proposte in attesa, nate da una registrazione — per ritrovare che cosa rivedere quando la sua trascrizione viene corretta."
+   },
+   "fields": [
+    {
+     "name": "object",
+     "type": "object_ref",
+     "required": true
+    },
+    {
+     "name": "transcript_version",
+     "type": "text",
+     "required": false
+    }
+   ],
+   "sheet_fields": [],
+   "checks": [],
+   "emits": [],
+   "readback": {
+    "en": "{count} operations and {waiting} proposals came from this recording.",
+    "it": "{count} operazioni e {waiting} proposte vengono da questa registrazione."
+   },
+   "sheets": [
+    "dai-idaifield-layer-2026",
+    "es-ue-demo-2026",
+    "hu-rl-demo-2026",
+    "iccd-us-2021"
+   ]
+  }
+ ],
+ "phrases": {
+  "count": 276,
+  "languages": [
+   "el-CY",
+   "en",
+   "es",
+   "he",
+   "it",
+   "pl",
+   "ro"
+  ],
+  "verified": 0
+ }
+}

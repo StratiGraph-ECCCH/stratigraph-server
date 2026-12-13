@@ -4,6 +4,26 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ## Unreleased
 
+### Aggiunto
+
+- **Le famiglie diventano strumenti** (13 dic 2026, NIGHT MCP2). La superficie
+  MCP offre, accanto alle operazioni generiche, gli strumenti tipizzati delle
+  famiglie F01–F04, F07 (allegare), F08, F10, F11, letti dal frasario di
+  stratigraph-templates (`sync-phrasebook.sh` → `app/vendor/phrasebook/`,
+  `app/phrasebook.py`, `app/family_tools.py`). Ogni strumento propone e non
+  scrive; porta la frase di rilettura in en/it e la classe di rischio. Le
+  operazioni delicate (togliere, cancellare, cambiare un valore scritto) non
+  sono mai dirette, nemmeno con la scrittura diretta accesa, e si confermano
+  solo con un gesto esplicito (`gesture`: touch, click, keyboard; mai voice),
+  in MCP e in REST. Campo `source` sull'operazione (registrazione, secondi,
+  versione della trascrizione, motore, strada, frase), scritto nel registro, e
+  `operations_from_recording` per ritrovare che cosa rivedere. F05 e F06
+  dichiarati non disponibili con la ragione. `/v1/node` dichiara il frasario
+  (`phrasebook`: versione, frasi locali da `EM_PHRASEBOOK_DIR`, famiglie);
+  risorse `em://phrasebook` e `em://phrasebook/phrases`. `POST /v1/ask/usage`
+  registra nel conto un uso diretto di un modello dell'elenco (trascrizione in
+  streaming). Pagina nuova del manuale: `docs/MCP.md`, per ARC e ATRIUM.
+
 ### Cambiato
 
 - **MinIO esce, RustFS entra** (18 ott 2026). MinIO community è deprecata; la

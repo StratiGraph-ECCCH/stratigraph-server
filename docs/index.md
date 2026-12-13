@@ -45,8 +45,8 @@ invited colleague sees before they have one — read
 [the first day of an institutional node](FIRST-DAY.md). The console is where a
 node manager spends their days.
 
-**Building a client.** The REST door of a room, the node's own API, the
-vocabularies, the snapshots of a Blender file, and the specification of the two
+**Building a client.** The REST door of a room, the field tools an assistant
+calls on the node's MCP surface, the node's own API, the vocabularies, the snapshots of a Blender file, and the specification of the two
 reading routes.
 
 ```{toctree}
@@ -62,6 +62,7 @@ USER-MANAGEMENT
 SYNC-FIELD-TO-CLOUD
 HERIVERSE-IMMAGINI
 REST-API
+MCP
 NODE-ADMIN-API
 VOCABULARIES-API
 BLEND-BACKUPS

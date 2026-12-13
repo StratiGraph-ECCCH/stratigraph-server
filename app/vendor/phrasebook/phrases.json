@@ -1,0 +1,3721 @@
+[
+ {
+  "id": "A01",
+  "language": "en",
+  "text": "Create a new stratigraphic unit, number 2041, in Area B, Trench 4.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A01",
+  "language": "it",
+  "text": "Crea una nuova unità stratigrafica, numero 2041, nell'Area B, Saggio 4.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A02",
+  "language": "en",
+  "text": "Open the record for unit 2041 in Area B, Trench 4.",
+  "family": "F01",
+  "intents": [
+   "apri_unita"
+  ],
+  "tool": [
+   "open_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A02",
+  "language": "it",
+  "text": "Apri la scheda dell'unità 2041 nell'Area B, Saggio 4.",
+  "family": "F01",
+  "intents": [
+   "apri_unita"
+  ],
+  "tool": [
+   "open_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A03",
+  "language": "en",
+  "text": "For unit 2041, set the grid square to C7 and the excavation date to 13 October 2026.",
+  "family": "F01",
+  "intents": [
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A03",
+  "language": "it",
+  "text": "Per l'unità 2041, imposta il quadrato di riferimento C7 e la data di scavo al 13 ottobre 2026.",
+  "family": "F01",
+  "intents": [
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A04",
+  "language": "en",
+  "text": "Show me all the units recorded in Area B, Trench 4.",
+  "family": "F01",
+  "intents": [
+   "elenca_unita"
+  ],
+  "tool": [
+   "query_units"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A04",
+  "language": "it",
+  "text": "Mostrami tutte le unità registrate nell'Area B, Saggio 4.",
+  "family": "F01",
+  "intents": [
+   "elenca_unita"
+  ],
+  "tool": [
+   "query_units"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A05",
+  "language": "en",
+  "text": "Save the changes to unit 2041 as a draft; the interpretation is still missing.",
+  "family": "F01",
+  "intents": [
+   "stato_record"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A05",
+  "language": "it",
+  "text": "Salva le modifiche all'unità 2041 come bozza; manca ancora l'interpretazione.",
+  "family": "F01",
+  "intents": [
+   "stato_record"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A06",
+  "language": "en",
+  "text": "Read back the description and stratigraphic relationships recorded for unit 2041.",
+  "family": "F11",
+  "intents": [
+   "rileggi_unita"
+  ],
+  "tool": [
+   "open_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A06",
+  "language": "it",
+  "text": "Rileggi la descrizione e i rapporti stratigrafici registrati per l'unità 2041.",
+  "family": "F11",
+  "intents": [
+   "rileggi_unita"
+  ],
+  "tool": [
+   "open_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A07",
+  "language": "en",
+  "text": "Unit 2101 is dark grey silty sand, loose and moist, with rare angular limestone fragments.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A07",
+  "language": "it",
+  "text": "L'unità 2101 è costituita da sabbia limosa grigio scuro, sciolta e umida, con rari frammenti angolosi di calcare.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A08",
+  "language": "en",
+  "text": "Unit 2102 is reddish brown sandy clay, very compact, with abundant lime mortar fragments and occasional charcoal flecks.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A08",
+  "language": "it",
+  "text": "L'unità 2102 è costituita da argilla sabbiosa bruno-rossastra, molto compatta, con abbondanti frammenti di malta di calce e occasionali particelle di carbone.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A09",
+  "language": "en",
+  "text": "Describe unit 2103 as a heterogeneous rubble deposit containing broken roof tiles, bricks and large angular stones in a silty matrix.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A09",
+  "language": "it",
+  "text": "Descrivi l'unità 2103 come un deposito eterogeneo di macerie contenente frammenti di tegole, laterizi e grandi pietre angolose in una matrice limosa.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A10",
+  "language": "en",
+  "text": "Unit 2104 is a thin, discontinuous layer of pale grey ash with charcoal lenses; it is powdery and dry.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita",
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A10",
+  "language": "it",
+  "text": "L'unità 2104 è un sottile strato discontinuo di cenere grigio chiaro, con lenti di carbone; presenta consistenza polverulenta ed è asciutto.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita",
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A11",
+  "language": "en",
+  "text": "Unit 2105 contains gravel and rounded pebbles in coarse sand; coarse material becomes more abundant towards the base.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A11",
+  "language": "it",
+  "text": "L'unità 2105 contiene ghiaia e ciottoli arrotondati in sabbia grossolana; la componente grossolana diventa più abbondante verso la base.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A12",
+  "language": "en",
+  "text": "Unit 2106 is organic-rich dark brown silt with root traces and earthworm channels; the upper part is disturbed.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A12",
+  "language": "it",
+  "text": "L'unità 2106 è costituita da limo bruno scuro ricco di sostanza organica, con tracce di radici e gallerie di lombrichi; la parte superiore è disturbata.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A13",
+  "language": "en",
+  "text": "Cut 2201 has an oval plan, steep sides and a concave base; its eastern edge is not yet exposed.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A13",
+  "language": "it",
+  "text": "Il taglio 2201 presenta una pianta ovale, pareti ripide e fondo concavo; il margine orientale non è ancora stato messo in luce.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A14",
+  "language": "en",
+  "text": "Cut 2202 is linear and runs north-east to south-west, with a U-shaped profile and a sharp upper edge.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A14",
+  "language": "it",
+  "text": "Il taglio 2202 è lineare, orientato nord-est/sud-ovest, con profilo a U e margine superiore netto.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A15",
+  "language": "en",
+  "text": "Masonry unit 2203 consists of two faces of roughly dressed limestone blocks and a rubble core, bonded with lime mortar.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A15",
+  "language": "it",
+  "text": "L'unità muraria 2203 è costituita da due paramenti di blocchi calcarei sommariamente sbozzati e da un nucleo interno di pietrame, legati con malta di calce.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A16",
+  "language": "en",
+  "text": "The surviving part of masonry unit 2204 is three courses high; the joints are irregular and the southern end is damaged.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A16",
+  "language": "it",
+  "text": "La porzione conservata dell'unità muraria 2204 presenta tre filari in altezza; i giunti sono irregolari e l'estremità meridionale è danneggiata.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A17",
+  "language": "en",
+  "text": "Floor 2205 is made of small limestone slabs set in a sand bedding; a repair is visible beside the doorway.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A17",
+  "language": "it",
+  "text": "Il pavimento 2205 è costituito da piccole lastre calcaree posate su un letto di sabbia; una riparazione è visibile accanto alla soglia.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A18",
+  "language": "en",
+  "text": "Unit 2206 is a thin plaster coating on the north face of wall 2203, with traces of red pigment.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A18",
+  "language": "it",
+  "text": "L'unità 2206 è un sottile rivestimento di intonaco sulla faccia settentrionale del muro 2203, con tracce di pigmento rosso.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A19",
+  "language": "en",
+  "text": "Unit 2301 overlies unit 2302 and is overlain by unit 2300.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A19",
+  "language": "it",
+  "text": "L'unità 2301 copre l'unità 2302 ed è coperta dall'unità 2300.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A20",
+  "language": "en",
+  "text": "Cut 2303 cut units 2301 and 2302.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A20",
+  "language": "it",
+  "text": "Il taglio 2303 taglia le unità 2301 e 2302.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A21",
+  "language": "en",
+  "text": "Unit 2304 fills cut 2303 and is overlain by unit 2305.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A21",
+  "language": "it",
+  "text": "L'unità 2304 riempie il taglio 2303 ed è coperta dall'unità 2305.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A22",
+  "language": "en",
+  "text": "Wall 2310 abuts wall 2311; they are not bonded.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A22",
+  "language": "it",
+  "text": "Il muro 2310 si appoggia al muro 2311; i due muri non sono ammorsati.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A23",
+  "language": "en",
+  "text": "Floor 2312 abuts wall 2310 and is covered by collapse deposit 2313.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A23",
+  "language": "it",
+  "text": "Il pavimento 2312 si appoggia al muro 2310 ed è coperto dal deposito di crollo 2313.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A24",
+  "language": "en",
+  "text": "Unit 2314 may be the same deposit as unit 2315 beyond the baulk; keep this correlation unconfirmed.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A24",
+  "language": "it",
+  "text": "L'unità 2314 potrebbe corrispondere allo stesso deposito dell'unità 2315, oltre il testimone stratigrafico; mantieni questa correlazione come non confermata.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A25",
+  "language": "en",
+  "text": "For unit 2401, record a maximum length of 2.45 metres, a width of 1.30 metres and a thickness between 4 and 7 centimeters.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A25",
+  "language": "it",
+  "text": "Per l'unità 2401, registra una lunghezza massima di 2,45 m, una larghezza di 1,30 m e uno spessore compreso tra 4 e 7 cm.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A26",
+  "language": "en",
+  "text": "For unit 2402, the top elevation at point P12 is 42.35 metres above sea level and the base elevation at that same point is 42.08 metres.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A26",
+  "language": "it",
+  "text": "Per l'unità 2402, la quota superiore nel punto P12 è di 42,35 m sul livello del mare e la quota inferiore nello stesso punto è di 42,08 m.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A27",
+  "language": "en",
+  "text": "For cut 2403, the base at point P13 is 0.65 metres below the local site datum.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A27",
+  "language": "it",
+  "text": "Per il taglio 2403, il fondo nel punto P13 si trova 0,65 m al di sotto del riferimento altimetrico locale dello scavo.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A28",
+  "language": "en",
+  "text": "The moist colour of unit 2404 is Munsell 7.5YR 4/3; the dry colour is 10YR 6/3.",
+  "family": "F02",
+  "intents": [
+   "colore"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A28",
+  "language": "it",
+  "text": "Il colore dell'unità 2404 allo stato umido è Munsell 7.5YR 4/3; allo stato asciutto è 10YR 6/3.",
+  "family": "F02",
+  "intents": [
+   "colore"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A29",
+  "language": "en",
+  "text": "Set the orientation of wall 2405 to north-north-east to south-south-west; its width is 0.48 metres.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A29",
+  "language": "it",
+  "text": "Imposta l'orientamento del muro 2405 nord-nord-est/sud-sud-ovest; la sua larghezza è di 0,48 m.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A30",
+  "language": "en",
+  "text": "For unit 2406, record point P14 at easting 500123.45 and northing 4600789.20 metres; the coordinate reference system is not yet specified.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A30",
+  "language": "it",
+  "text": "Per l'unità 2406, registra il punto P14 con coordinata Est 500123,45 e coordinata Nord 4600789,20 m; il sistema di riferimento delle coordinate non è ancora specificato.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote"
+  ],
+  "tool": [
+   "record_measurement"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A31",
+  "language": "en",
+  "text": "In unit 2501, record pottery bag P031 containing 12 sherds: 2 rims, 1 base and 9 body sherds.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A31",
+  "language": "it",
+  "text": "Nell'unità 2501, registra il sacchetto di ceramica P031 contenente 12 frammenti: 2 orli, 1 fondo e 9 frammenti di parete.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A32",
+  "language": "en",
+  "text": "Find F032 from unit 2502 is a corroded iron nail, 8.4 centimeters long; the head is incomplete.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A32",
+  "language": "it",
+  "text": "Il reperto F032 dell'unità 2502 è un chiodo di ferro corroso, lungo 8,4 cm; la testa è incompleta.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A33",
+  "language": "en",
+  "text": "Record 3 animal bone fragments from unit 2503; 1 shows possible cut marks.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A33",
+  "language": "it",
+  "text": "Registra 3 frammenti ossei animali dall'unità 2503; uno presenta possibili tracce di taglio.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A34",
+  "language": "en",
+  "text": "A complete glass vessel is emerging in unit 2504. Record it as find F034 and leave it in situ pending the conservator's assessment.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A34",
+  "language": "it",
+  "text": "Nell'unità 2504 sta emergendo un recipiente di vetro integro. Registralo come reperto F034 e lascialo in situ in attesa della valutazione del restauratore.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A35",
+  "language": "en",
+  "text": "Note for unit 2505: articulated skeletal remains, possibly human, are visible along the western edge; excavation has been paused for specialist assessment.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A35",
+  "language": "it",
+  "text": "Annotazione per l'unità 2505: lungo il margine occidentale sono visibili resti scheletrici in connessione anatomica, forse umani; lo scavo è stato sospeso in attesa di una valutazione specialistica.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A36",
+  "language": "en",
+  "text": "The coin from unit 2506 is find F036, not a pottery bag; record its material as undetermined.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto",
+   "correggi_valore"
+  ],
+  "tool": [
+   "record_find",
+   "correct_value"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A36",
+  "language": "it",
+  "text": "La moneta dell'unità 2506 è il reperto F036, non un sacchetto di ceramica; registra il materiale come non determinato.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto",
+   "correggi_valore"
+  ],
+  "tool": [
+   "record_find",
+   "correct_value"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A37",
+  "language": "en",
+  "text": "Register sample S041 from unit 2601: 10 kilograms of sediment for flotation, collected beside the southern section.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A37",
+  "language": "it",
+  "text": "Registra il campione S041 dall'unità 2601: 10 kg di sedimento per flottazione, prelevati accanto alla sezione meridionale.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A38",
+  "language": "en",
+  "text": "Sample S042 is charcoal from the basal lens of unit 2602, intended for radiocarbon dating; record that roots were present nearby.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A38",
+  "language": "it",
+  "text": "Il campione S042 è costituito da carbone proveniente dalla lente basale dell'unità 2602, destinato alla datazione radiocarbonica; registra la presenza di radici nelle vicinanze.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A39",
+  "language": "en",
+  "text": "Add a note for sample S043 from unit 2603: oriented sediment block for micromorphology; the top and north directions are marked.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A39",
+  "language": "it",
+  "text": "Aggiungi una nota al campione S043 dell'unità 2603: blocco di sedimento orientato per analisi micromorfologiche; sono indicate le direzioni dell'alto e del nord.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A40",
+  "language": "en",
+  "text": "Record sample S044 from the lower fill of cut 2604, unit 2605, for pollen analysis; the container holds 50 millilitres.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A40",
+  "language": "it",
+  "text": "Registra il campione S044 dal riempimento inferiore del taglio 2604, unità 2605, per analisi polliniche; il contenitore ha una capacità di 50 ml.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A41",
+  "language": "en",
+  "text": "Sample S045 is the control sample from outside the feature, in unit 2606; link it to the same sampling group as S044.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A41",
+  "language": "it",
+  "text": "Il campione S045 è il campione di controllo prelevato all'esterno della struttura, nell'unità 2606; collegalo allo stesso gruppo di campionamento di S044.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A42",
+  "language": "en",
+  "text": "For sample S046 from unit 2607, the collected volume is 2.5 litres; the weight has not been measured, so leave that field blank.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A42",
+  "language": "it",
+  "text": "Per il campione S046 dell'unità 2607, il volume prelevato è di 2,5 litri; il peso non è stato misurato, quindi lascia vuoto il relativo campo.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A43",
+  "language": "en",
+  "text": "Attach photo IMG 0048 to unit 2701 and label it: northern section, viewed from the south, with scale and north arrow.",
+  "family": "F07",
+  "intents": [
+   "allega_foto"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A43",
+  "language": "it",
+  "text": "Associa la fotografia IMG 0048 all'unità 2701 e assegnale la didascalia: sezione settentrionale, vista da sud, con scala metrica e freccia del nord.",
+  "family": "F07",
+  "intents": [
+   "allega_foto"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A44",
+  "language": "en",
+  "text": "Link photos IMG_0049 through IMG 0052 to masonry unit 2702; the last image shows the junction with wall 2703.",
+  "family": "F07",
+  "intents": [
+   "allega_foto_multiple"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A44",
+  "language": "it",
+  "text": "Collega le fotografie da IMG_0049 a IMG 0052 all'unità muraria 2702; l'ultima immagine mostra la giunzione con il muro 2703.",
+  "family": "F07",
+  "intents": [
+   "allega_foto_multiple"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A45",
+  "language": "en",
+  "text": "Link plan PL 07, at a scale of 1:20, to units 2704 and 2705.",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A45",
+  "language": "it",
+  "text": "Collega la pianta PL 07, in scala 1:20, alle unità 2704 e 2705.",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A46",
+  "language": "en",
+  "text": "For unit 2706, attach section drawing SEC 03 and note that it cuts across the western half of the unit.",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A46",
+  "language": "it",
+  "text": "Per l'unità 2706, allega il disegno di sezione SEC 03 e annota che attraversa la metà occidentale dell'unità.",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A47",
+  "language": "en",
+  "text": "Add the 3D model MODEL 06 to unit 2707 and mark it as recorded before excavation.",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A47",
+  "language": "it",
+  "text": "Aggiungi il modello 3D MODEL 06 all'unità 2707 e contrassegnalo come documentazione precedente allo scavo.",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A48",
+  "language": "en",
+  "text": "For unit 2708, replace the photo link IMG 0060 with IMG 0061; keep both image files.",
+  "family": "F07",
+  "intents": [
+   "sostituisci_allegato"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A48",
+  "language": "it",
+  "text": "Per l'unità 2708, sostituisci il collegamento alla fotografia IMG 0060 con IMG 0061; conserva entrambi i file immagine.",
+  "family": "F07",
+  "intents": [
+   "sostituisci_allegato"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A49",
+  "language": "en",
+  "text": "Unit 2801 may be a levelling deposit: the mixed rubble and uneven thickness support this interpretation, but it is not confirmed.",
+  "family": "F08",
+  "intents": [
+   "interpretazione"
+  ],
+  "tool": [
+   "interpret_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A49",
+  "language": "it",
+  "text": "L'unità 2801 potrebbe essere un deposito di livellamento: la presenza di macerie eterogenee e lo spessore irregolare sostengono questa interpretazione, che tuttavia non è confermata.",
+  "family": "F08",
+  "intents": [
+   "interpretazione"
+  ],
+  "tool": [
+   "interpret_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A50",
+  "language": "en",
+  "text": "For unit 2802, keep the description as a charcoal-rich layer. A hearth is only one possible interpretation; no heat-affected surface has been observed.",
+  "family": "F08",
+  "intents": [
+   "interpretazione"
+  ],
+  "tool": [
+   "interpret_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A50",
+  "language": "it",
+  "text": "Per l'unità 2802, mantieni la descrizione di strato ricco di carbone. Un focolare costituisce soltanto una possibile interpretazione; non è stata osservata alcuna superficie alterata dal calore.",
+  "family": "F08",
+  "intents": [
+   "interpretazione"
+  ],
+  "tool": [
+   "interpret_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A51",
+  "language": "en",
+  "text": "Unit 2803 is provisionally dated to the late 2nd or early 3rd century AD, based on the pottery; specialist review is pending.",
+  "family": "F08",
+  "intents": [
+   "datazione"
+  ],
+  "tool": [
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A51",
+  "language": "it",
+  "text": "L'unità 2803 è datata provvisoriamente alla fine del II o agli inizi del III secolo d.C., sulla base della ceramica; si attende una revisione specialistica.",
+  "family": "F08",
+  "intents": [
+   "datazione"
+  ],
+  "tool": [
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A52",
+  "language": "en",
+  "text": "The pottery in unit 2804 includes material dated to the 3rd century BC and the 1st century AD; the date of deposition remains undetermined.",
+  "family": "F08",
+  "intents": [
+   "datazione"
+  ],
+  "tool": [
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A52",
+  "language": "it",
+  "text": "La ceramica dell'unità 2804 comprende materiali datati al III secolo a.C. e al I secolo d.C.; la data di deposizione rimane indeterminata.",
+  "family": "F08",
+  "intents": [
+   "datazione"
+  ],
+  "tool": [
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A53",
+  "language": "en",
+  "text": "Unit 2805 is interpreted as a probable roof collapse, but there is not enough evidence to say it resulted from a fire.",
+  "family": "F08",
+  "intents": [
+   "interpretazione"
+  ],
+  "tool": [
+   "interpret_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A53",
+  "language": "it",
+  "text": "L'unità 2805 è interpretata come un probabile crollo della copertura, ma non vi sono elementi sufficienti per affermare che sia stato causato da un incendio.",
+  "family": "F08",
+  "intents": [
+   "interpretazione"
+  ],
+  "tool": [
+   "interpret_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A54",
+  "language": "en",
+  "text": "Add a field note to unit 2806: excavation stopped at 16:30 because of rain; inspect the eastern section before work resumes.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "promemoria"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A54",
+  "language": "it",
+  "text": "Aggiungi un'annotazione di scavo all'unità 2806: lo scavo è stato interrotto alle 16:30 a causa della pioggia; verificare la sezione orientale prima della ripresa dei lavori.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "promemoria"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A55",
+  "language": "en",
+  "text": "Correct the upper elevation of unit 2901 to 38.62 metres above sea level, not 38.26.",
+  "family": "F10",
+  "intents": [
+   "correggi_valore"
+  ],
+  "tool": [
+   "correct_value"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A55",
+  "language": "it",
+  "text": "Correggi la quota superiore dell'unità 2901 a 38,62 m sul livello del mare, non 38,26.",
+  "family": "F10",
+  "intents": [
+   "correggi_valore"
+  ],
+  "tool": [
+   "correct_value"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A56",
+  "language": "en",
+  "text": "For unit 2902, I said clayey silt, sorry, silty clay; keep the colour as dark brown.",
+  "family": "F10",
+  "intents": [
+   "correggi_valore"
+  ],
+  "tool": [
+   "correct_value"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A56",
+  "language": "it",
+  "text": "Per l'unità 2902, ho detto limo argilloso, scusa, argilla limosa; mantieni il colore bruno scuro.",
+  "family": "F10",
+  "intents": [
+   "correggi_valore"
+  ],
+  "tool": [
+   "correct_value"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A57",
+  "language": "en",
+  "text": "Remove the recorded relationship that unit 2903 covers unit 2904; it was entered by mistake. Keep both unit records.",
+  "family": "F03",
+  "intents": [
+   "rimuovi_rapporto"
+  ],
+  "tool": [
+   "remove_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A57",
+  "language": "it",
+  "text": "Elimina il rapporto stratigrafico registrato secondo cui l'unità 2903 copre l'unità 2904; è stato inserito per errore. Conserva entrambe le schede delle unità.",
+  "family": "F03",
+  "intents": [
+   "rimuovi_rapporto"
+  ],
+  "tool": [
+   "remove_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A58",
+  "language": "en",
+  "text": "Go back to unit 2905 and undo the last change to the thickness; keep all other edits.",
+  "family": "F10",
+  "intents": [
+   "annulla"
+  ],
+  "tool": [
+   "cancel_last_proposal"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A58",
+  "language": "it",
+  "text": "Torna all'unità 2905 e annulla l'ultima modifica allo spessore; mantieni tutte le altre modifiche.",
+  "family": "F10",
+  "intents": [
+   "annulla"
+  ],
+  "tool": [
+   "cancel_last_proposal"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A59",
+  "language": "en",
+  "text": "Link this photo to the last stratigraphic unit.",
+  "family": "F07",
+  "intents": [
+   "allega_foto"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A59",
+  "language": "it",
+  "text": "Collega questa fotografia all'ultima unità stratigrafica.",
+  "family": "F07",
+  "intents": [
+   "allega_foto"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A60",
+  "language": "en",
+  "text": "Which mandatory fields are still empty in unit 2906, and are any of its recorded stratigraphic relationships contradictory?",
+  "family": "F10",
+  "intents": [
+   "campi_mancanti"
+  ],
+  "tool": [
+   "missing_fields"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "A60",
+  "language": "it",
+  "text": "Quali campi obbligatori sono ancora vuoti nell'unità 2906 e sono presenti contraddizioni tra i rapporti stratigrafici registrati?",
+  "family": "F10",
+  "intents": [
+   "campi_mancanti"
+  ],
+  "tool": [
+   "missing_fields"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "en",
+  "text": "Create a new stratigraphic unit, number 1024, in Area 3.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "it",
+  "text": "Crea una nuova unità stratigrafica, numero 1024, nell’Area 3",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "en",
+  "text": "Unit 1024 covers unit 1031, fills cut 1035 and is cut by unit 1017.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "it",
+  "text": "L’US 1024 copre l’US 1031, riempie il taglio 1035 ed è tagliata dall’US 1017.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "en",
+  "text": "It is a layer of dark brown clayey silt, compact, with frequent charcoal fragments, small pebbles and a few pottery sherds.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "it",
+  "text": "Si tratta di uno strato di limo argilloso di colore bruno scuro, compatto, con frequenti frammenti di carbone, piccoli ciottoli e sporadici frammenti ceramici.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "en",
+  "text": "Maximum thickness 25 centimetres; top elevation 42.35 metres above sea level; Munsell colour 10YR 3/2.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "it",
+  "text": "Spessore massimo: 25 cm; quota della superficie superiore: 42,35 m s.l.m.; colore Munsell: 10YR 3/2.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "en",
+  "text": "This photo is for unit 1024: a bronze coin found in situ near the north-east corner of the trench. I am also taking a charcoal sample, number 7, for radiocarbon dating.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "it",
+  "text": "Questa fotografia si riferisce all’US 1024 e documenta una moneta bronzea rinvenuta in situ in prossimità dell’angolo nord-orientale della trincea di scavo. Sto inoltre prelevando un campione di carbone, numero 7, per la datazione al radiocarbonio.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "en",
+  "text": "29 September 2026, afternoon. We think this is the collapse of the roof after the fire of the fourth century AD; tomorrow we check the section on the west side.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "it",
+  "text": "29 settembre 2026, pomeriggio. Riteniamo che si tratti del crollo della copertura successivo all’incendio del IV secolo d.C.; domani verificheremo la sezione sul lato occidentale.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "es",
+  "text": "Crea una nueva unidad estratigráfica, número 1024, en el Área 3.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "es",
+  "text": "La UE 1024 cubre la UE 1031, rellena el corte 1035 y está cortada por la UE 1017.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "es",
+  "text": "Se trata de un estrato de limo arcilloso de color marrón oscuro, compacto, con múltiples fragmentos de carbón, pequeños cantos rodados y escasos fragmentos cerámicos.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "es",
+  "text": "Espesor máximo: 25 cm; cota de la superficie superior: 42,35 metros sobre el nivel del mar; color Munsell: 10YR 3/2.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "es",
+  "text": "Esta fotografía corresponde a la UE 1024 y documenta una moneda de bronce hallada in situ en las proximidades del ángulo nororiental del área excavada. Estoy tomando, además, una muestra de carbón, número 7, para su datación por radiocarbono.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "es",
+  "text": "29 de septiembre de 2026, por la tarde. Consideramos que se trata del derrumbe de la cubierta posterior al incendio del siglo IV d. C.; mañana revisaremos el perfil estratigráfico del lado occidental.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "it",
+  "text": "Crea una nuova US, numero 1024, nell’Area 3.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "it",
+  "text": "L’Unità 1024 copre 1031, riempie il taglio 1035 ed è tagliata da 1017.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "it",
+  "text": "È uno strato di limo argilloso marrone scuro, compatto, ricco di frammenti di carbone, piccoli ciottoli e pochi frammenti ceramici.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "it",
+  "text": "Spessore massimo 25 centimetri; quota sommitale 42,35 metri sul livello del mare; colore Munsell 10YR 3/2",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "it",
+  "text": "Questa foto è per l’Unità 1024: moneta in bronzo trovata in situ vicino all’angolo nord-est della trincea. Prendo anche un campione di carbone, campione numero 7, per la datazione al C14.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "it",
+  "text": "29 settembre 2026, pomeriggio. Pensiamo che questo sia il crollo del tetto dopo l’incendio del quarto secolo dopo Cristo; domani controlliamo la sezione sul lato ovest.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S7",
+  "language": "it",
+  "text": "Crea un nuovo blocco, numero Ca152",
+  "family": "F01",
+  "intents": [
+   "crea_unita"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "ro",
+  "text": "Creați o unitate stratigrafică nouă, cu numărul 1024, în Zona 3",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "ro",
+  "text": "Unitatea stratigrafică 1024 acoperă unitatea stratigrafică 1031, umple negativul 1035 și este tăiată de unitatea stratigrafică 1017",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "ro",
+  "text": "Este un strat de praf argilos de culoare brun-închis, compact, cu fragmente frecvente de cărbune, pietricele mici și câteva fragmente ceramice.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "ro",
+  "text": "Grosime maximă: 25 de centimetri; cota superioară: 42,35 metri deasupra nivelului mării; culoare Munsell: 10YR 3/2.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "ro",
+  "text": "Această fotografie este pentru unitatea stratigrafică 1024: o monedă de bronz descoperită in situ lângă colțul de nord-est al secțiunii. Prelevez și o probă de cărbune, numărul 7, pentru datare cu radiocarbon.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "ro",
+  "text": "29 septembrie 2026, după-amiază. Considerăm că aceasta este prăbușirea acoperișului în urma incendiului din secolul al IV-lea după Hristos; mâine verificăm profilul de vest.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "el-CY",
+  "text": "Δημιουργήστε μια νέα στρωματογραφική ενότητα, με αριθμό χίλια είκοσι τέσσερα, στην Περιοχή τρία.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "el-CY",
+  "text": "Η ενότητα χίλια είκοσι τέσσερα καλύπτει την ενότητα χίλια τριάντα ένα, γεμίζει την τομή χίλια τριάντα πέντε και τέμνεται από την ενότητα δέκα δεκαεπτά.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "el-CY",
+  "text": "Πρόκειται για ένα στρώμα από σκούρο καφέ αργιλώδης υλικό, συμπαγές, στο οποίο παρατηρούνται συχνά θραύσματα άνθρακα, μικρά χαλίκια και λίγα όστρακα κεραμικής.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "el-CY",
+  "text": "Μέγιστο πάχος είκοσι πέντε εκατοστά· ανώτατο υψόμετρο σαράντα δύο κόμμα τριάντα πέντε μέτρα πάνω από τη στάθμη της θάλασσας· χρώμα Munsell δέκα YR τρία κάθετος δύο.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "el-CY",
+  "text": "Αυτή η φωτογραφία αφορά την ενότητα χίλια είκοσι τέσσερα: ένα χάλκινο νόμισμα που βρέθηκε επιτόπου κοντά στη βορειοανατολική γωνία της ανασκαφικής τομής. Θα πάρω επίσης ένα δείγμα άνθρακα, με τον αριθμό εφτά επτά, για ραδιοχρονολόγηση άνθρακα.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "el-CY",
+  "text": "Απόγευμα εικοστής ενάτης Σεπτεμβρίου δύο χιλιάδες είκοσι έξι. Πιστεύουμε ότι πρόκειται για την κατάρρευση της οροφής μετά την πυρκαγιά του τέταρτου αιώνα μετά Χριστό; αύριο θα ελέγξουμε το τμήμα στη δυτική πλευρά.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "he",
+  "text": "פתח בשטח 3 לוקוס חדש שמספרו 1024",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "he",
+  "text": "לוקוס 1024 מעל ללוקוס 1031, מילוי חותך את לוקוס 1035 ונחתך על ידי לוקוס 1017",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "he",
+  "text": "זוהי שכבה של סילט חרסיתית חומה כהה, מהודקת. עם הרבה  שברי פחם, חלוקי אבן קטנים ומספר שברי קרמיקה",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "he",
+  "text": "עובי מרבי 25 ס\"מ; גובה עליון  42.35 מ' מעל פני הים; צבע לפי מנסל 10YR3/2",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "he",
+  "text": "התמונה מייצגת את סל 1024: מטבע ברונזה שנמצא באתרו, סמוך לפינה הצפון־מזרחית של הריבוע. אני גם אוספת דגימת פחם, שמספרה 7, לצורך תיארוך פחמן 14.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "he",
+  "text": "29  בספטמבר 2026, אחר הצהריים. אנחנו חושבים שמדובר במפולת של תקרת המבנה בעקבות השריפה במאה הרביעית לספירה; מחר נבדוק את החתך בצד המערבי.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "pl",
+  "text": "Stwórz nową jednostkę stratygraficzną, numer 1024, w strefie 3.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "pl",
+  "text": "Jednostek 1024 przykrywa jednostkę 1031, tworząc wypełnienie 1035, które zostało przecięte przez jednostkę 1017.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "pl",
+  "text": "To warstwa ciemnego brązowego pyłu ilastego, zwarta, z licznymi fragmentami węgli, małymi otoczakami i nielicznymi fragmentami ceramiki.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "pl",
+  "text": "Maksymalna grubość to 25 centymetrów, wysokość stropu to 42 metry i 35 centymetrów nad poziomem morza, kolor 10YR 3/2 według skali Munsella.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "pl",
+  "text": "To zdjęcie jest do jednostki 1024: brązowa moneta znaleziona in situ w pobliżu północno-wschodniego narożnika wykopu. Pobieram także próbkę węgla drzewnego, numer 7, do badania radiowęglowego.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "pl",
+  "text": "29 września 2026 roku, popołudnie. Uważamy, że jest to zawalony dach po pożarze w czwartym wieku naszej ery; Jutro sprawdzimy zachodni profil.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S1",
+  "language": "ro",
+  "text": "Creați o unitate stratigrafică nouă, cu numărul 1024, în Zona 3.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "contesto_di_lavoro"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S2",
+  "language": "ro",
+  "text": "Unitatea 1024 acoperă unitatea 1031, umplutura taie 1035 și este tăiată de unitatea 1017.",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S3",
+  "language": "ro",
+  "text": "Este un strat argilos brun închis, compact, cu frecvente fragmente de cărbune, pietriș și câteva fragmente ceramice.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S4",
+  "language": "ro",
+  "text": "Grosimea maximă este de 25 de centimetri; cota superioară este de 42,35 metri deasupra nivelului mării; culoarea Munsell este 10YR 3/2.",
+  "family": "F04",
+  "intents": [
+   "misure_e_quote",
+   "colore"
+  ],
+  "tool": [
+   "record_measurement",
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S5",
+  "language": "ro",
+  "text": "Această fotografie este pentru unitatea 1024: o monedă de bronz descoperită in situ în apropierea colțului de nord-est al casetei. De asemenea, prelevăm o probă de cărbune, cu numărul 7, pentru datare cu radiocarbon.",
+  "family": "F07",
+  "intents": [
+   "allega_foto",
+   "registra_reperto",
+   "registra_campione"
+  ],
+  "tool": [
+   "attach_file",
+   "record_find",
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S6",
+  "language": "ro",
+  "text": "29 septembrie 2026, după-amiază. Credem că acesta este acoperișul prăbușit în urma incendiului din secolul al IV-lea p.Chr.; mâine vom verifica secțiunea de pe latura de vest.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo",
+   "interpretazione",
+   "datazione",
+   "promemoria"
+  ],
+  "tool": [
+   "interpret_unit",
+   "date_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S7",
+  "language": "ro",
+  "text": "Creează un bloc nou, cu numărul Ca152",
+  "family": "F01",
+  "intents": [
+   "crea_unita"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S7",
+  "language": "en",
+  "text": "Create a new block, number Ca152",
+  "family": "F01",
+  "intents": [
+   "crea_unita"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "S7",
+  "language": "he",
+  "text": "פתח בשטח 4 לוקוס חדש ושייך אליו את תמונה 14. (I think the system should provide the numbering without the user interference)",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "allega_foto"
+  ],
+  "tool": [
+   "create_unit",
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CARD-1",
+  "language": "en",
+  "text": "Create SU 105.",
+  "family": "F01",
+  "intents": [
+   "crea_unita"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CARD-2",
+  "language": "en",
+  "text": "Register a pottery find from SU 105.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CARD-3",
+  "language": "en",
+  "text": "Attach this photo to SU 105.",
+  "family": "F07",
+  "intents": [
+   "allega_foto"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CARD-4",
+  "language": "en",
+  "text": "Record a note for SU 105.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CARD-5",
+  "language": "en",
+  "text": "Show relationships for SU 105.",
+  "family": "F11",
+  "intents": [
+   "rileggi_unita"
+  ],
+  "tool": [
+   "open_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-1",
+  "language": "en",
+  "text": "Record observation: charcoal concentration emerging in the north-west corner of the trench.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-2",
+  "language": "en",
+  "text": "Register a pottery find from SU 105.",
+  "family": "F05",
+  "intents": [
+   "registra_reperto"
+  ],
+  "tool": [
+   "record_find"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-3",
+  "language": "en",
+  "text": "Collect charcoal sample from SU 105.",
+  "family": "F06",
+  "intents": [
+   "registra_campione"
+  ],
+  "tool": [
+   "record_sample"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-4",
+  "language": "en",
+  "text": "Store the photograph I took on SU 105",
+  "family": "F07",
+  "intents": [
+   "allega_foto"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-5",
+  "language": "en",
+  "text": "Attach drawing 105-plan.",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-6",
+  "language": "en",
+  "text": "What did we record last Friday?",
+  "family": "F11",
+  "intents": [
+   "interroga"
+  ],
+  "tool": [
+   "query_units"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-7",
+  "language": "en",
+  "text": "Create SU 105. Positive layer. Covers SU 106. Dark brown compact clay.",
+  "family": "F01",
+  "intents": [
+   "crea_unita",
+   "compila_campo",
+   "rapporto",
+   "colore"
+  ],
+  "tool": [
+   "create_unit",
+   "describe_unit",
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "SFD-8",
+  "language": "en",
+  "text": "Note: concentration of burnt material near the western profile.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D1",
+  "language": "en",
+  "text": "Open Field Diary",
+  "family": "F10",
+  "intents": [
+   "(assorbita dal nodo)"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D2",
+  "language": "en",
+  "text": "Today is September 10th, 2026",
+  "family": "F10",
+  "intents": [
+   "(assorbita dal nodo)"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D3",
+  "language": "en",
+  "text": "We are at the excavation of Basilica Julia, in Rome.",
+  "family": "F10",
+  "intents": [
+   "(assorbita dal nodo)"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D4",
+  "language": "en",
+  "text": "No, the site code is BJ-ROM-02",
+  "family": "F10",
+  "intents": [
+   "(assorbita dal nodo)"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D5",
+  "language": "en",
+  "text": "My name is Dr. [nome]",
+  "family": "F10",
+  "intents": [
+   "(assorbita dal nodo)"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D6",
+  "language": "en",
+  "text": "Morning shift",
+  "family": "F10",
+  "intents": [
+   "(assorbita dal nodo)"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D7",
+  "language": "en",
+  "text": "We are in Sector B, Trench 3",
+  "family": "F01",
+  "intents": [
+   "contesto_di_lavoro"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D8",
+  "language": "en",
+  "text": "We are excavating US 104",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D9",
+  "language": "en",
+  "text": "Add text",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D12",
+  "language": "en",
+  "text": "Found a concentration of pottery sherds in the northern corner of the trench.",
+  "family": "F09",
+  "intents": [
+   "nota_di_campo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D13",
+  "language": "en",
+  "text": "No, that's all",
+  "family": "F10",
+  "intents": [
+   "risposta_di_dialogo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D15",
+  "language": "en",
+  "text": "Yes, everything is correct",
+  "family": "F10",
+  "intents": [
+   "conferma"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-D16",
+  "language": "en",
+  "text": "No, change the note",
+  "family": "F10",
+  "intents": [
+   "correggi_valore"
+  ],
+  "tool": [
+   "correct_value"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U1",
+  "language": "en",
+  "text": "Create new Stratigraphic Unit",
+  "family": "F01",
+  "intents": [
+   "crea_unita"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U2b1",
+  "language": "en",
+  "text": "Open SU 105",
+  "family": "F01",
+  "intents": [
+   "apri_unita"
+  ],
+  "tool": [
+   "open_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U2b2",
+  "language": "en",
+  "text": "Assign new number",
+  "family": "",
+  "intents": [
+   "(numero proposto dal nodo: decisione aperta)"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U3",
+  "language": "en",
+  "text": "Positive layer",
+  "family": "F01",
+  "intents": [
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U4",
+  "language": "en",
+  "text": "It covers US 106 and fills US 107",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U5a",
+  "language": "en",
+  "text": "No, move to matrix",
+  "family": "F10",
+  "intents": [
+   "risposta_di_dialogo"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U5b",
+  "language": "en",
+  "text": "Yes, it abuts US 102",
+  "family": "F03",
+  "intents": [
+   "rapporto"
+  ],
+  "tool": [
+   "add_relation"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U6",
+  "language": "en",
+  "text": "Dark brown",
+  "family": "F02",
+  "intents": [
+   "colore"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U7",
+  "language": "en",
+  "text": "Clayey soil, compact consistency",
+  "family": "F01",
+  "intents": [
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U8",
+  "language": "en",
+  "text": "Frequent charcoal inclusions and abundant ceramic sherds",
+  "family": "F01",
+  "intents": [
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U9a",
+  "language": "en",
+  "text": "Yes, it also contains plaster fragments",
+  "family": "F10",
+  "intents": [
+   "risposta_di_dialogo",
+   "compila_campo"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U11",
+  "language": "en",
+  "text": "Destruction horizon rich in burnt material, concentrated in the northern corner of the trench.",
+  "family": "F02",
+  "intents": [
+   "descrivi_unita"
+  ],
+  "tool": [
+   "describe_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U13",
+  "language": "en",
+  "text": "Confirm, everything is correct",
+  "family": "F10",
+  "intents": [
+   "conferma"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "CC-U14",
+  "language": "en",
+  "text": "Create new US",
+  "family": "F01",
+  "intents": [
+   "crea_unita"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "DN-1",
+  "language": "en",
+  "text": "Create a new sheet",
+  "family": "F01",
+  "intents": [
+   "crea_unita"
+  ],
+  "tool": [
+   "create_unit"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "DN-2",
+  "language": "en",
+  "text": "Which project am I working in?",
+  "family": "F01",
+  "intents": [
+   "quale_progetto"
+  ],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "DN-3",
+  "language": "en",
+  "text": "This photo is great for US 12",
+  "family": "F07",
+  "intents": [
+   "allega_foto"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "DN-4",
+  "language": "en",
+  "text": "I'm handing you a 3D model to reference in Blender",
+  "family": "F07",
+  "intents": [
+   "allega_documento"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "DN-5",
+  "language": "en",
+  "text": "I'll take some photos and pass them to you",
+  "family": "F07",
+  "intents": [
+   "allega_foto_multiple"
+  ],
+  "tool": [
+   "attach_file"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "DN-6",
+  "language": "en",
+  "text": "What did we record in Trench B?",
+  "family": "F11",
+  "intents": [
+   "interroga"
+  ],
+  "tool": [
+   "query_units"
+  ],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR01",
+  "language": "es",
+  "text": "La prospección geofísica se realiza con un geo radar de 250 MHz en una superficie 500 m2",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR02",
+  "language": "es",
+  "text": "Durante la prospección geofísica se documentan anomalías en los radargramas 45 y 57 a 15 m del inicio",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR03",
+  "language": "es",
+  "text": "la fotografía aérea realizada con dron cubre una superficie de 200 m2 dividida en parcelas del municipio de Santa María del campo",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR04",
+  "language": "es",
+  "text": "la ortofotografía aérea multiespectral se compone de 250 imágenes con cuatro bandas y se procesa con Agisoft metasjape",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR05",
+  "language": "es",
+  "text": "Las bandas de la fotografía multiespectral se componen de la siguiente forma: uno, verde dos rojo, tres red edgen cuatro infrarrojo cercano",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR06",
+  "language": "es",
+  "text": "La información geofísica se compone de cortes de profundidad cada 10 cm hasta una profundidad de 2 m",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR07",
+  "language": "es",
+  "text": "los datos se exportan como KMZ para visualizar en Google earth, PNG y CSV",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR08",
+  "language": "es",
+  "text": "Los CSVS utilizan el punto como símbolo decimal y están divididos por tabulaciones",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR09",
+  "language": "es",
+  "text": "Cada corte se realiza con un incremento de 10 cm de profundidad y un espesor de 15 cm",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR10",
+  "language": "es",
+  "text": "La prospección geofísica se procesa con geolitix siguiendo los parámetros empleados por era arqueología y por Jesús García",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR11",
+  "language": "es",
+  "text": "la fotografía multiespectral se procesa con el software de la Agencia Espacial Europea snap para la creación de índices de vegetación y de suelo",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR12",
+  "language": "es",
+  "text": "Calcula la extensión en metros cuadrados de terreno cubierta por la prospección geofísica el día 15 de agosto por el proyecto número 1.",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR13",
+  "language": "es",
+  "text": "Calcula la extensión total de superficie prospectada con el método geofísico georradar en el yacimiento de Santa Olalla",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR14",
+  "language": "es",
+  "text": "Calcula la extensión total de superficie prospectada con magnetometría en el yacimiento de Santa Olalla",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR15",
+  "language": "es",
+  "text": "Calcula la extensión cubierta por la fotografía aérea en el yacimiento de Santa Olalla",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR16",
+  "language": "es",
+  "text": "Genera un polígono en shapefile de la extensión total de la prospección geofísica",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR17",
+  "language": "es",
+  "text": "En la ortofotografía aérea multiespectral utiliza las bandas 2, rojo, y 4, infrarrojo, para crear un índice de vegetación NDVI",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR18",
+  "language": "es",
+  "text": "Calcula índices de vegetación a partir la fotografía multiespectral sabiendo que la banda cuatro es infrarrojo la banda dos es rojo y la banda 1 es verde",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR19",
+  "language": "es",
+  "text": "De la ortofotografía multiespectral extrae todas las las bandas, en archivos separados y normalízalas en nuevos archivos geotiffs",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR20",
+  "language": "es",
+  "text": "Normaliza el geotiff de la prospección geofísica con GPR para cada corte de profundidad",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR21",
+  "language": "es",
+  "text": "Une las bandas normalizadas de la fotografía multiespectral y la prospección geofísica",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR22",
+  "language": "es",
+  "text": "Identifica en la ortofotografía NDVI el 10% de los valores más altos cercanos a 1",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR23",
+  "language": "es",
+  "text": "Identifica en la ortofotografía NDVI el 10% de los valores más bajos cercanos a menos 1",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR24",
+  "language": "es",
+  "text": "Identifica patrones lineales de valores altos en los cortes de profundidad de la prospección geofísica",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR25",
+  "language": "es",
+  "text": "Digitaliza mediante líneas los patrones de alineaciones más reconocibles en la prospección geofísica",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR26",
+  "language": "es",
+  "text": "Identifica las alineaciones de valores altos en el NDVI y digitaliza mediante un polígono",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR01",
+  "language": "en",
+  "text": "The geophysical survey is carried out using a 250 MHz ground-penetrating radar over an area of 500 m²",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR02",
+  "language": "en",
+  "text": "During the geophysical survey, anomalies are recorded on radargrams 45 and 57, 15 m from the start",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR03",
+  "language": "en",
+  "text": "The aerial photograph taken using a drone covers an area of 200 m², divided into plots within the municipality of Santa María del Campo",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR04",
+  "language": "en",
+  "text": "The multispectral aerial orthophotograph comprises 250 four-band images and is processed using Agisoft Metascape",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR05",
+  "language": "en",
+  "text": "The bands of the multispectral imagery are as follows: one, green; two, red; three, Red Edge; four, near-infrared",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR06",
+  "language": "en",
+  "text": "The geophysical data consists of depth profiles at 10 cm intervals down to a depth of 2 m",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR07",
+  "language": "en",
+  "text": "The data is exported as KMZ for viewing in Google Earth, as well as in PNG and CSV formats",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR08",
+  "language": "en",
+  "text": "CSV files use a full stop as the decimal separator and are separated by tabs",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR09",
+  "language": "en",
+  "text": "Each section is taken at 10 cm depth intervals and has a thickness of 15 cm",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR10",
+  "language": "en",
+  "text": "The geophysical survey is processed using Geolitix, following the parameters employed by Era Arqueología and by Jesús García",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR11",
+  "language": "en",
+  "text": "The multispectral imagery is processed using the European Space Agency’s SNAP software to create vegetation and soil indices",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR12",
+  "language": "en",
+  "text": "Calculate the area, in square metres, covered by the geophysical survey on 15 August as part of Project No. 1.",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR13",
+  "language": "en",
+  "text": "Calculate the total area surveyed using the GPR geophysical method at the Santa Olalla site",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR14",
+  "language": "en",
+  "text": "Calculate the total area surveyed using magnetometry at the Santa Olalla site",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR15",
+  "language": "en",
+  "text": "Calculate the area covered by the aerial photograph at the Santa Olalla site",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR16",
+  "language": "en",
+  "text": "Generate a shapefile polygon representing the total area of the geophysical survey",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR17",
+  "language": "en",
+  "text": "In the multispectral aerial orthophoto, use bands 2 (red) and 4 (infrared) to create an NDVI vegetation index",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR18",
+  "language": "en",
+  "text": "Calculate vegetation indices from the multispectral imagery, bearing in mind that band four is infrared, band two is red and band one is green",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR19",
+  "language": "en",
+  "text": "Extract all the bands from the multispectral orthophoto into separate files and normalise them into new Geotiff files",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR20",
+  "language": "en",
+  "text": "Normalise the Geotiff from the GPR geophysical survey for each depth profile",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR21",
+  "language": "en",
+  "text": "Merge the normalised bands from the multispectral imagery and the geophysical survey",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR22",
+  "language": "en",
+  "text": "Identify the top 10 per cent of values closest to 1 in the NDVI orthophoto",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR23",
+  "language": "en",
+  "text": "Identify the bottom 10 per cent of values closest to -1 in the NDVI orthophoto",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR24",
+  "language": "en",
+  "text": "Identify linear patterns of high values in the depth profiles of the geophysical survey",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR25",
+  "language": "en",
+  "text": "Digitise the most recognisable alignment patterns in the geophysical survey using lines",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ },
+ {
+  "id": "GPR26",
+  "language": "en",
+  "text": "Identify alignments of high values in the NDVI and digitise them using a polygon",
+  "family": "F12",
+  "intents": [],
+  "tool": [],
+  "status": "proposed",
+  "verified_by": ""
+ }
+]

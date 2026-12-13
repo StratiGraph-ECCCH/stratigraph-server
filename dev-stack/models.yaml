@@ -95,6 +95,19 @@ models:
   #   validated_on: 2026-12-01
   #   runtime: ollama 0.12
 
+  # THE TRANSCRIPTION ENGINE OF ARC (E.D., 13 December 2026, NIGHT MCP2). The
+  # Athena Research Center transcribes in real time with its own engine; the
+  # stream does not pass through /v1/ask, and the client counts what it used with
+  # POST /v1/ask/usage — which takes only a model on THIS list. The id, the
+  # address and the licence are ARC's to give (meeting of 15 December 2026); the
+  # entry is written here, unvalidated, the day they are known.
+  # - id: arc-asr
+  #   roles: [transcription]
+  #   runs_at: partner
+  #   provider: openai-compatible
+  #   endpoint: https://<ARC's address>/v1
+  #   licence: <the engine's licence>
+
   # An example of an external service, kept commented out: on a dev stack nothing
   # should leave by accident. Uncomment it only on a node whose manager decided so,
   # and put the key in the node's secrets.

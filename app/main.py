@@ -62,6 +62,7 @@ from . import people as people_module
 from . import keycloak_admin
 from . import ambiente as ambiente_module
 from . import models_catalog as models_module
+from . import phrasebook as phrasebook_module
 from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
@@ -827,6 +828,34 @@ class NodeAI(BaseModel):
     external_offered: bool = False
 
 
+class NodeFamily(BaseModel):
+    """One family of field commands, and whether this node offers it."""
+
+    id: str
+    name: str = ""
+    #: available | unavailable | not_a_tool
+    status: str = ""
+    #: why, when it is not available
+    reason: str = ""
+    #: the tools of the family this node offers on its MCP surface
+    tools: List[str] = Field(default_factory=list)
+
+
+class NodePhrasebook(BaseModel):
+    """What can be asked in the field here (E.D., 13 December 2026): the
+    phrasebook's version, how many phrases this node keeps of its own, and the
+    families — available, not, and why. Public, like the roles of the models:
+    a client must know what it can ask before it asks."""
+
+    version: str = ""
+    digest: str = ""
+    phrases: int = 0
+    languages: List[str] = Field(default_factory=list)
+    local_phrases: int = 0
+    families: List[NodeFamily] = Field(default_factory=list)
+    error: str = ""
+
+
 class NodeOffers(BaseModel):
     """What this node is, and what it offers."""
 
@@ -882,6 +911,8 @@ class NodeOffers(BaseModel):
     #: The repertoire of spoken intentions and the languages of the commands
     #: stay with StratiField, where they are compiled.
     ai: NodeAI = Field(default_factory=lambda: NodeAI())
+    #: the phrasebook: which field tools this node offers, which not, and why
+    phrasebook: NodePhrasebook = Field(default_factory=lambda: NodePhrasebook())
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -944,6 +975,7 @@ def node_offers() -> NodeOffers:
         # why this route can name it before Python has read that far.
         faces=[NodeFace(**face) for face in entrances(ho.public_base())],
         ai=_node_ai(),
+        phrasebook=NodePhrasebook(**phrasebook_module.describe()),
     )
 
 
@@ -6464,6 +6496,69 @@ def close_job(job_id: str, request: Request) -> JobOut:
     return JobOut(**{**job, "closed": True})
 
 
+class DirectUseIn(BaseModel):
+    """A use of a model made DIRECTLY by a client, not through `/v1/ask`."""
+
+    model: str = Field(description="an id of this node's list of models")
+    role: str = Field(description="the role the model was used for (transcription…)")
+    seconds: float = Field(description="how long it ran, in seconds (audio seconds "
+                                       "for a transcription)")
+    room: str = Field(default="", description="the room it was for, if any")
+
+
+class DirectUseOut(BaseModel):
+    counted: Dict[str, Any] = Field(default_factory=dict)
+    model: str
+    role: str
+    sovereign: bool = False
+    room: str = ""
+
+
+@v1.post("/ask/usage", summary="Count a use of a model made directly, not through the node",
+         response_model=DirectUseOut, tags=["node"])
+async def ask_usage_direct(request: Request, body: DirectUseIn = Body(...)) -> DirectUseOut:
+    """Put in the count a use a client made DIRECTLY — a stream of speech sent
+    to a transcription engine, which does not pass through `/v1/ask` because
+    `/v1/ask` is question and answer (E.D., 13 December 2026).
+
+    Counted in the same ledger as every call, by ORCID (from the token, never
+    the body), room, model, role and standing. The model must be **on this
+    node's list**, and its standing (sovereign or signalled) is the node's,
+    read from the list — never the client's word. A room takes a role in it.
+    """
+    principal = authenticator.require_token(request)
+    who = _ws._identity(principal) or ""
+    entries = models_module.models() or []
+    entry = next((e for e in entries if e.get("id") == (body.model or "").strip()), None)
+    if entry is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{body.model!r} is not on this node's list of models: a use is "
+                   f"counted for a model the node knows, so that its standing is "
+                   f"the node's and not the client's word")
+    role = (body.role or "").strip()
+    if role not in entry["roles"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{entry['id']} is listed for {', '.join(entry['roles'])}, not {role!r}")
+    seconds = float(body.seconds or 0)
+    if seconds <= 0 or seconds > 24 * 3600:
+        raise HTTPException(status_code=400,
+                            detail="`seconds` is more than 0 and at most a day")
+    room_id = (body.room or "").strip()
+    if room_id:
+        room = await _room_to_read(room_id)
+        if authorize(room, who, dev_mode=bool(principal.get("em_dev_mode"))) is None:
+            raise HTTPException(
+                status_code=403,
+                detail=f"counting a use in the name of {room_id} takes a role in that room")
+    counted = switchboard_module.LEDGER.note(
+        person=who, room=room_id, model=entry["id"], role=role,
+        sovereign=bool(entry["sovereign"]), seconds=seconds)
+    return DirectUseOut(counted=counted, model=entry["id"], role=role,
+                        sovereign=bool(entry["sovereign"]), room=room_id)
+
+
 @v1.get("/ask/usage", summary="How much was asked of the models, and of which ones",
         response_model=UsageOut, tags=["node"])
 def ask_usage(request: Request, day: str = Query(default="", description="a day, 2026-11-30; today when empty"),
@@ -6503,6 +6598,16 @@ class ProposalOut(BaseModel):
     note: str = ""
     since: float = 0.0
     expires: float = 0.0
+    #: normal | delicate — a delicate one is confirmed with an explicit gesture
+    risk: str = "normal"
+    #: the family tool that made it, empty for generic operations
+    tool: str = ""
+    #: the sentence to read back to the person before they say yes, by language
+    readback: Dict[str, str] = Field(default_factory=dict)
+    #: where it came from: recording, seconds, transcript, engine, path, phrase
+    source: Dict[str, Any] = Field(default_factory=dict)
+    #: why it is delicate, when it is
+    why: List[str] = Field(default_factory=list)
 
 
 class ProposalsOut(BaseModel):
@@ -6515,6 +6620,9 @@ class ProposalsOut(BaseModel):
 
 class ProposalIn(BaseModel):
     action: str = Field(description="confirm | discard")
+    gesture: str = Field(default="", description=(
+        "touch | click | keyboard | voice — the gesture that confirms. A DELICATE "
+        "proposal is confirmed only with touch, click or keyboard"))
 
 
 class McpSettingIn(BaseModel):
@@ -6568,13 +6676,25 @@ async def room_proposal_act(room_id: str, proposal_id: str, request: Request,
     if action not in ("confirm", "discard"):
         raise HTTPException(status_code=400,
                             detail="`action` is confirm or discard")
+    gesture = (body.gesture or "").strip().lower()
+    if action == "confirm":
+        # IL GESTO PRIMA DI PRENDERLA (13 dic 2026): una conferma rifiutata
+        # lascia la proposta dov'era, confermabile col gesto giusto.
+        try:
+            seen = proposals_module.PROPOSALS.peek(room_id, proposal_id)
+        except proposals_module.ProposalError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        refused = proposals_module.confirmation_refused(seen, gesture)
+        if refused:
+            raise HTTPException(status_code=409, detail=refused)
     try:
         item = proposals_module.PROPOSALS.take(room_id, proposal_id)
     except proposals_module.ProposalError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     if action == "discard":
         return OpsOut(applied=0, refused=[], kept=None)
-    outcome = await mcp_module.apply_now(room, item["ops"], request=request,
+    outcome = await mcp_module.apply_now(room, mcp_module.confirmed_ops(item, gesture),
+                                         request=request,
                                          who=who,
                                          graph_id=item.get("graph_id") or "")
     return OpsOut(**outcome)
