@@ -561,7 +561,17 @@ not know is refused rather than written down. Left out, the depositor answers.
 **A lot is one act.** `target.lot_id` joins a delivery already in the register,
 and a lot whose kind is not this deposit's is refused with `409`: measured on 28
 November 2026, the register merges that in silence, and a survey and a download
-sent under one lot become, in the register, one survey.
+sent under one lot become, in the register, one survey. The same holds **by
+name** (14 December 2026): files sent under one `target.lot_name` are one
+acquisition, which is wanted, and a name that already designates a lot of
+another kind is refused the same way — `409 "the lot named 'Scavo 2026' is a
+'photo' and this deposit is a 'field_drawing': a lot is one act, …"`.
+
+**An author without an ORCID is an author.** `who.author` alone, with no
+`who.author_orcid`, is kept: the register writes the author by name, with no
+identifier, and the answer says so in `warnings` —
+`["author without ORCID: kept by name"]` — so that whoever deposits knows the
+iD can still be added later (see «Correcting a story» below).
 
 **Reading a story back**: `GET /v1/rooms/{room_id}/objects/{sha}/dtc` answers
 with everything the node can say about one object — whether it holds the bytes,
@@ -637,6 +647,55 @@ Nothing is stored until the last byte arrives and its digest checks out: a
 mismatch discards the upload rather than keeping bytes that are not the file.
 And a record naming bytes the node does not hold is a **404** — a record about
 absent bytes describes nothing.
+
+### Correcting a story
+
+The register is one per node, and it is keyed on the file's checksum, not on
+the room: a licence and an author belong to the file, wherever it was
+deposited. Depositing the same bytes again does not rewrite what was said about
+them. A story is corrected with an **act** — `POST /v1/corpus/append`, act
+`attribution`, naming the checksum — and the act is signed by whoever makes it,
+taken from the token: the correction is theirs, with its date, and the reader
+can tell it from the first statement.
+
+Each of `license`, `author`, `author_name` and `embargo` (with `reason`) says
+one of three things. Left out, it is not touched. A value replaces what was
+said. The empty string withdraws it. `author` is the ORCID; `author_name`
+alone declares an author by name, without an identifier.
+
+Here the licence of a photograph deposited as CC-BY-4.0, with Anna Rossi as its
+author, is corrected by her, and the author becomes Enzo Cocca, who has no
+ORCID. Really run on 14 December 2026:
+
+```
+POST /v1/corpus/append
+Content-Type: application/json
+
+{"act": "attribution",
+ "checksum": "sha256:b3a602c4744da81cb6652e227e64f98b16399cdfcfce218a3157effd41fc6558",
+ "license": "CC-BY-SA-4.0",
+ "author_name": "Enzo Cocca"}
+```
+
+```json
+{"act": "attribution",
+ "report": {"resource_id": "1faa53bf-77e4-57c1-b59c-cd6f3bb73c23",
+            "digest": "b3a602c4744da81cb6652e227e64f98b16399cdfcfce218a3157effd41fc6558",
+            "attributor": "0000-0002-1825-0097",
+            "at": "2026-12-14T14:54:43Z",
+            "changed": {"author": "updated", "license": "updated"},
+            "warnings": ["author without ORCID: kept by name"]},
+ "version": "sha256:2f249f4b5058af635c3160f34e063658bbe48deb8ee0e8ba772c837de932e35e",
+ "by": "0000-0002-1825-0097"}
+```
+
+`GET /v1/rooms/{room_id}/objects/{sha}/dtc` then tells the new story: the
+licence node says `CC-BY-SA-4.0`, the author node is called «Enzo Cocca» and
+carries no identifier, and both carry the new signature
+(`attributed_by: "0000-0002-1825-0097"`, `attributed_at` the moment of the
+correction). An author declared by name never keeps an earlier ORCID: that
+would pin the new name on somebody else's identity. To withdraw the author
+altogether, `"author_name": ""` (or `"author": ""`).
 
 ## The next free number, kept aside
 

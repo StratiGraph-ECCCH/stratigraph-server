@@ -6,6 +6,17 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Aggiunto
 
+- **Il deposito di pyArchInit: tre punti** (14 dic 2026, decisioni di E.D. sulle
+  segnalazioni di Enzo Cocca). (1) Un autore senza ORCID (`who.author` senza
+  `who.author_orcid`) è tenuto per nome, e la risposta di `POST …/objects` porta
+  il nuovo campo `warnings` con «author without ORCID: kept by name» (raccoglie
+  gli avvisi degli atti). (2) Un `target.lot_name` che designa un lotto già nel
+  registro di altro `dtc_kind` è rifiutato con `409`, come `lot_id`; l'id del
+  nome viene da `s3dgraphy.dtc.named_acquisition_id`, non da una copia della
+  regola. (3) `docs/REST-API.md` § «Correcting a story»: si corregge licenza,
+  autore o embargo con `POST /v1/corpus/append`, atto `attribution`, con
+  l'esempio vero. Richiede s3dgraphy con `named_acquisition_id` (dopo dev194).
+
 - **Le famiglie diventano strumenti** (13 dic 2026, NIGHT MCP2). La superficie
   MCP offre, accanto alle operazioni generiche, gli strumenti tipizzati delle
   famiglie F01–F04, F07 (allegare), F08, F10, F11, letti dal frasario di

@@ -92,6 +92,9 @@ class ObjectDeposit(BaseModel):
     responsible: Optional[str] = None
     #: what the register did, act by act — passed through, never summarised
     acts: Dict[str, Any] = Field(default_factory=dict)
+    #: what the depositor should know although nothing was refused — the acts'
+    #: own warnings, gathered (e.g. «author without ORCID: kept by name»)
+    warnings: List[str] = Field(default_factory=list)
 
 
 class ObjectStory(BaseModel):
@@ -504,13 +507,33 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
     # A LOT IS ONE ACT. Joining a lot whose kind is not this deposit's would be
     # taken in silence by the register (measured), and the file would end up
     # described by somebody else's act.
+    #
+    # …and by NAME too (E.D., 14 Dec 2026): the same `lot_name` gathers files
+    # into one acquisition on purpose, so a photo and a plan under one name were
+    # fused in silence exactly as by id. The id a name designates is asked of
+    # the library — the rule `bucket_acquisition` itself uses — never rebuilt
+    # here: a copy of the rule would be a second lot the day the rule changes.
     lot_id = _text(target, "lot_id")
+    lot_name = _text(target, "lot_name")
     if lot_id:
-        was = _lot_already_is(main_module.RESIDENT.read(), lot_id)
+        lot_said, lot_key = f"the lot {lot_id!r}", lot_id
+    elif lot_name:
+        try:
+            from s3dgraphy.dtc import named_acquisition_id
+        except ImportError:   # a library older than the rule (≤ 1.6.0.dev194):
+            named_acquisition_id = None   # the deposit goes on unchecked, as before
+        register = main_module.RESIDENT.graph()[0] if named_acquisition_id else None
+        lot_said = f"the lot named {lot_name!r}"
+        lot_key = named_acquisition_id(register, lot_name) if register is not None \
+            else None
+    else:
+        lot_said = lot_key = None
+    if lot_key:
+        was = _lot_already_is(main_module.RESIDENT.read(), lot_key)
         if was and was != kind:
             raise HTTPException(
                 status_code=409,
-                detail=(f"the lot {lot_id!r} is a {was!r} and this deposit is a "
+                detail=(f"{lot_said} is a {was!r} and this deposit is a "
                         f"{kind!r}: a lot is one act, so either send this file "
                         f"under a lot of its own or say the same kind"))
 
@@ -544,10 +567,15 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
 
     lot = acquisition.get("acquisition_id") or acquisition.get("id") \
         or (_text(target, "lot_id") or None)
+    warnings: List[str] = []
+    for report in acts.values():
+        for said in (report or {}).get("warnings") or []:
+            if isinstance(said, str) and said not in warnings:
+                warnings.append(said)
     return ObjectDeposit(ref=ref, created=created, size=size,
                          media_type=media_type, home=home,
                          acquisition_id=lot if isinstance(lot, str) else None,
-                         responsible=responsible, acts=acts)
+                         responsible=responsible, acts=acts, warnings=warnings)
 
 
 async def get_object_story(room_id: str, sha: str, request: Request) -> ObjectStory:
