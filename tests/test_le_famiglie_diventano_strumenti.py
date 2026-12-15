@@ -169,13 +169,16 @@ def test_gli_strumenti_di_famiglia_si_vedono_accanto_ai_generici(client, node, w
     assert "source" in tools["describe_unit"]["inputSchema"]["properties"]
 
 
-def test_reperti_e_campioni_sono_dichiarati_e_dicono_perche_no(client, node, whoever):
+def test_reperti_e_campioni_sono_strumenti_che_propongono(client, node, whoever):
+    """Erano dichiarati e non disponibili fino al 15 dicembre 2026: il NIGHT
+    MCP4 li ha costruiti, e come ogni strumento del campo PROPONGONO."""
     whoever(CARLA)
     tools = {t["name"]: t for t in rpc(client, "tools/list").json()["result"]["tools"]}
-    assert tools["record_find"]["description"].startswith("NOT AVAILABLE")
+    for name in ("record_find", "record_sample"):
+        assert not tools[name]["description"].startswith("NOT AVAILABLE")
+        assert "does NOT change the study" in tools[name]["description"]
     told, is_error = call(client, "record_find", room="scavo")
-    assert is_error is True and told["available"] is False
-    assert "datamodel" in told["said"]
+    assert is_error is True, "senza caselle non si propone niente"
     assert node["proposals"].waiting("scavo") == []
 
 
@@ -183,7 +186,7 @@ def test_il_nodo_dichiara_il_frasario(client, node, whoever):
     told = client.get("/v1/node").json()["phrasebook"]
     assert told["version"] == "0.1.0" and told["phrases"] == 276
     fam = {f["id"]: f for f in told["families"]}
-    assert fam["F05"]["status"] == "unavailable" and "datamodel" in fam["F05"]["reason"]
+    assert fam["F05"]["status"] == "available" and fam["F06"]["status"] == "available"
     assert fam["F12"]["status"] == "not_a_tool"
     assert "create_unit" in fam["F01"]["tools"]
     assert told["local_phrases"] == 0

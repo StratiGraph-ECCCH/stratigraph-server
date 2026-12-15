@@ -369,6 +369,33 @@ def _tools() -> List[Dict[str, Any]]:
          "annotations": {"readOnlyHint": True},
          "inputSchema": {"type": "object", "properties": {"room": room},
                          "required": ["room"]}},
+        {"name": "list_todos",
+         "description": "The things to do this room keeps — what, on which "
+                        "unit, by when, done or not. They are not in the "
+                        "study: the graph documents the site, a thing to do "
+                        "organises the work. Reads; writes nothing.",
+         "annotations": {"readOnlyHint": True},
+         "inputSchema": {"type": "object",
+                         "properties": {"room": room,
+                                        "open_only": {"type": "boolean"},
+                                        "about": {"type": "string",
+                                                  "description": "the id of a unit"}},
+                         "required": ["room"]}},
+        {"name": "add_todo",
+         "description": "Propose a thing to do in this room: the sentence, the "
+                        "unit it is about, the day it is for. Like every "
+                        "field verb it PROPOSES: a person in the room "
+                        "confirms, and the thing to do is theirs.",
+         "inputSchema": {"type": "object",
+                         "properties": {"room": room,
+                                        "said": {"type": "string"},
+                                        "about": {"type": "string",
+                                                  "description": "the id of a unit of this room"},
+                                        "due": {"type": "string",
+                                                "description": "YYYY-MM-DD"},
+                                        "model": {"type": "string"},
+                                        "source": {"type": "object"}},
+                         "required": ["room", "said"]}},
         {"name": "recording_address",
          "description": "An address a transcription service can read one "
                         "recording from, for a few minutes. Say which engine "
@@ -481,6 +508,49 @@ async def _tool_call(request: Request, name: str,
         await _room_for(room_id, request)
         from .main import room_recordings
         return (await room_recordings(room_id, request)).model_dump()
+
+    if name == "list_todos":
+        room, _role, _who = await _room_for(room_id, request)
+        from .main import room_todos
+        answer = await room_todos(room_id, request,
+                                  bool(args.get("open_only")),
+                                  str(args.get("about") or ""))
+        return answer.model_dump()
+
+    if name == "add_todo":
+        room, _role, who = await _room_for(room_id, request, write=True)
+        from . import todos as todos_module
+        source = _source_or_refuse(args.get("source"))
+        about = str(args.get("about") or "").strip()
+        if about:
+            section = _section_of(room, str(args.get("graph_id") or ""))
+            from s3dgraphy.crdt import live_nodes
+            if about not in {str(n.get("id")) for n in live_nodes(section)}:
+                raise RpcError(BAD_PARAMS, f"there is no {about} in this room: a "
+                                           f"thing to do is about something that "
+                                           f"is here")
+        try:
+            raw_ops = todos_module.write_ops(
+                str(args.get("said") or ""), node_id=todos_module.new_id(),
+                about=about, due=str(args.get("due") or ""))
+        except todos_module.TodoRefused as exc:
+            raise ToolAnswerError({"tool": name, "said": str(exc)}) from None
+        model = str(args.get("model") or "")
+        ops = _stamped(raw_ops, model, source, tool=name)
+        try:
+            made = PROPOSALS.add(room_id, ops=ops, person=str(who or ""), model=model,
+                                 note="", graph_id=str(args.get("graph_id") or ""),
+                                 risk="normal", tool=name,
+                                 readback={"en": f"To do: {args.get('said')}",
+                                           "it": f"Da fare: {args.get('said')}"},
+                                 source=source)
+        except ProposalError as exc:
+            raise ToolAnswerError({"tool": name, "said": str(exc)}) from None
+        return {"proposed": made["id"], "tool": name, "risk": "normal",
+                "applied": False,
+                "said": "nothing changed in the study — and a thing to do never "
+                        "changes it: read the sentence back to the person; it is "
+                        "written when they confirm"}
 
     if name == "recording_address":
         await _room_for(room_id, request)

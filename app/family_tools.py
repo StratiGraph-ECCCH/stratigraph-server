@@ -42,6 +42,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import numbers as numbers_module
 from . import phrasebook as phrasebook_module
+from . import sampling_tools
 
 #: what the readback is written in today; a client asks for one with `lang`
 LANGUAGES = ("en", "it")
@@ -467,6 +468,237 @@ def _values_sentence(cat: Dict[str, Any], said: List[Tuple[str, Dict[str, str]]]
                      for f, shown in said)
 
 
+# ── finds and samples (F05, F06) ────────────────────────────────────────────
+#
+# The shape of what gets written is s3Dgraphy's: `app/sampling_tools.py` runs
+# the library on a working copy and reads the difference. What belongs HERE is
+# what a tool of this node owes the person: the checks before the proposal (the
+# unit is in this room, the number is free, a bag says its container), the
+# sentence read back, and the risk — a count that was already written and now
+# says something else is a delicate proposal, like any other overwrite.
+
+def _named_node(nodes: Dict[str, Dict[str, Any]], text: str) -> Optional[Dict[str, Any]]:
+    """A node of this room called exactly that — by id or by name."""
+    wanted = str(text or "").strip()
+    if not wanted:
+        return None
+    if wanted in nodes:
+        return nodes[wanted]
+    for node in nodes.values():
+        if str(node.get("name") or "").strip().lower() == wanted.lower():
+            return node
+    return None
+
+
+def _sampling_source(section: Dict[str, Any], cat: Dict[str, Any],
+                     nodes: Dict[str, Dict[str, Any]], ref: Any, area: Any) -> Tuple[str, str]:
+    """What a sample was taken from: a unit, a cut — or a find, by its number.
+
+    `(id, name)`. A unit is resolved the way every tool resolves one; a find is
+    not a unit and has no area, so it is looked up by its own number. What may
+    be sampled AT ALL is the library's rule, not this one's: it refuses a
+    virtual unit in its own words, and that refusal travels back whole.
+    """
+    found = _named_node(nodes, ref)
+    if found is not None and str(found.get("node_type") or "") in ("SF", "RSF"):
+        return str(found.get("id")), str(found.get("name") or found.get("id"))
+    unit = resolve_unit(section, cat, ref, area)
+    return unit.id, unit.name
+
+
+def _quantity(args: Dict[str, Any], what: str) -> Optional[Tuple[float, str]]:
+    value = args.get(what)
+    if value in (None, ""):
+        return None
+    units = str(args.get(f"{what}_units") or "").strip()
+    admitted = sampling_tools.QUANTITIES.get(what, ())
+    if units not in admitted:
+        raise ToolRefusal(f"say the unit of the {what}: {', '.join(admitted)}")
+    try:
+        return float(value), units
+    except (TypeError, ValueError):
+        raise ToolRefusal(f"the {what} is a number") from None
+
+
+def _free_number(nodes: Dict[str, Dict[str, Any]], number: str, what: str) -> None:
+    taken = _named_node(nodes, number)
+    if taken is not None:
+        raise ToolRefusal(f"{number} is already {str(taken.get('name') or taken.get('id'))} "
+                          f"in this room: say another number for this {what}",
+                          node=str(taken.get("id")))
+
+
+def _plan_sampling(plan: Plan, name: str, args: Dict[str, Any], cat: Dict[str, Any],
+                   tool: Dict[str, Any], section: Dict[str, Any],
+                   document: Dict[str, Any], room_id: str,
+                   nodes: Dict[str, Dict[str, Any]], edges: List[Dict[str, Any]],
+                   tag: str) -> Plan:
+    from s3dgraphy import sampling as lib
+
+    number = str(args.get("number") or "").strip()
+    observations = str(args.get("observations") or "").strip()
+
+    if name == "record_sample":
+        source_id, source_name = _sampling_source(section, cat, nodes,
+                                                  args.get("unit"), args.get("area"))
+        _free_number(nodes, number, "sample")
+        wanted = {source_id}
+        taken_by = []
+        author = _named_node(nodes, args.get("taken_by") or "")
+        if author is not None:
+            taken_by = [str(author.get("id"))]
+            wanted.add(str(author.get("id")))
+        analysis = []
+        if args.get("planned_analysis") not in (None, ""):
+            term = match_term(cat, "em-sample-analysis", args.get("planned_analysis"))
+            analysis = [{"concept": str(term["concept"]),
+                         "label": str((term.get("labels") or {}).get("en") or "")}]
+        not_measured = [q for q in str(args.get("not_measured") or "").replace(",", " ").split()
+                        if q]
+        weight = _quantity(args, "weight")
+        volume = _quantity(args, "volume")
+        material = str(args.get("material") or "").strip() or None
+
+        def write(graph: Any) -> Any:
+            return lib.add_sample(
+                graph, number, sampled_from=[source_id],
+                description=observations, taken_on=args.get("taken_on") or None,
+                taken_by=taken_by, position=str(args.get("position") or "") or None,
+                elevation=args.get("elevation"),
+                orientation=str(args.get("orientation") or "") or None,
+                weight=weight, volume=volume, not_measured=not_measured,
+                material=material, planned_analysis=analysis,
+                sampling_group=str(args.get("sampling_group") or "") or None,
+                control=str(args.get("control_sample") or "").lower() in ("yes", "true", "si", "sì"),
+                observations=observations or None)
+
+        try:
+            ops, replaced, _made = sampling_tools.write_with(write, nodes, edges, wanted)
+        except sampling_tools.SamplingRefused as exc:
+            raise ToolRefusal(str(exc)) from None
+        plan.ops.extend(ops)
+        for what in replaced:
+            plan.escalate(what)
+        said_control = {"en": "a control sample", "it": "campione di controllo"}
+        slots = {lang: {"number": number, "unit": source_name,
+                        "weight": f"{weight[0]} {weight[1]}" if weight else "",
+                        "volume": f"{volume[0]} {volume[1]}" if volume else "",
+                        "planned_analysis": (analysis[0]["label"] if analysis else ""),
+                        "sampling_group": str(args.get("sampling_group") or ""),
+                        "control": said_control[lang] if str(args.get("control_sample") or "").lower()
+                        in ("yes", "true", "si", "sì") else "",
+                        "observations": observations}
+                 for lang in LANGUAGES}
+        plan.readback = readbacks(tool, slots)
+        plan.answer["sample"] = f"sample_{number}"
+        return plan
+
+    # ── a find, or a bag of them ────────────────────────────────────────────
+    kind = str(args.get("kind") or "").strip()
+    if kind not in ("SF", "RSF", "bag"):
+        raise ToolRefusal("a find is an SF or an RSF; counted in a bag it is `bag`")
+    unit = resolve_unit(section, cat, args.get("unit"), args.get("area"))
+    container = str(args.get("container") or "").strip()
+    from_container = str(args.get("from_container") or "").strip()
+
+    if kind == "bag":
+        if not container:
+            raise ToolRefusal("a bag says its container: the number written on it "
+                              "(`container`)")
+        count = args.get("count")
+        if count in (None, ""):
+            raise ToolRefusal("a bag says how many: `count`")
+        try:
+            count = int(count)
+        except (TypeError, ValueError):
+            raise ToolRefusal("a count is a whole number") from None
+        find_class = _term_key(cat, "em-find-class", args.get("find_class"))
+        find_part = _term_key(cat, "em-find-part", args.get("find_part"))
+
+        def write_bag(graph: Any) -> Any:
+            return lib.add_count(graph, unit.id, container, count,
+                                 find_class=find_class or None,
+                                 find_part=find_part or None)
+
+        try:
+            ops, replaced, _made = sampling_tools.write_with(
+                write_bag, nodes, edges, {unit.id})
+        except sampling_tools.SamplingRefused as exc:
+            raise ToolRefusal(str(exc)) from None
+        plan.ops.extend(ops)
+        for what in replaced:
+            plan.escalate(what)
+        counted = " ".join(x for x in (str(count), find_class, find_part) if x)
+        slots = {lang: {"container": container, "unit": unit.name, "counts": counted,
+                        "number": "", "object": "", "material": "",
+                        "recovery_state": "", "from_container": ""}
+                 for lang in LANGUAGES}
+        plan.readback = readbacks(tool, slots)
+        plan.answer["unit"] = unit.id
+        return plan
+
+    if not number:
+        raise ToolRefusal("a find says its number, the one on its tag (`number`)")
+    _free_number(nodes, number, "find")
+    material, material_said = "", {lang: "" for lang in LANGUAGES}
+    if args.get("material") not in (None, ""):
+        term = match_term(cat, "iccd-ra-materia", args.get("material"))
+        labels = term.get("labels") or {}
+        # the ICCD vocabulary of materials speaks Italian: a tool that fell back
+        # to the concept's IRI would read an address back to a person
+        material = str(labels.get("en") or labels.get("it")
+                       or next(iter(labels.values()), "") or term["concept"])
+        material_said = {lang: str(labels.get(lang) or material) for lang in LANGUAGES}
+    recovery = str(args.get("recovery_state") or "").strip()
+    if recovery and recovery not in sampling_tools.RECOVERY_STATES:
+        raise ToolRefusal("a find is left in situ or lifted: "
+                          + ", ".join(sampling_tools.RECOVERY_STATES))
+    measurements = str(args.get("measurements") or "").strip()
+    conservation = str(args.get("conservation_state") or "").strip()
+    described = str(args.get("object") or "").strip()
+
+    def write_find(graph: Any) -> Any:
+        made = sampling_tools.make_find(
+            graph, unit_id=unit.id, find_id=number, name=number,
+            description=described or observations, node_type=kind,
+            container=from_container)
+        if material:
+            sampling_tools.set_property(graph, number, "material_type", material)
+        if measurements:
+            sampling_tools.set_property(graph, number, "measurements", measurements)
+        if conservation:
+            sampling_tools.set_property(graph, number, "conservation_state", conservation)
+        if recovery:
+            lib.set_recovery_state(graph, number, recovery)
+        return made
+
+    try:
+        ops, replaced, _made = sampling_tools.write_with(
+            write_find, nodes, edges, {unit.id})
+    except sampling_tools.SamplingRefused as exc:
+        raise ToolRefusal(str(exc)) from None
+    plan.ops.extend(ops)
+    for what in replaced:
+        plan.escalate(what)
+    slots = {lang: {"number": number, "unit": unit.name, "object": described,
+                    "material": material_said.get(lang) or material,
+                    "recovery_state": recovery, "container": "", "counts": "",
+                    "from_container": from_container}
+             for lang in LANGUAGES}
+    plan.readback = readbacks(tool, slots)
+    plan.answer["find"] = number
+    return plan
+
+
+def _term_key(cat: Dict[str, Any], scheme: str, value: Any) -> str:
+    """The KEY of a term of a closed vocabulary — what the graph carries."""
+    if value in (None, ""):
+        return ""
+    term = match_term(cat, scheme, value)
+    concept = str(term["concept"])
+    return concept.rsplit("/", 1)[-1] if "/" in concept else concept
+
+
 def plan_for(name: str, args: Dict[str, Any], *, section: Dict[str, Any],
              document: Dict[str, Any], room_id: str, person: str,
              reservations: Any = None, asset_store: Any = None,
@@ -535,6 +767,10 @@ def plan_for(name: str, args: Dict[str, Any], *, section: Dict[str, Any],
         plan.readback = readbacks(tool, {lang: slots for lang in LANGUAGES})
         plan.answer["unit"] = uid
         return plan
+
+    if name in ("record_find", "record_sample"):
+        return _plan_sampling(plan, name, args, cat, tool, section, document,
+                              room_id, nodes, edges, tag)
 
     if name in ("describe_unit", "interpret_unit", "date_unit"):
         unit = resolve_unit(section, cat, args.get("unit"), args.get("area"))

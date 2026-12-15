@@ -398,6 +398,94 @@ Nothing of yours writes to the store. A corrected transcript comes back through
 the bucket's door, as a new version, with the person's token — the section
 above.
 
+## Finds, samples and bags
+
+Two tools, three shapes, and the shapes are the field's own (E.D., 15 December
+2026). A **single find** is an SF (or an RSF) of its unit, called by the number
+on its tag. A **bag** is not a node at all: it is counts by container, class and
+part on the unit it documents, the logic of the ICCD materials table reduced to
+the trench. A **sample** is a `SampleNode` (CRMsci S13) tied by `sampled_from`
+to a unit, a cut or a find — never to a virtual one.
+
+«In unit 2501, record pottery bag P031 containing 12 sherds: 2 rims, 1 base and
+9 body sherds» (A31) is the bag, one call per row:
+
+```json
+{"name": "record_find",
+ "arguments": {"room": "basilica-iulia", "kind": "bag", "unit": "2501",
+               "container": "P031", "count": 12, "find_class": "pottery"}}
+→ {"proposed": "…", "risk": "normal", "applied": false,
+   "readback": {"en": "Bag P031 of US 2501: 12 pottery."}}
+```
+
+The container is said once and lands on **every** row of the counts
+(`data.container`), which is what the field record means by taking it from
+another box of the sheet: two bags of the same unit are rows a reader can tell
+apart, as the graph's own key does.
+
+«A complete glass vessel is emerging in unit 2504. Record it as find F034 and
+leave it in situ» (A34) is the single find:
+
+```json
+{"name": "record_find",
+ "arguments": {"room": "basilica-iulia", "kind": "SF", "number": "F034",
+               "unit": "2504", "object": "complete glass vessel",
+               "recovery_state": "in_situ"}}
+```
+
+A notable piece taken out of a bag says which bag it came from
+(`from_container`), and the bag's counts are not touched: whether the piece is
+still counted there is the recorder's to say.
+
+«Register sample S041 from unit 2601: 10 kilograms of sediment for flotation,
+collected beside the southern section» (A37):
+
+```json
+{"name": "record_sample",
+ "arguments": {"room": "basilica-iulia", "number": "S041", "unit": "2601",
+               "weight": 10, "weight_units": "kg", "material": "sediment",
+               "planned_analysis": "flotation",
+               "position": "beside the southern section"}}
+```
+
+and «S045 is the control sample from outside the feature, in unit 2606; link it
+to the same sampling group as S044» (A41) is the same tool with
+`control_sample: "yes"` and `sampling_group: "G-S044"`.
+
+**What gets written is s3Dgraphy's shape, not this server's.** The library
+renders these verbs already (`s3dgraphy.sampling`); a tool runs it on a working
+copy of the few nodes the operation touches and proposes the difference as the
+node's ordinary operations. So the refusals are the library's too, in its own
+words — a sample from a virtual unit is refused there, where the datamodel
+lives, and the sentence travels back whole.
+
+A quantity said **not measured** stays empty and is written in the
+observations: an empty box and a box that says «not measured» are two different
+statements, and the second is the one an archaeologist meant.
+
+A count that was already written and now says something else makes the proposal
+**delicate**: it changes what is written, and that is confirmed with an
+explicit gesture, never by voice.
+
+## Things to do
+
+«Inspect the east section before continuing». A thing to do organises the work;
+it does not document the site, so it is **not in the study** (E.D., 15 December
+2026). It lives where the room's messages live — volatile, outside the boundary
+of what gets published — with three things more: the unit it is about, the day
+it is for, and whether it is done.
+
+```
+list_todos   {"room": "…", "open_only": true}      (a role in that room)
+add_todo     {"room": "…", "said": "…", "about": "<unit id>", "due": "2026-12-16"}
+GET /v1/rooms/{room}/todos?open_only=true
+```
+
+`add_todo` proposes, like every verb that comes from a voice or a model: a
+person in the room confirms, and the thing to do is theirs. Ticking it off
+changes a field instead of deleting the message — tomorrow somebody will want
+to know that it was to be done, and was done.
+
 ## The recordings of a room
 
 ```

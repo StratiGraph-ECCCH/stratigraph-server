@@ -153,6 +153,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `DELETE /v1/rooms/{room_id}/invites/{token_id}` | Revoke an invitation link *(rooms)* | yes |
 | `POST /v1/join` | Accept an invitation link and enter the room *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}/open` | How to open this room in a tool, without typing anything *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/todos` | The things to do that this room keeps *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}/recordings` | The recordings this room keeps, and what has been made of them *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/recordings/{sha}/address` | An address for this recording that expires *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}/recordings/{sha}/bytes` | The bytes of a recording, for whoever holds an address that has not expired *(rooms)* | — |

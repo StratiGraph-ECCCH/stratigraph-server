@@ -1162,6 +1162,7 @@ is the complete one. The node console's own routes are told in
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |
 | `GET /open` | The web half of an «Open in…» link (an HTML page) *(rooms)* | — |
 | `POST /v1/handoff/parse` | Read an «Open in…» link: which server, which room *(rooms)* | — |
+| `GET /v1/rooms/{room_id}/todos` | The things to do that this room keeps *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}/recordings` | The recordings this room keeps, and what has been made of them *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/recordings/{sha}/address` | An address for this recording that expires *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}/recordings/{sha}/bytes` | The bytes of a recording, for whoever holds an address that has not expired *(rooms)* | — |

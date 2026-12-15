@@ -119,9 +119,12 @@
   "text": "Save the changes to unit 2041 as a draft; the interpretation is still missing.",
   "family": "F01",
   "intents": [
-   "stato_record"
+   "stato_record",
+   "campi_mancanti"
   ],
-  "tool": [],
+  "tool": [
+   "missing_fields"
+  ],
   "status": "proposed",
   "verified_by": ""
  },
@@ -131,9 +134,12 @@
   "text": "Salva le modifiche all'unità 2041 come bozza; manca ancora l'interpretazione.",
   "family": "F01",
   "intents": [
-   "stato_record"
+   "stato_record",
+   "campi_mancanti"
   ],
-  "tool": [],
+  "tool": [
+   "missing_fields"
+  ],
   "status": "proposed",
   "verified_by": ""
  },

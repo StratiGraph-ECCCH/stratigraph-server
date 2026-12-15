@@ -918,6 +918,11 @@ class NodeOffers(BaseModel):
     ai: NodeAI = Field(default_factory=lambda: NodeAI())
     #: the phrasebook: which field tools this node offers, which not, and why
     phrasebook: NodePhrasebook = Field(default_factory=lambda: NodePhrasebook())
+    #: COSE DA FARE (15 dic 2026): questo nodo tiene i promemoria delle sue
+    #: stanze, e lo dice — un cliente che non lo trova dichiarato non deve
+    #: scoprirlo con una chiamata che fallisce. Non dice quanti: quelli sono di
+    #: una stanza, e si leggono con un ruolo in quella stanza.
+    todos: bool = True
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -8034,6 +8039,49 @@ class AddressOut(BaseModel):
     expires_in: int
     expires_at: str
     max_seconds: int = recordings_module.MAX_SECONDS
+
+
+class TodoOut(BaseModel):
+    """Un promemoria della stanza: che cosa, su che unità, per quando, fatto o no."""
+
+    id: str
+    said: str
+    about: Optional[str] = None
+    due: Optional[str] = None
+    done: bool = False
+    at: Optional[str] = None
+    by: Optional[str] = None
+    graph_id: Optional[str] = None
+
+
+class TodosOut(BaseModel):
+    room: str
+    todos: List[TodoOut] = Field(default_factory=list)
+    open: int = 0
+
+
+@v1.get("/rooms/{room_id}/todos", summary="The things to do that this room keeps", response_model=TodosOut, tags=["rooms"])
+async def room_todos(room_id: str, request: Request,
+                     open_only: bool = False, about: str = "") -> TodosOut:
+    """«Ispezionare la sezione est prima di continuare»: cose da fare.
+
+    **Non stanno nel grafo** (E.D., 15 dicembre 2026): il grafo è la
+    documentazione del sito, e una cosa da fare organizza il lavoro invece di
+    documentare un'unità. Vivono come i messaggi della stanza, volatili, fuori
+    dal confine della pubblicazione — un promemoria non finisce in un export.
+
+    **Chi può**: chi ha un ruolo qui. Si leggono da questa rotta e si scrivono
+    dalle due vie di scrittura che ci sono già (il socket, o la porta REST
+    delle operazioni), con le operazioni che `app/todos.py` compone: il
+    `test_write_paths` resta a due, e un promemoria non ne apre una terza.
+    """
+    room, _who = await _reader(room_id, request)
+    from . import todos as todos_module
+
+    righe = todos_module.todos(room.document, open_only=bool(open_only),
+                               about=str(about or ""))
+    aperti = len([t for t in todos_module.todos(room.document) if not t["done"]])
+    return TodosOut(room=room_id, todos=[TodoOut(**t) for t in righe], open=aperti)
 
 
 @v1.get("/rooms/{room_id}/recordings", summary="The recordings this room keeps, and what has been made of them", response_model=RecordingsOut, tags=["rooms"])
