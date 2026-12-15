@@ -340,6 +340,86 @@ through the bucket's own door.
    corrections go through `correct_value` or `remove_relation`, as delicate
    proposals.
 
+## An address that expires, instead of a key
+
+Decided with ARC on 15 December 2026, and by E.D. on 28 November before that:
+**the field app puts the audio in the node's bucket and hands the engine the
+address of the data; the engine does not write to the bucket.**
+
+The alternative was a service identity — a client of your own with read access
+to the rooms' buckets. It was set aside for one reason: a key acts in nobody's
+name. It works when nobody is there, and the node's register stops being able
+to say which person had that audio read. An address starts from an ORCID every
+time.
+
+```
+POST /v1/rooms/{room}/recordings/{ref}/address      (a role in that room)
+{"engine": "arc-asr-offline", "seconds": 300}
+→ {"url": "…", "signed_by": "store" | "node", "expires_in": 300,
+   "expires_at": "2026-12-15T10:05:00Z", "max_seconds": 3600}
+```
+
+The address lasts minutes, is good for one object, and the release is written
+down: who asked, for which engine, when, until when. Where the bytes sit on an
+object store the address is **signed by the store**, and the audio never passes
+through the node — an hour of recording should not travel through a server to
+be transcribed. Where they sit on a volume (a field node) it is the node's own
+address, carrying a pass that expires. `signed_by` says which, because a client
+that cannot tell them apart will one day blame the wrong thing.
+
+Nothing of yours writes to the store. A corrected transcript comes back through
+the bucket's door, as a new version, with the person's token — the section
+above.
+
+## The recordings of a room
+
+```
+GET /v1/rooms/{room}/recordings        (a role in that room)
+→ {"room": "…", "recordings": [{"ref": "sha256:…", "mode": "diary",
+     "by": "0000-…", "at": "…", "duration_seconds": 420,
+     "units": [{"id": "US1", "node_type": "US", "name": "US 1"}],
+     "transcripts": [{"engine": "arc-asr-offline", "version": 1, "checksum": "…"}],
+     "addresses_released": 2}]}
+```
+
+What a person may see in that room, and nothing else. It is the diary's list
+for the field app, and the list a reviewing tool can open: pick a recording,
+ask for its address, read it.
+
+**The mode is declared, never guessed.** `command` is the short one — spoken,
+read back, confirmed before anything touches the graph — and `diary` is the
+long one, kept in the bucket and transcribed offline. A recording whose act
+does not say which it was reads `unknown` here: the node would rather say it
+does not know.
+
+The same two reads are MCP tools, for an assistant that works inside a room:
+`list_recordings` and `recording_address`, both read-only.
+
+## Feedback on the phrasebook
+
+A phrase of the phrasebook is `proposed` until somebody has said it to a
+microphone, in a real room, and seen whether the node understood. That comes
+back here:
+
+```
+POST /v1/phrasebook/feedback
+{"phrase_id": "A21:it", "worked": false, "note": "it heard another unit",
+ "room": "basilica-iulia", "text": "what was actually said"}
+```
+
+Kept beside the phrases themselves rather than in a room's graph: a phrase that
+fails is a fact about the vocabulary, not about the excavation. A phrase the
+node has never heard of is kept too, and said so (`phrase_known: false`) —
+that is exactly what the task force wants to see. `GET
+/v1/phrasebook/feedback.csv` exports it with the phrasebook's own columns, and
+**no names**: the person is their ORCID, which is a public identifier they
+chose.
+
+> While ARC's own documentation is being written, the dev stack carries a
+> fake of the two speech services, behind a compose profile that is off by
+> default: [the shape it answers with](ARC-SPEECH-MOCK.md), provisional by
+> construction.
+
 ## Transcription engines and the count
 
 A transcription that streams does not pass through the node's switchboard:

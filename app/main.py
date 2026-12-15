@@ -63,6 +63,8 @@ from . import keycloak_admin
 from . import ambiente as ambiente_module
 from . import models_catalog as models_module
 from . import phrasebook as phrasebook_module
+from . import phrasebook_feedback as feedback_module
+from . import recordings as recordings_module
 from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
@@ -852,6 +854,9 @@ class NodePhrasebook(BaseModel):
     phrases: int = 0
     languages: List[str] = Field(default_factory=list)
     local_phrases: int = 0
+    #: quanti riscontri dal campo tiene questo nodo (15 dic 2026): una frase è
+    #: `proposed` finché qualcuno non l'ha detta a un microfono davvero
+    feedback: int = 0
     families: List[NodeFamily] = Field(default_factory=list)
     error: str = ""
 
@@ -7991,6 +7996,308 @@ def redeem_handoff(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
     return {"access_token": token, "token_type": "Bearer",
             "expires_in": SESSION_TTL_SECONDS,
             "orcid": spent.orcid, "name": spent.name or None}
+
+
+class RecordingOut(BaseModel):
+    ref: str
+    graph_id: str = ""
+    name: str = ""
+    mode: str = "unknown"
+    by: str = ""
+    at: str = ""
+    duration_seconds: Optional[float] = None
+    media_type: str = ""
+    size: Optional[int] = None
+    held: bool = False
+    units: List[Dict[str, Any]] = Field(default_factory=list)
+    transcripts: List[Dict[str, Any]] = Field(default_factory=list)
+    addresses_released: int = 0
+
+
+class RecordingsOut(BaseModel):
+    room: str
+    recordings: List[RecordingOut] = Field(default_factory=list)
+
+
+class AddressIn(BaseModel):
+    #: a chi lo si sta per dare: il motore che leggerà l'audio. Dichiarato, non
+    #: verificato — come il modello di una chiamata: chi mente ne risponde
+    engine: str = ""
+    seconds: Optional[int] = None
+
+
+class AddressOut(BaseModel):
+    ref: str
+    url: str
+    signed_by: str
+    engine: str = ""
+    expires_in: int
+    expires_at: str
+    max_seconds: int = recordings_module.MAX_SECONDS
+
+
+@v1.get("/rooms/{room_id}/recordings", summary="The recordings this room keeps, and what has been made of them", response_model=RecordingsOut, tags=["rooms"])
+async def room_recordings(room_id: str, request: Request) -> RecordingsOut:
+    """Every recording of this room: its mode, who made it, the units it
+    touches, and the transcriptions made from it with the engine of each.
+
+    **Who may**: anybody with a role here. A room is exactly the set of things
+    its people may see, and the door has already decided who is in — which is
+    why this reads the room's own document and not the node's register.
+
+    For StratiField it is the diary's list; for a reviewing tool it is what a
+    person may open. The contract with whoever records is written in
+    `app/recordings.py`, and a recording that does not declare its mode is
+    `unknown` here: the node does not guess.
+    """
+    _acl, room, role, _who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(
+            status_code=403,
+            detail=f"the recordings of {room_id} are listed to the people of "
+                   f"that room")
+    rows = recordings_module.list_for(room.document, head=ASSET_STORE.head)
+    for row in rows:
+        row["addresses_released"] = len(
+            recordings_module.ADDRESSES.released(ref=row["ref"], room_id=room_id))
+    return RecordingsOut(room=room_id,
+                         recordings=[RecordingOut(**row) for row in rows])
+
+
+@v1.post("/rooms/{room_id}/recordings/{sha}/address", summary="An address for this recording that expires", response_model=AddressOut, tags=["rooms"])
+async def room_recording_address(room_id: str, sha: str, request: Request,
+                                 body: AddressIn = Body(default=AddressIn())
+                                 ) -> AddressOut:
+    """An address a transcription service can read the audio from, for a few
+    minutes, without a credential of its own.
+
+    Decided with ARC on 15 December 2026, and by E.D. on 28 November before
+    that: **the field app puts the audio in the bucket and hands the engine the
+    address of the data; the engine does not write to the bucket.** The
+    alternative — a service identity with read access to the rooms' buckets —
+    is a key that acts in nobody's name, and the register would stop being able
+    to say which person had that audio read.
+
+    So: whoever asks has a role in this room, the address lasts minutes, it is
+    good for one object, and the release is written down (who, which engine,
+    when, until when). Where the bytes live on an object store the address is
+    signed by the store and the audio never passes through the node; where they
+    live on a volume it is the node's own address with a pass that expires.
+    `signed_by` says which, because a client that cannot tell them apart will
+    one day blame the wrong thing.
+    """
+    _acl, _room, role, who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(
+            status_code=403,
+            detail=f"an address for a recording of {room_id} is given to the "
+                   f"people of that room")
+    ref = sha if str(sha).startswith("sha256:") else f"sha256:{sha}"
+    if not asset_ref_valid(ref):
+        raise HTTPException(status_code=400,
+                            detail=f"not an asset reference: {ref!r} "
+                                   f"(expected 'sha256:<hex>')")
+    if ASSET_STORE.head(ref) is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"this node does not hold {ref}: an address is for bytes "
+                   f"that are here")
+    asked = int(body.seconds or recordings_module.DEFAULT_SECONDS)
+    seconds = max(30, min(asked, recordings_module.MAX_SECONDS))
+    signed = recordings_module.signed_by_store(ASSET_STORE, ref, seconds)
+    if signed:
+        release = recordings_module.Release(
+            ref=ref, room_id=room_id, orcid=who, engine=str(body.engine or ""),
+            issued_at=time.time(), expires_at=time.time() + seconds,
+            signed_by="store")
+        recordings_module.ADDRESSES.record(release)
+        url = signed
+    else:
+        secret, release = recordings_module.ADDRESSES.issue(
+            ref, room_id, who, engine=str(body.engine or ""), seconds=seconds,
+            signed_by="node")
+        base = (os.environ.get("EM_PUBLIC_BASE") or "").rstrip("/")
+        url = (f"{base}/v1/rooms/{room_id}/recordings/{ref}/bytes?pass={secret}"
+               if base else
+               f"/v1/rooms/{room_id}/recordings/{ref}/bytes?pass={secret}")
+    return AddressOut(ref=ref, url=url, signed_by=release.signed_by,
+                      engine=release.engine, expires_in=seconds,
+                      expires_at=recordings_module._iso(release.expires_at))
+
+
+@v1_public.get("/rooms/{room_id}/recordings/{sha}/bytes", summary="The bytes of a recording, for whoever holds an address that has not expired", tags=["rooms"],
+               responses={200: {"description": "the audio, with its media type"}, 403: {"description": "the address is expired, or for another object"}, 404: {"description": "the bytes are not here"}})
+def room_recording_bytes(room_id: str, sha: str, request: Request):
+    """The audio, to whoever carries a pass this node gave out minutes ago.
+
+    Public by necessity — the service reading it has no token of this node, and
+    that is the point of an address — and narrow by construction: the pass names
+    one object in one room and dies in minutes. It is the second half of
+    `POST …/address` for a node whose bytes are on a volume; where an object
+    store signs its own addresses, nobody comes here at all.
+    """
+    from fastapi.responses import Response
+
+    ref = sha if str(sha).startswith("sha256:") else f"sha256:{sha}"
+    given = str(request.query_params.get("pass") or "")
+    if not recordings_module.ADDRESSES.allows(given, ref, room_id):
+        raise HTTPException(
+            status_code=403,
+            detail="this address is expired, already past its minutes, or for "
+                   "another object: ask the room for another one")
+    data = ASSET_STORE.get(ref)
+    if data is None:
+        raise HTTPException(status_code=404, detail=f"{ref} is not here")
+    held = ASSET_STORE.head(ref) or {}
+    return Response(content=data,
+                    media_type=str(held.get("media_type") or "application/octet-stream"))
+
+
+class FeedbackIn(BaseModel):
+    """Un riscontro dal campo su una frase: ha funzionato, o no, e perché."""
+
+    phrase_id: str = ""
+    text: str = ""
+    language: str = ""
+    worked: Optional[bool] = None
+    note: str = ""
+    room: str = ""
+    tool: str = ""
+    engine: str = ""
+
+
+class FeedbackOut(BaseModel):
+    kept: bool
+    phrase_id: str = ""
+    phrase_known: bool = False
+    total: int = 0
+
+
+@v1.post("/phrasebook/feedback", summary="Say whether a phrase worked in the field", response_model=FeedbackOut, tags=["rooms"])
+def phrasebook_feedback(request: Request, body: FeedbackIn = Body(...)) -> FeedbackOut:
+    """What the field says about a phrase: it worked, or it did not, and why.
+
+    A phrase of the phrasebook is `proposed` until somebody has said it to a
+    microphone, in a real room, and seen whether the node understood. This is
+    where that comes back, and it is kept beside the phrases themselves rather
+    than in a room's graph: a phrase that fails is a fact about the vocabulary,
+    not about the excavation.
+
+    The identity is the token's — a feedback signed by nobody says nothing —
+    and the phrase may be one the node does not know: `phrase_known` says so
+    and the feedback is kept anyway, because a phrase somebody tried and the
+    node had never heard of is exactly the kind of thing the task force wants.
+    """
+    principal = authenticator.require_token(request)
+    who = None if principal.get("em_dev_mode") else identity_of(principal)
+    said = (body.phrase_id or "").strip()
+    if not said and not (body.text or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="a feedback names the phrase: its id (A21, or A21:it) or "
+                   "the words that were actually said")
+    known = phrasebook_module.phrase_known(said) if said else False
+    try:
+        feedback_module.add({
+            "phrase_id": said, "language": (body.language or "").strip(),
+            "text": body.text, "worked": body.worked, "note": body.note,
+            "room": (body.room or "").strip(), "orcid": who,
+            "tool": body.tool, "engine": body.engine})
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return FeedbackOut(kept=True, phrase_id=said, phrase_known=known,
+                       total=feedback_module.count())
+
+
+@v1.get("/phrasebook/feedback.csv", summary="The field's feedback on the phrasebook, as a CSV for the task force", tags=["rooms"],
+        responses={200: {"description": "a CSV: the phrasebook's columns plus the feedback's, with the ORCID and no names"}})
+def phrasebook_feedback_csv(request: Request):
+    """The phrasebook's columns plus the feedback's, ready for the task force.
+
+    **No names.** The person is their ORCID and nothing else: an iD is a public
+    identifier somebody chose, a name in a CSV travelling between four
+    institutions is another thing. Whoever needs the name resolves it.
+    """
+    from fastapi.responses import Response
+
+    authenticator.require_token(request)
+    try:
+        known = phrasebook_module.phrases()
+    except phrasebook_module.PhrasebookMissing:
+        known = []
+    return Response(content=feedback_module.as_csv(known),
+                    media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="phrasebook-feedback.csv"'})
+
+
+class ProposalsActIn(BaseModel):
+    """Una selezione di proposte, in un gesto solo."""
+
+    action: str = "confirm"
+    ids: Optional[List[str]] = None
+    gesture: str = ""
+
+
+@v1.post("/rooms/{room_id}/proposals", summary="Confirm a selection of proposals, or throw the rest away", response_model=OpsOut, tags=["rooms"])
+async def room_proposals_act(room_id: str, request: Request,
+                             body: ProposalsActIn = Body(...)) -> OpsOut:
+    """«Accept selected» and «Keep diary only», in one action.
+
+    A diary read back at the desk can produce a dozen proposals, and confirming
+    them one by one is not a review: it is twelve clicks that stop meaning
+    anything by the fourth. So: a selection, one gesture, one signature.
+
+    **The rule does not move.** Every write is still a proposal confirmed by a
+    person, every delicate one still needs an explicit gesture, and the author
+    of what lands is still whoever confirms. What changes is only how many
+    proposals one gesture may carry — and the gesture is checked against ALL of
+    them BEFORE any is taken, so a selection with one delicate operation in it
+    is refused whole instead of landing half.
+
+    `ids` left out means every proposal waiting in this room: that is what
+    «Keep diary only» sends, with `discard`.
+    """
+    _acl, room, role, who = await _acting_role(room_id, request)
+    if role is None or not role.can_write:
+        raise HTTPException(
+            status_code=403,
+            detail=f"confirming proposals in {room_id} takes editor or above")
+    action = (body.action or "").strip().lower()
+    if action not in ("confirm", "discard"):
+        raise HTTPException(status_code=400, detail="`action` is confirm or discard")
+    gesture = (body.gesture or "").strip().lower()
+    waiting = proposals_module.PROPOSALS.waiting(room_id)
+    chosen = ([p for p in waiting if p.get("id") in set(body.ids or [])]
+              if body.ids is not None else list(waiting))
+    missing = sorted(set(body.ids or []) - {str(p.get("id")) for p in chosen})
+    if missing:
+        raise HTTPException(
+            status_code=404,
+            detail=f"not waiting in this room: {', '.join(missing)} — they were "
+                   f"confirmed, discarded, or they expired")
+    if not chosen:
+        return OpsOut(applied=0, refused=[], kept=None)
+    if action == "confirm":
+        # IL GESTO CONTRO TUTTE, PRIMA DI PRENDERNE UNA: una selezione che
+        # contiene una delicata senza gesto esplicito si rifiuta intera, perché
+        # una conferma a metà è la cosa che non si può disfare.
+        for item in chosen:
+            refused = proposals_module.confirmation_refused(item, gesture)
+            if refused:
+                raise HTTPException(status_code=409, detail=refused)
+    applied, refused_ops, kept = 0, [], None
+    for item in chosen:
+        taken = proposals_module.PROPOSALS.take(room_id, str(item.get("id")))
+        if action == "discard":
+            continue
+        outcome = await mcp_module.apply_now(
+            room, mcp_module.confirmed_ops(taken, gesture), request=request,
+            who=who, graph_id=taken.get("graph_id") or "")
+        applied += int(outcome.get("applied") or 0)
+        refused_ops.extend(outcome.get("refused") or [])
+        kept = outcome.get("kept") or kept
+    return OpsOut(applied=applied, refused=refused_ops, kept=kept)
 
 
 @v1_public.post("/handoff/parse", summary="Read an «Open in…» link: which server, which room", tags=["rooms"])

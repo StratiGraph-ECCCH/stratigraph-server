@@ -1161,6 +1161,12 @@ is the complete one. The node console's own routes are told in
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |
 | `GET /open` | The web half of an «Open in…» link (an HTML page) *(rooms)* | — |
 | `POST /v1/handoff/parse` | Read an «Open in…» link: which server, which room *(rooms)* | — |
+| `GET /v1/rooms/{room_id}/recordings` | The recordings this room keeps, and what has been made of them *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/recordings/{sha}/address` | An address for this recording that expires *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/recordings/{sha}/bytes` | The bytes of a recording, for whoever holds an address that has not expired *(rooms)* | — |
+| `POST /v1/rooms/{room_id}/proposals` | Confirm a selection of proposals, or throw the rest away *(rooms)* | yes |
+| `POST /v1/phrasebook/feedback` | Say whether a phrase worked in the field *(rooms)* | yes |
+| `GET /v1/phrasebook/feedback.csv` | The field's feedback on the phrasebook, as a CSV for the task force *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
 | `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
 | `GET /v1/rooms` | The rooms you have a role in *(rooms)* | yes |

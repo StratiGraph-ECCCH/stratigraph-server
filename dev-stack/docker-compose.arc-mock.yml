@@ -1,0 +1,39 @@
+# IL FINTO ARC — un file suo, e non una riga del compose di base.
+#
+# Riunione T7.3 del 15 dicembre 2026: ARC dà i back end ASR (streaming e
+# offline, due servizi separati, entrambi Whisper) e porta le immagini nel
+# registry del progetto. Finché non esistono, questo finto fa provare il giro
+# intero: StratiField manda, il nodo dà l'indirizzo a scadenza, qualcosa
+# risponde con un testo e dei tempi.
+#
+# PERCHÉ UN FILE A PARTE e non un profilo nel compose di base: la strada delle
+# immagini (`docker-compose.images.yml`) promette un nodo che si accende SOLO
+# da immagini pubblicate, e due prove lo tengono fermo — nessun servizio che si
+# costruisce, nessun codice montato. Un finto che si costruisce da sorgente non
+# ha un'immagine pubblicata e non deve averla: non è un motore che qualcuno
+# possa usare, è un banco. Quindi sta fuori da quella strada, dietro un file che
+# si nomina apposta:
+#
+#     docker compose -f docker-compose.dev.yml -f docker-compose.arc-mock.yml \
+#            --profile arc up -d arc-asr-mock
+#
+# Doppia mandata: il file va nominato E il profilo va chiesto. Un finto acceso
+# per sbaglio è peggio di un servizio assente, perché fa passare una prova che
+# il vero non passerebbe. `GET :8099/health` dice `mock: true`.
+#
+# Il contratto che imita è in `docs/ARC-SPEECH-MOCK.md`, dichiarato provvisorio:
+# lo sostituisce la documentazione di ARC, attesa entro circa una settimana.
+
+services:
+
+  arc-asr-mock:
+    build:
+      context: ./arc-asr-mock
+    container_name: em-dev-arc-asr-mock
+    profiles: ["arc"]
+    environment:
+      # il testo che il finto rende: una frase del frasario, non un'invenzione
+      EM_MOCK_TEXT: "US 105 lunghezza 2.1 metri larghezza 1.4 metri marrone scuro compatta"
+    ports:
+      - "8099:8000"
+    restart: unless-stopped

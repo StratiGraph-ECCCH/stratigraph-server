@@ -144,7 +144,13 @@ def describe(environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         local_error = ""
     except (OSError, csv.Error, UnicodeDecodeError) as exc:
         local, local_error = 0, f"{ENV_LOCAL}: {exc}"
-    return {"version": str(cat.get("phrasebook_version") or ""),
+    try:
+        from .phrasebook_feedback import count as _feedback_count
+        feedback = _feedback_count(env)
+    except Exception:  # noqa: BLE001 — un riscontro illeggibile non chiude la porta
+        feedback = 0
+    return {"feedback": feedback,
+            "version": str(cat.get("phrasebook_version") or ""),
             "digest": str(cat.get("digest") or ""),
             "phrases": int((cat.get("phrases") or {}).get("count") or 0),
             "languages": list((cat.get("phrases") or {}).get("languages") or []),

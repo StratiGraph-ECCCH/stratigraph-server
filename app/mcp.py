@@ -341,6 +341,29 @@ def _tools() -> List[Dict[str, Any]]:
                                         "since": {"type": "string",
                                                   "description": "an ISO instant"}},
                          "required": ["room"]}},
+        {"name": "list_recordings",
+         "description": "The recordings this room keeps: mode (command or "
+                        "diary), who made each, the units it touches, and the "
+                        "transcriptions made from it with the engine of each. "
+                        "Reads; writes nothing.",
+         "annotations": {"readOnlyHint": True},
+         "inputSchema": {"type": "object", "properties": {"room": room},
+                         "required": ["room"]}},
+        {"name": "recording_address",
+         "description": "An address a transcription service can read one "
+                        "recording from, for a few minutes. Say which engine "
+                        "it is for: the release is written down. Reads; the "
+                        "engine never writes to the store.",
+         "annotations": {"readOnlyHint": True},
+         "inputSchema": {"type": "object",
+                         "properties": {"room": room,
+                                        "ref": {"type": "string",
+                                                "description": "sha256:<hex> of the audio"},
+                                        "engine": {"type": "string",
+                                                   "description": "which engine will read it"},
+                                        "seconds": {"type": "integer",
+                                                    "description": "how long it should live"}},
+                         "required": ["room", "ref"]}},
         {"name": "propose_operations",
          "description": "Propose graph operations for somebody in the room to "
                         "confirm. This does NOT change the study. Where the "
@@ -433,6 +456,20 @@ async def _tool_call(request: Request, name: str,
         await _room_for(room_id, request)
         return (await room_changes(room_id, request,
                                    str(args.get("since") or ""))).model_dump()
+
+    if name == "list_recordings":
+        await _room_for(room_id, request)
+        from .main import room_recordings
+        return (await room_recordings(room_id, request)).model_dump()
+
+    if name == "recording_address":
+        await _room_for(room_id, request)
+        from .main import AddressIn, room_recording_address
+        body = AddressIn(engine=str(args.get("engine") or ""),
+                         seconds=args.get("seconds"))
+        answer = await room_recording_address(
+            room_id, str(args.get("ref") or ""), request, body)
+        return answer.model_dump()
 
     if name == "list_proposals":
         await _room_for(room_id, request)
