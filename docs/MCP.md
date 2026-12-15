@@ -367,6 +367,13 @@ be transcribed. Where they sit on a volume (a field node) it is the node's own
 address, carrying a pass that expires. `signed_by` says which, because a client
 that cannot tell them apart will one day blame the wrong thing.
 
+The node's own address answers **`Range` requests** (`206`, `Content-Range`,
+and `Accept-Ranges: bytes` on every answer), so a long diary is read in pieces
+instead of being held whole in the memory of a field node. An eight-second
+command is sent in one go and nobody notices; an hour of dictation is a
+different animal. There is no `If-Range` to send: the address names a digest,
+and bytes with that digest are those bytes for good.
+
 Nothing of yours writes to the store. A corrected transcript comes back through
 the bucket's door, as a new version, with the person's token — the section
 above.

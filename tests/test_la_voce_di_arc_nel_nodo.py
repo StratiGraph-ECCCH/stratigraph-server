@@ -145,6 +145,50 @@ def test_un_indirizzo_scaduto_non_apre(client):
     assert client.get(url).status_code == 403
 
 
+def test_un_diario_lungo_si_legge_a_pezzi(client):
+    """Un'ora di diario non passa intera dalla memoria del nodo.
+
+    Il lettore chiede un pezzo per volta, come fa EMStudio con i `.3tz`: la
+    rotta risponde 206 con il pezzo giusto, dice quanto è grande il tutto, e
+    dichiara di saper rispondere a pezzi anche quando nessuno lo chiede.
+    """
+    ref = _deposita(client)
+    url = client.post(f"/v1/rooms/cantiere/recordings/{ref}/address",
+                      json={"seconds": 120}, headers=AUTH).json()["url"]
+
+    intero = client.get(url)
+    assert intero.status_code == 200
+    assert intero.headers["accept-ranges"] == "bytes"
+
+    pezzo = client.get(url, headers={"Range": "bytes=2-5"})
+    assert pezzo.status_code == 206, pezzo.text
+    assert pezzo.content == AUDIO[2:6]
+    assert pezzo.headers["content-range"] == f"bytes 2-5/{len(AUDIO)}"
+
+    coda = client.get(url, headers={"Range": "bytes=-3"})
+    assert coda.status_code == 206 and coda.content == AUDIO[-3:]
+
+
+def test_un_pezzo_fuori_dall_oggetto_si_dice(client):
+    ref = _deposita(client)
+    url = client.post(f"/v1/rooms/cantiere/recordings/{ref}/address",
+                      json={"seconds": 120}, headers=AUTH).json()["url"]
+    oltre = client.get(url, headers={"Range": f"bytes={len(AUDIO) + 10}-"})
+    assert oltre.status_code == 416
+    assert oltre.headers["content-range"] == f"bytes */{len(AUDIO)}"
+
+
+def test_un_pezzo_senza_indirizzo_non_si_prende(client):
+    """La scadenza vale anche per chi chiede un pezzo: il controllo viene
+    prima, e un lasciapassare morto non apre nemmeno il primo chilobyte."""
+    ref = _deposita(client)
+    url = client.post(f"/v1/rooms/cantiere/recordings/{ref}/address",
+                      json={"seconds": 30}, headers=AUTH).json()["url"]
+    for lasciapassare in recordings_module.ADDRESSES._passes.values():
+        lasciapassare.expires_at = 0.0
+    assert client.get(url, headers={"Range": "bytes=0-9"}).status_code == 403
+
+
 def test_l_indirizzo_vuole_byte_che_ci_sono(client):
     _deposita(client)
     manca = client.post(f"/v1/rooms/cantiere/recordings/sha256:{'c' * 64}/address",

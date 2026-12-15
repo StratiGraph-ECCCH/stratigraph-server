@@ -8126,7 +8126,7 @@ async def room_recording_address(room_id: str, sha: str, request: Request,
 
 
 @v1_public.get("/rooms/{room_id}/recordings/{sha}/bytes", summary="The bytes of a recording, for whoever holds an address that has not expired", tags=["rooms"],
-               responses={200: {"description": "the audio, with its media type"}, 403: {"description": "the address is expired, or for another object"}, 404: {"description": "the bytes are not here"}})
+               responses={200: {"description": "the audio, with its media type"}, 206: {"description": "the piece a `Range` asked for"}, 403: {"description": "the address is expired, or for another object"}, 404: {"description": "the bytes are not here"}, 416: {"description": "that range is not in this object"}})
 def room_recording_bytes(room_id: str, sha: str, request: Request):
     """The audio, to whoever carries a pass this node gave out minutes ago.
 
@@ -8145,12 +8145,42 @@ def room_recording_bytes(room_id: str, sha: str, request: Request):
             status_code=403,
             detail="this address is expired, already past its minutes, or for "
                    "another object: ask the room for another one")
-    data = ASSET_STORE.get(ref)
-    if data is None:
+    held = ASSET_STORE.head(ref)
+    if held is None:
         raise HTTPException(status_code=404, detail=f"{ref} is not here")
-    held = ASSET_STORE.head(ref) or {}
-    return Response(content=data,
-                    media_type=str(held.get("media_type") or "application/octet-stream"))
+    media_type = str(held.get("media_type") or "application/octet-stream")
+    size = int(held.get("size") or 0)
+    headers = {"Accept-Ranges": "bytes"}
+
+    # A PEZZI, PERCHÉ UN DIARIO È LUNGO (15 dic 2026). Un comando di otto
+    # secondi si manda intero senza pensarci; un'ora di diario letta tutta in
+    # memoria a ogni richiesta è un nodo da campo che si ferma. I pezzi c'erano
+    # già: `read_range` è in tutti e quattro i magazzini e `_byte_range` è lo
+    # stesso lettore che la rotta degli asset usa per i `.3tz` letti dalla
+    # coda. Qui non c'è `If-Range` perché non serve: l'indirizzo nomina un
+    # digest, e byte con quel digest sono quei byte per sempre.
+    wanted = _byte_range(request.headers.get("range"), size)
+    if wanted == "416":
+        return Response(status_code=416, media_type=media_type,
+                        headers={**headers, "Content-Range": f"bytes */{size}"})
+    if wanted is not None:
+        start, end = wanted
+        reader = getattr(ASSET_STORE, "read_range", None)
+        if reader is not None:
+            part = reader(ref, start, end - start + 1)
+        else:                               # un magazzino che non sa saltare
+            whole = ASSET_STORE.get(ref)
+            part = None if whole is None else whole[start:end + 1]
+        if part is None:
+            raise HTTPException(status_code=404, detail=f"{ref} is not here")
+        return Response(content=part, status_code=206, media_type=media_type,
+                        headers={**headers,
+                                 "Content-Range": f"bytes {start}-{end}/{size}"})
+
+    data = ASSET_STORE.get(ref)
+    if data is None:                        # sparito fra la testa e adesso
+        raise HTTPException(status_code=404, detail=f"{ref} is not here")
+    return Response(content=data, media_type=media_type, headers=headers)
 
 
 class FeedbackIn(BaseModel):
