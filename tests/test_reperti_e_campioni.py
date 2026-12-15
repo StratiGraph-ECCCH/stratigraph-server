@@ -166,3 +166,23 @@ def test_un_sacchetto_senza_contenitore_si_rifiuta(client, node, whoever):
                      area="B", count=12)
     assert err is True and "container" in told["said"]
     assert node["proposals"].waiting("scavo") == []
+
+
+def test_un_RSF_non_dice_se_e_stato_prelevato(client, node, whoever):
+    """Un RSF è immobile per definizione: «rimesso intenzionalmente in un'unità
+    stabile». Prelevarlo vorrebbe dire smontare il muro, e lo stato di recupero
+    è di un oggetto mobile. Notare un blocco murato resta un'osservazione da
+    trincea come le altre (E.D., 15 dic 2026): l'RSF si registra, la
+    contraddizione no."""
+    whoever(CARLA)
+    told, err = call(client, "record_find", room="scavo", kind="RSF", number="F040",
+                     unit="2301", area="B", object="rocchio di colonna murato",
+                     recovery_state="lifted")
+    assert err is True and "oggetto mobile" in told["said"]
+    assert node["proposals"].waiting("scavo") == []
+
+    ok, err = call(client, "record_find", room="scavo", kind="RSF", number="F040",
+                   unit="2301", area="B", object="rocchio di colonna murato")
+    assert err is False, ok.get("said")
+    nati = {o["node"]["id"]: o["node"] for o in ops_waiting(node) if o["op"] == "add_node"}
+    assert nati["F040"]["node_type"] == "RSF"

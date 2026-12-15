@@ -653,6 +653,16 @@ def _plan_sampling(plan: Plan, name: str, args: Dict[str, Any], cat: Dict[str, A
     if recovery and recovery not in sampling_tools.RECOVERY_STATES:
         raise ToolRefusal("a find is left in situ or lifted: "
                           + ", ".join(sampling_tools.RECOVERY_STATES))
+    # LO STATO DI RECUPERO È DI UN OGGETTO MOBILE. Un RSF è immobile per
+    # definizione — rimesso intenzionalmente in un'unità stabile, uno spolium in
+    # un muro —, e «RSF, prelevato» è una frase che il datamodel dichiara
+    # impossibile. La libreria oggi non lo impedisce (`set_recovery_state`
+    # controlla la parola, non la classe): finché l'invariante non sta là, sta
+    # qui, dove qualcuno lo direbbe.
+    if recovery and kind == "RSF":
+        raise ToolRefusal("un RSF è fisso dov'è — rimesso intenzionalmente in "
+                          "un'unità stabile —, quindi non si dice né in situ né "
+                          "prelevato: lo stato di recupero è di un oggetto mobile")
     measurements = str(args.get("measurements") or "").strip()
     conservation = str(args.get("conservation_state") or "").strip()
     described = str(args.get("object") or "").strip()
