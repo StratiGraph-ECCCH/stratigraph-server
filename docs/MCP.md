@@ -262,8 +262,8 @@ The person confirms with `confirm_proposal` on the surface, or with
 `POST /v1/rooms/{room}/proposals/{id}` and `{"action": "confirm", "gesture":
 "touch"}`. **The author of what is written is whoever confirms**, taken from
 their token. The operations then go the way every write of the node goes, and
-each carries `via: mcp`, the model declared, the tool, the `source`, and the
-gesture that confirmed it (`confirmed_with`).
+each carries `via: mcp`, the model declared, the tool, its `provenance`, and
+the gesture that confirmed it (`confirmed_with`).
 
 A proposal nobody confirms expires after seven days.
 
@@ -289,11 +289,21 @@ manager has turned direct writing on (`PUT /v1/rooms/{room}/mcp`). The generic
 `apply_operations` refuses them and names `propose_operations` instead, which
 marks the proposal delicate.
 
-## The `source` field
+## The `source` argument, the `provenance` written
 
-An operation that comes from a recording carries `source`, beside `via` and
-`model`. It is written in the room's register with the operation, and it is how
-the operations to review are found when a transcript is corrected.
+An operation that comes from a recording carries its provenance, beside `via`
+and `model`. It is written in the room's register with the operation, and it is
+how the operations to review are found when a transcript is corrected.
+
+**Two words for the two sides, and the difference matters.** The client sends
+it as the `source` argument of a tool, as in the example below. The node writes
+it into the operation under **`provenance`** — because `source` is already a
+word an operation owns: on an `add_edge` it is where the edge starts. Stamping
+the provenance there overwrote the origin of every edge a spoken command made,
+which is how a unit created with its area stopped belonging to it (measured on
+StratiField's bench, 15 December 2026). Operations written before that day
+carry the stamp in `source`; they are read as provenance and never rewritten,
+and an edge among them has no origin to give back.
 
 | Key | What it holds |
 | --- | --- |
@@ -312,6 +322,16 @@ the operations to review are found when a transcript is corrected.
                "source": {"object": "sha256:ab…", "start": 12.5, "end": 15.0,
                           "transcript_version": "v1", "engine": "arc-asr",
                           "path": "llm", "phrase": "A53"}}}
+```
+
+An edge carries its provenance like a node: a relation said out loud is told by
+somebody too.
+
+```json
+{"op": "add_edge", "id": "US105__is_in_location__B", "edge_type": "is_in_location",
+ "source": "US105", "target": "B", "via": "mcp", "tool": "create_unit",
+ "provenance": {"object": "sha256:ab…", "start": 2.0, "end": 4.5,
+                "path": "rules", "phrase": "A11:it"}}
 ```
 
 The node checks the shape: a digest, seconds that are not negative and an end

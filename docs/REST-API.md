@@ -1077,7 +1077,8 @@ tools of the field — `create_unit`, `describe_unit`, `add_relation`,
 of stratigraph-templates, with a risk class and a sentence to read back. They
 always propose; delicate operations are never written directly and are
 confirmed with an explicit gesture; an operation that came from a recording
-carries `source`. All of it is in [The field tools on the node's MCP
+carries its `provenance` (sent as the `source` argument, written under a word
+of its own, so that an edge keeps the `source` that says where it starts). All of it is in [The field tools on the node's MCP
 surface](MCP.md).
 
 **What it does not do.** It does not plan and it does not interpret: the verbs

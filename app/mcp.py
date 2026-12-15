@@ -141,6 +141,23 @@ SOURCE_KEYS = ("object", "start", "end", "transcript_version", "engine", "path",
 #: who interpreted what was said: the rules of the phrasebook, or a model
 SOURCE_PATHS = ("rules", "llm")
 
+#: THE KEY THE PROVENANCE IS WRITTEN UNDER, and why it is not `source`.
+#:
+#: An operation is a flat object, and `source` is already a word in that
+#: vocabulary: on an `add_edge` it is WHERE THE EDGE STARTS
+#: (`family_tools._edge_op`). Stamping the provenance of a recording into
+#: `source` therefore overwrote the origin of every edge a spoken command
+#: produced — measured on StratiField's bench on 15 December 2026: a unit
+#: created with its area no longer belonged to that area, and the relation said
+#: next answered «there is no unit 105 in area B».
+#:
+#: It is the same collision `app/wire.py` describes between the envelope's
+#: `source` and an edge's, cured there by giving each vocabulary its own room.
+#: The cure is the same one layer down: provenance travels under a word that
+#: belongs to nothing else, for nodes and for edges alike — a relation said out
+#: loud carries its source as much as a unit does.
+PROVENANCE = "provenance"
+
 
 def _source_or_refuse(raw: Any) -> Dict[str, Any]:
     """`source`, checked: where an operation that came from a recording came
@@ -213,16 +230,19 @@ def _source_or_refuse(raw: Any) -> Dict[str, Any]:
 def _stamped(ops: List[Dict[str, Any]], model: str,
              source: Optional[Dict[str, Any]] = None,
              tool: str = "") -> List[Dict[str, Any]]:
-    """`via: mcp`, the model if the client declared one, and `source` when the
-    operation came from a recording. The author is NOT set here:
-    `apply_from_connector` takes it from the token, which is the whole point."""
+    """`via: mcp`, the model if the client declared one, and the provenance when
+    the operation came from a recording. The author is NOT set here:
+    `apply_from_connector` takes it from the token, which is the whole point.
+
+    The provenance goes under :data:`PROVENANCE` and never under `source`,
+    which an edge already owns."""
     out = []
     for one in ops:
         entry = dict(one, via=VIA)
         if model:
             entry["model"] = model
         if source:
-            entry["source"] = dict(source)
+            entry[PROVENANCE] = dict(source)
         if tool:
             entry["tool"] = tool
         out.append(entry)
@@ -692,7 +712,12 @@ def _from_recording(room, room_id: str, args: Dict[str, Any],
     version = str(args.get("transcript_version") or "").strip()
 
     def same(op: Dict[str, Any]) -> bool:
-        src = op.get("source") if isinstance(op.get("source"), dict) else {}
+        # `provenance` today; a DICT in `source` is a row written before 15 Dec
+        # 2026, when the stamp still landed on the edge's own word. Read, never
+        # rewritten: the registers stay as they were.
+        src = op.get(PROVENANCE)
+        if not isinstance(src, dict):
+            src = op.get("source") if isinstance(op.get("source"), dict) else {}
         return src.get("object") == ref and (
             not version or str(src.get("transcript_version") or "") == version)
 

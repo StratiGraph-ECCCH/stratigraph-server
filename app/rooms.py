@@ -206,6 +206,36 @@ class Member:
         return entry
 
 
+def _provenance_is_not_an_origin(op: Dict[str, Any], room_id: str = "") -> Dict[str, Any]:
+    """Una riga scritta prima del 15 dicembre 2026, letta per quello che dice.
+
+    Fino a quel giorno la provenienza di una registrazione veniva timbrata
+    sulla chiave `source` di ogni operazione, e `source` su un arco è **da dove
+    parte**: quegli archi, nel registro, portano un oggetto al posto di un id.
+
+    Qui si riconosce il caso — un `source` che è un dizionario non è mai
+    l'origine di un arco — e lo si legge come provenienza, lasciando l'arco
+    senza origine: è la verità di quella riga, e un'origine inventata sarebbe
+    peggio del buco. Lo si dice anche nel log, così chi guarda un registro
+    vecchio sa perché quell'arco non si ricollega.
+
+    Il registro sul disco resta com'era: si corregge alla lettura, mai
+    riscrivendo — la stessa regola delle righe che non dicevano il loro grafo
+    (`Room.replay_entry`, B2).
+    """
+    sorgente = op.get("source")
+    if not isinstance(sorgente, dict):
+        return op
+    letta = dict(op)
+    letta.pop("source", None)
+    letta.setdefault("provenance", dict(sorgente))
+    if str(op.get("op") or "") in ("add_edge", "remove_edge"):
+        log.warning("the room %s has an old operation whose edge lost its "
+                    "origin to a provenance stamp: %s", room_id or "?",
+                    op.get("id") or op.get("edge_type") or "an edge")
+    return letta
+
+
 class Room:
     """One study, live.
 
@@ -491,7 +521,8 @@ class Room:
         che è dove il replay di allora l'avrebbe messa. Ricostruito alla
         lettura e non riscritto: il registro sul disco resta com'era.
         """
-        body = {k: v for k, v in row.items() if k != "graph_id"}
+        body = _provenance_is_not_an_origin(
+            {k: v for k, v in row.items() if k != "graph_id"}, self.room_id)
         graph_id = row.get("graph_id")
         if graph_id:
             return body, str(graph_id)

@@ -9,8 +9,9 @@ Le regole difese qui sono di E.D., 13 dicembre 2026:
 3. le operazioni delicate (cambiare un valore scritto, togliere un rapporto,
    cancellare un'unità) non sono mai dirette, nemmeno con la scrittura diretta
    accesa, e la conferma dichiara un gesto esplicito — non la voce;
-4. `source` viaggia con l'operazione accanto a `via` e `model`, e ritrova le
-   operazioni nate da una registrazione;
+4. la provenienza viaggia con l'operazione accanto a `via` e `model` (sotto
+   `provenance` dal 15 dic 2026: `source`, su un'operazione, è di un arco) e
+   ritrova le operazioni nate da una registrazione;
 5. i controlli vengono prima della proposta;
 6. F05 e F06 sono dichiarati e non disponibili, con la ragione nella risposta;
 9. il nodo dichiara in `/v1/node` la versione del frasario e le famiglie;
@@ -453,7 +454,8 @@ def test_la_proposta_porta_source_e_la_conferma_lo_scrive_nel_registro(
     confirm(client, told["proposed"], gesture="voice")
     op = seen["ops"][0]
     assert op["via"] == "mcp" and op["model"] == "ministral-3:8b"
-    assert op["source"]["start"] == 12.5 and op["source"]["path"] == "llm"
+    # la provenienza ha una parola sua: `source`, su un'operazione, è di un arco
+    assert op["provenance"]["start"] == 12.5 and op["provenance"]["path"] == "llm"
     assert op["tool"] == "interpret_unit" and op["confirmed_with"] == "voice"
     # …e la registrazione ritrova quello che ha prodotto
     found, err = call(client, "operations_from_recording", room="scavo", object=REC)
