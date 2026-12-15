@@ -506,6 +506,47 @@ def _sampling_source(section: Dict[str, Any], cat: Dict[str, Any],
     return unit.id, unit.name
 
 
+#: I tipi di nodo che in EM sono un autore. **Nodi EM, non CIDOC generici**:
+#: il grafo di lavoro porta le classi del linguaggio (`AuthorNode`,
+#: `AuthorAINode`), e `E21 Person` è quello che la proiezione RDF ne fa — la
+#: strategia «registro completo, nodi pochi» vale qui come altrove. Un E21
+#: scritto nel grafo sarebbe un'ontologia di passaggio dentro i dati di lavoro.
+AUTHOR_TYPES = ("author", "author_ai")
+
+
+def _author_or_refuse(nodes: Dict[str, Dict[str, Any]], said: str) -> Dict[str, Any]:
+    """Chi ha fatto il prelievo, fra gli autori di questa stanza.
+
+    Si cerca per id, per nome e per ORCID, perché sul campo si dice il nome e
+    nella scheda si scrive l'ORCID. **Quello che non si fa è lasciar cadere il
+    nome in silenzio**: se chi ha prelevato il campione non è un autore che
+    questa stanza conosce, lo strumento lo dice invece di scrivere un campione
+    senza mano — un dato che sparisce fra una frase detta e una scheda scritta
+    è peggio di un rifiuto, perché nessuno lo cerca.
+    """
+    wanted = said.strip()
+    for node in nodes.values():
+        if str(node.get("node_type") or "") not in AUTHOR_TYPES:
+            continue
+        data = node.get("data") if isinstance(node.get("data"), dict) else {}
+        if wanted in (str(node.get("id")), str(node.get("name") or "").strip(),
+                      str(data.get("orcid") or "").strip()):
+            return node
+        if str(node.get("name") or "").strip().lower() == wanted.lower():
+            return node
+    known = sorted(str(n.get("name") or n.get("id"))
+                   for n in nodes.values()
+                   if str(n.get("node_type") or "") in AUTHOR_TYPES)
+    raise ToolRefusal(
+        f"«{said}» non è un autore di questa stanza, e un campione senza la "
+        f"mano che l'ha prelevato perde proprio quello che stavi dicendo: "
+        f"nominalo col suo ORCID"
+        + (f", o con uno di questi — {', '.join(known)}" if known else
+           " (in questa stanza non ce n'è ancora nessuno)")
+        + ". Oppure lascia la casella vuota.",
+        authors=known)
+
+
 def _quantity(args: Dict[str, Any], what: str) -> Optional[Tuple[float, str]]:
     value = args.get(what)
     if value in (None, ""):
@@ -544,8 +585,9 @@ def _plan_sampling(plan: Plan, name: str, args: Dict[str, Any], cat: Dict[str, A
         _free_number(nodes, number, "sample")
         wanted = {source_id}
         taken_by = []
-        author = _named_node(nodes, args.get("taken_by") or "")
-        if author is not None:
+        said_author = str(args.get("taken_by") or "").strip()
+        if said_author:
+            author = _author_or_refuse(nodes, said_author)
             taken_by = [str(author.get("id"))]
             wanted.add(str(author.get("id")))
         analysis = []

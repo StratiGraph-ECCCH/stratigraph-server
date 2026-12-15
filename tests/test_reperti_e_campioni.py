@@ -186,3 +186,32 @@ def test_un_RSF_non_dice_se_e_stato_prelevato(client, node, whoever):
     assert err is False, ok.get("said")
     nati = {o["node"]["id"]: o["node"] for o in ops_waiting(node) if o["op"] == "add_node"}
     assert nati["F040"]["node_type"] == "RSF"
+
+
+def test_chi_ha_prelevato_si_dice_o_si_rifiuta(client, node, whoever):
+    """Un nome che sparisce fra la frase detta e la scheda scritta è peggio di
+    un rifiuto, perché nessuno lo cerca. E l'autore è un NODO EM (`author`),
+    non un E21 generico: il CIDOC è quello che ne fa la proiezione."""
+    whoever(CARLA)
+    told, err = call(client, "record_sample", room="scavo", number="S050",
+                     unit="2301", area="B", taken_by="Giulia")
+    assert err is True and "non è un autore di questa stanza" in told["said"]
+    assert node["proposals"].waiting("scavo") == []
+
+    # con un autore che la stanza conosce, il campione porta la sua mano
+    from app import ws as ws_module
+    documento = node["store"].get("scavo")
+    documento["graphs"]["scavo"]["nodes"].append(
+        {"id": "aut-giulia", "node_type": "author", "name": "Giulia Chellini",
+         "data": {"orcid": "0000-0002-1825-0097"}})
+    node["store"].put("scavo", documento)
+    ws_module.ROOMS.forget("scavo")
+    for detto in ("Giulia Chellini", "0000-0002-1825-0097"):
+        ok, err = call(client, "record_sample", room="scavo",
+                       number=f"S05{detto[-1]}", unit="2301", area="B",
+                       taken_by=detto)
+        assert err is False, ok.get("said")
+        archi = [(o["source"], o["edge_type"], o["target"])
+                 for p in node["proposals"].waiting("scavo") for o in p["ops"]
+                 if o["op"] == "add_edge"]
+        assert any(e[1] == "has_author" and e[2] == "aut-giulia" for e in archi)

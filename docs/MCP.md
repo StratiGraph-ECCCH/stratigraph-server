@@ -459,6 +459,12 @@ node's ordinary operations. So the refusals are the library's too, in its own
 words — a sample from a virtual unit is refused there, where the datamodel
 lives, and the sentence travels back whole.
 
+**Who took the sample is an author of this room**, named by their ORCID or by
+their name, and the tool refuses a name it does not know rather than writing a
+sample with no hand behind it: a name that falls between a sentence said and a
+record written is worse than a refusal, because nobody looks for it. The author
+is an EM node (`author`); `E21 Person` is what the RDF projection makes of it.
+
 A quantity said **not measured** stays empty and is written in the
 observations: an empty box and a box that says «not measured» are two different
 statements, and the second is the one an archaeologist meant.
