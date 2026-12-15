@@ -82,6 +82,22 @@ models:
     size_class: small
     note: da misurare sul banco europeo prima di validarlo
 
+  # LA PIATTAFORMA DI PSNC (E.D., 15 dicembre 2026). Il LiteLLM di PSNC è
+  # compatibile OpenAI: https://llm.hpc.pcss.pl/v1, chiave nel segreto del nodo
+  # EM_MODEL_KEY_PSNC (mai qui). È `partner`: infrastruttura del progetto, quindi
+  # sovrana appena qualcuno la valida — fino ad allora offerta e segnalata.
+  # Il 15 dic la piattaforma esponeva 22 modelli; qui entra solo quello del
+  # banco europeo per l'istituzionale. Le famiglie Qwen restano fuori (E.D.,
+  # 30 nov 2026), anche se PSNC le serve.
+  - id: Mistral-Small-3.2:24b
+    roles: [sheet_and_commands, translation, long_reasoning]
+    runs_at: partner
+    provider: psnc
+    endpoint: https://llm.hpc.pcss.pl/v1
+    licence: Apache-2.0
+    size_class: medium
+    note: servito da PSNC (vLLM dietro LiteLLM, mistralai/Mistral-Small-3.2-24B-Instruct-2506); da misurare sul banco europeo prima di validarlo
+
   # WHAT A VALIDATED ENTRY LOOKS LIKE. Uncomment it, with your own iD and the
   # runtime you measured it with, the day you have measured it.
   # - id: mistral-small3.2:24b

@@ -936,6 +936,10 @@ services:
       # sviluppatore (`host.docker.internal`): un dev stack non scarica
       # cinque gigabyte per dimostrare che una catena funziona.
       EM_MODELS_FILE: "/srv/em-node/models.yaml"
+      # La chiave della piattaforma di PSNC (15 dic 2026): dal `.env.dev`, vuota se
+      # manca — allora la voce `provider: psnc` del manifesto risponde che non c'è
+      # la chiave, invece di far partire il dev stack con un errore.
+      EM_MODEL_KEY_PSNC: "${EM_MODEL_KEY_PSNC:-}"
       EM_NODE_NAME: "${EM_NODE_NAME:-}"
       # che nodo è (app/node_kind.py): personal | field | institutional
       EM_NODE_KIND: "${EM_NODE_KIND:-field}"
