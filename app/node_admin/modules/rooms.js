@@ -242,6 +242,13 @@ export function openRoom(room, space, root, { operator = true, onClose = null } 
       // `rooms_ui/`, mentre la rotta è rimasta: lo chiedeva Enzo Cocca il 30
       // novembre, che da pyArchInit vedeva i cambiamenti e dal nodo no.
       ["changes", t("rooms.tab.changes"), (b) => tabChanges(b, room)],
+      // LE PORTE, subito dopo quello che è successo: chi apre una stanza o
+      // guarda che cosa è cambiato, o la vuole aprire da qualche parte. Il
+      // contratto esiste dal 4 settembre (`app/handoff.py`) e la pagina che lo
+      // usava è caduta il 12 novembre con `rooms_ui/`: da allora la rotta
+      // rispondeva a nessuno (E.D., 18 dic 2026: «vorrei poter lanciare anche
+      // gli altri tool, e scegliere desktop o web»).
+      ["open", t("rooms.tab.open"), (b) => tabOpen(b, room)],
       ["people", t("rooms.tab.people"), (b, d) => tabPeople(b, d, room, manage)],
       ["invites", t("rooms.tab.invites"), (b, d) => tabInvites(b, d, room, manage)],
       ["vis", t("rooms.tab.visibility"), (b, d) => tabVisibility(b, d, room, manage)],
@@ -249,6 +256,57 @@ export function openRoom(room, space, root, { operator = true, onClose = null } 
       (operator || manage) ? ["life", t("rooms.tab.lifecycle"), (b, d) => tabLife(b, d, room, operator)] : null,
     ].filter(Boolean),
   });
+}
+
+
+/** APRIRE LA STANZA IN UNO STRUMENTO.
+ *
+ * Non c'è niente da decidere qui: il nodo risponde, per ogni strumento, con le
+ * porte che quello strumento ha davvero (`GET /v1/rooms/{id}/open`). Tre fatti
+ * diversi, e la pagina li dice diversi invece di disegnare tre bottoni uguali:
+ *
+ *   `scheme`   il programma registra `stratigraph://` — gli si passa il link
+ *   `paste`    c'è un programma e NON registra lo schema: il link si copia e
+ *              si incolla là dentro. È un'altra azione, e un bottone che
+ *              promettesse di aprire Blender mentirebbe
+ *   `browser`  lo strumento ha una versione web su questo nodo
+ *   `web`      la pagina di questo server che si spiega da sola, per tutti
+ *
+ * Quello che il nodo non può sapere è se su QUESTA macchina il programma sia
+ * installato: seguire lo schema è l'unica prova, e quando non succede niente
+ * resta la riga che dice dove si scarica.
+ */
+async function tabOpen(body, room) {
+  const id = encodeURIComponent(room.room_id);
+  let told = null;
+  try { told = await api.get(`/rooms/${id}/open`); }
+  catch (error) {
+    body.innerHTML = `<p class="k-note bad">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  const tools = Object.entries(told.tools || {});
+  if (!tools.length) {
+    body.innerHTML = `<p class="k-note">${escapeHtml(t("rooms.open.none"))}</p>`;
+    return;
+  }
+  const porta = (href, text, kind = "") =>
+    `<a class="k-btn ${kind}" href="${escapeHtml(href)}" ${/^https?:/i.test(href) ? 'target="_blank" rel="noopener"' : ""}>${escapeHtml(text)}</a>`;
+  body.innerHTML = `
+    <div class="k-list">${tools.map(([name, door]) => {
+      const bottoni = [
+        door.scheme ? porta(door.scheme, t("rooms.open.desktop"), "pri") : "",
+        door.browser ? porta(door.browser, t("rooms.open.browser")) : "",
+        door.paste ? `<button type="button" class="k-btn" data-copy="${escapeHtml(door.paste)}">${escapeHtml(t("rooms.open.copy"))}</button>` : "",
+        door.web ? porta(door.web, t("rooms.open.page")) : "",
+      ].filter(Boolean).join(" ");
+      return `<div class="k-li"><div><b>${escapeHtml(door.label || name)}</b>
+        <small>${escapeHtml(door.note || "")}</small></div><div class="k-actions">${bottoni}</div></div>`;
+    }).join("")}</div>
+    <p class="k-note">${escapeHtml(told.note || "")}</p>`;
+  body.querySelectorAll("button[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast(t("rooms.open.copied")); }
+    catch { toast(b.dataset.copy); }
+  }));
 }
 
 //: Quante unità toccate si disegnano. Duecento righe sono una parete, e una

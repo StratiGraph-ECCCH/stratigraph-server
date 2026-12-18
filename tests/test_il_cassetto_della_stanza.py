@@ -62,3 +62,26 @@ def test_il_campo_dice_che_cosa_accetta():
     i18n = _read("i18n.js")
     assert '"rooms.people.placeholder": "a name, an ORCID, or a group id"' in i18n
     assert '"rooms.people.placeholder": "un nome, un ORCID o l\'id di un gruppo"' in i18n
+
+
+def test_le_porte_verso_gli_strumenti_sono_nel_cassetto():
+    """Il contratto `stratigraph://open` esiste dal 4 settembre 2026, e dal 12
+    novembre nessuna pagina lo chiedeva più: la pagina che disegnava le porte è
+    caduta con `rooms_ui/` e il cassetto non le aveva riprese."""
+    js = _read("modules/rooms.js")
+    assert "/open`" in js and "tabOpen" in js
+    assert '"open", t("rooms.tab.open")' in js
+    # tre fatti diversi, detti diversi: si apre, si incolla, si va nel browser
+    for door in ("door.scheme", "door.browser", "door.paste", "door.web"):
+        assert door in js, door
+
+
+def test_quello_che_non_si_apre_non_si_promette():
+    """EMtools non registra lo schema: il suo link si copia e si incolla, e la
+    frase lo dice invece di travestirlo da «apri»."""
+    i18n = _read("i18n.js")
+    assert '"rooms.open.copy": "Copia il collegamento"' in i18n
+    assert "Open room from link" in i18n
+    for chiave in ("rooms.tab.open", "rooms.open.desktop", "rooms.open.browser",
+                   "rooms.open.page", "rooms.open.none", "rooms.open.copied"):
+        assert i18n.count(f'"{chiave}"') == 2, chiave
