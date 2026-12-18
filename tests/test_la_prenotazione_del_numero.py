@@ -310,6 +310,11 @@ def test_il_server_prenota_e_non_crea_unita(client, stanza, chi):
     prima = client.get(f"/v1/rooms/{ROOM}/document", headers=HEAD).json()
     _chiedi(client, action="next", kind="US", area="1")
     dopo = client.get(f"/v1/rooms/{ROOM}/document", headers=HEAD).json()
+    # `taken_at` dice l'ora in cui la lettura e' stata fatta, non una cosa
+    # dello studio: due letture a cavallo di un secondo la scrivono diversa, e
+    # la prova fallirebbe per il tempo invece che per la prenotazione.
+    prima.pop("taken_at", None)
+    dopo.pop("taken_at", None)
     assert prima == dopo, "una prenotazione non tocca lo studio"
 
 
