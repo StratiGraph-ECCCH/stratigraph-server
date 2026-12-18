@@ -341,10 +341,43 @@ async function tabChanges(body, room) {
   await paint("day");
 }
 
+//: CHI C'È NEL NODO, per offrirlo invece di farlo digitare. `GET /v1/people`
+//: senza `ids` è l'elenco di chi questo nodo conosce — nome e iD — e serve
+//: esattamente a questo: «li cerco solo per ORCID, invece vorrei poterli
+//: cercare anche per nome» (E.D., 18 dic 2026). Un nome si digita, un iD si
+//: copia: chiedere l'iD a chi condivide una stanza con un collega è chiedergli
+//: di andarlo a cercare altrove.
+//:
+//: Letto una volta per apertura del pannello, e se il nodo non risponde il
+//: campo resta quello di prima: un elenco che manca non deve togliere la via
+//: che c'era.
+async function knownPeople() {
+  try { return ((await api.get("/people")).people || []).filter((x) => x.orcid); }
+  catch { return []; }
+}
+
+//: Da quello che è stato scritto nel campo all'iD, o al gruppo.
+//:
+//: L'ordine conta. Un iD è un iD. Un nome che il nodo conosce, scritto per
+//: intero e senza ambiguità, è quella persona. Tutto il resto è l'id di un
+//: gruppo, che è il significato che quel campo aveva già — e questa è la
+//: ragione per cui un nome ambiguo non diventa «il primo che capita»: con due
+//: Giulia nel nodo, scegliere per conto di chi scrive è peggio che chiedere.
+export function resolveWho(said, people) {
+  const text = String(said || "").trim();
+  if (/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/i.test(text)) return { kind: "person", id: text };
+  const wanted = text.toLowerCase();
+  const hits = (people || []).filter((x) => String(x.name || "").trim().toLowerCase() === wanted);
+  if (hits.length === 1) return { kind: "person", id: hits[0].orcid };
+  if (hits.length > 1) return { kind: "ambiguous", id: "", hits };
+  return { kind: "group", id: text };
+}
+
 async function tabPeople(body, drawerCtl, room, manage) {
   const id = encodeURIComponent(room.room_id);
   let members = null;
   try { members = await api.get(`/rooms/${id}/members`); } catch { members = null; }
+  const people = manage ? await knownPeople() : [];
   const owner = members?.owner ?? room.owner;
   const rows = [];
   if (owner) rows.push({ kind: "p", id: owner, role: "owner" });
@@ -367,7 +400,9 @@ async function tabPeople(body, drawerCtl, room, manage) {
       return `<div class="k-li"><div><b>${escapeHtml(x.kind === "g" ? t("rooms.people.group") + x.id : x.id)}</b>
         <small>${escapeHtml(x.kind === "g" ? t("rooms.people.team") : "ORCID")}</small></div>${sel}</div>`;
     }).join("") || `<div class="k-li"><span class="k-faint">${escapeHtml(t("rooms.people.none"))}</span></div>`}</div>
-    ${manage ? `<div class="k-form"><input id="k-add" placeholder="${escapeHtml(t("rooms.people.placeholder"))}">
+    ${manage ? `<div class="k-form"><input id="k-add" list="k-who" autocomplete="off" placeholder="${escapeHtml(t("rooms.people.placeholder"))}">
+      <datalist id="k-who">${people.map((x) =>
+        `<option value="${escapeHtml(x.name || x.orcid)}">${escapeHtml(x.name ? x.orcid : "")}</option>`).join("")}</datalist>
       <select id="k-add-role">${["admin", "editor", "viewer"].filter((r) => canSet("viewer", r)).map((r) =>
         `<option value="${r}" ${r === "editor" ? "selected" : ""}>${escapeHtml(ROLE_WORD()[r])}</option>`).join("")}</select></div>` : ""}
     <p class="k-note">${escapeHtml(t("rooms.people.rule"))}</p>`;
@@ -386,8 +421,14 @@ async function tabPeople(body, drawerCtl, room, manage) {
       const who = body.querySelector("#k-add").value.trim();
       const role = body.querySelector("#k-add-role").value;
       if (!who) return;
-      const isOrcid = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/i.test(who);
-      const path = isOrcid ? `/rooms/${id}/members/${encodeURIComponent(who)}` : `/rooms/${id}/groups/${encodeURIComponent(who)}`;
+      const found = resolveWho(who, people);
+      if (found.kind === "ambiguous") {
+        toast(t("rooms.people.ambiguous", { n: found.hits.length }), "bad");
+        return;
+      }
+      const path = found.kind === "person"
+        ? `/rooms/${id}/members/${encodeURIComponent(found.id)}`
+        : `/rooms/${id}/groups/${encodeURIComponent(found.id)}`;
       try { await api.put(path, { role }); toast(t("rooms.people.added")); }
       catch (error) { toast(error.message, "bad"); }
       drawerCtl.reopen();

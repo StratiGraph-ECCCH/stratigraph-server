@@ -59,18 +59,33 @@
 .k-profile.creator { color: var(--sg-info-ink); background: color-mix(in srgb, var(--sg-info) 18%, var(--sg-surface)); }
 .k-profile.user { background: var(--sg-surface-sunk); color: var(--sg-muted); }
 
-/* slide-over */
+/* slide-over
+ *
+ * IL CASSETTO È UNA COLONNA FLEX, e le tre parti dicono quanto valgono.
+ * Senza dirlo, in una colonna flex ogni figlio si lascia schiacciare: con una
+ * stanza che aveva un lungo elenco di modifiche, il corpo cresceva e la fila
+ * delle linguette si riduceva da 40 a 12 pixel, fino a sparire del tutto —
+ * misurato il 18 dicembre 2026 su una copia della pagina, e segnalato da E.D.
+ * («una stanza con uno storico lungo: quella parte nel layout sparisce
+ * proprio»). Sparendo le linguette, in una stanza molto lavorata non si
+ * arrivava più a «Persone e ruoli»: la condivisione diventava irraggiungibile
+ * proprio nelle stanze dove serve.
+ *
+ * Testa e linguette non si schiacciano (`flex: none`); il corpo prende quello
+ * che resta e scorre (`flex: 1` più `min-height: 0`, che è ciò che permette a
+ * un figlio flex con `overflow: auto` di scorrere invece di crescere).
+ */
 .k-scrim { position: fixed; inset: 0; background: rgba(20, 15, 10, .35); z-index: 40; }
 .k-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100%); z-index: 41;
   background: var(--sg-surface); color: var(--sg-text); box-shadow: var(--sg-shadow-lifted); display: flex; flex-direction: column; }
-.k-dh { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 18px 20px 0; }
+.k-dh { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 18px 20px 0; flex: none; }
 .k-dh h2 { font-family: var(--sg-font-display); margin: 0; }
 .k-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 .k-x { border: 0; background: var(--sg-surface-sunk); color: var(--sg-text); border-radius: 8px; width: 34px; height: 34px; cursor: pointer; font-size: 1.1rem; flex: none; }
-.k-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--sg-line); padding: 0 14px; overflow-x: auto; margin-top: 12px; }
+.k-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--sg-line); padding: 0 14px; overflow-x: auto; margin-top: 12px; flex: none; }
 .k-tabs button { border: 0; background: none; color: var(--sg-muted); padding: 10px; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; white-space: nowrap; }
 .k-tabs button[aria-selected="true"] { color: var(--sg-text); border-bottom-color: var(--sg-quiet); font-weight: 600; }
-.k-db { padding: 18px 20px 30px; overflow: auto; display: grid; gap: 14px; align-content: start; }
+.k-db { padding: 18px 20px 30px; overflow: auto; display: grid; gap: 14px; align-content: start; flex: 1; min-height: 0; }
 .k-list { display: grid; border: 1px solid var(--sg-line); border-radius: 10px; }
 .k-li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--sg-line); }
 .k-li:last-child { border-bottom: 0; }
