@@ -1173,6 +1173,35 @@ an interruption you ask again instead of consulting a transfer log, because a
 transfer log is a second place where the truth is written and one day it says
 a file is safe when it is not. The name of the content is the content.
 
+### The plan, which moves nothing
+
+`GET /v1/rooms/{room_id}/sync-plan?peer=<name>` puts the two halves together:
+it takes this room's inventory, asks the named peer which of those digests it
+holds, and returns the four families with the cost of the work.
+
+    {"room_id": "scavo-2026", "peer": "cnr", "peer_reached": true, "cited": 412,
+     "to_send": ["sha256:…"], "to_ask": [], "nowhere": ["sha256:…"],
+     "both": [...], "bytes_to_send": 4183448576}
+
+Looking before moving is the point. A synchronisation that simply starts is
+judged by what it leaves behind, while a plan can be read when it still costs
+nothing — and the decision it supports is the one that matters on a field link:
+now, tonight, or the graph only.
+
+`nowhere` is the family worth opening the page for: digests the room cites and
+neither node holds. That is not a transfer fault but a room talking about bytes
+that are gone, and a synchronisation that ignored it would copy everything
+correctly and leave a falsehood standing.
+
+The door is the room's, at any role. The caller chooses *which* of the
+operator's peers to question, never where to go: the addresses are the
+operator's to write, and a name that is not among them takes the node nowhere.
+
+A peer that does not answer leaves `peer_reached: false` and a sentence in
+`why`, with the families empty — because a silent peer is not a peer that holds
+nothing, and inventing an empty inventory for it would propose sending it
+everything.
+
 ### How one node knocks at another
 
 `POST /v1/admin/sync/held` is for a person at the console. A node asking the
@@ -1270,6 +1299,7 @@ is the complete one. The node console's own routes are told in
 | `PUT /v1/rooms/{room_id}/asset` | Store a file in a room, addressed by its content *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-reference` | On a personal node, put a project's file in the room by reference *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/inventory` | Every asset this room cites, and which ones this node holds *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/sync-plan` | What this room would send to a peer, and what it would ask for *(assets)* | yes |
 | `POST /v1/admin/sync/held` | Of these digests, which ones this node holds (operators) *(node)* | yes |
 | `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |
 | `PUT /v1/admin/peers/{name}` | Where a trusted node lives (operators) *(node)* | yes |

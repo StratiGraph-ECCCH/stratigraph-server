@@ -6233,6 +6233,77 @@ async def sync_held(body: HeldIn, request: Request) -> HeldOut:
                    asked=len(answer))
 
 
+class SyncPlanOut(BaseModel):
+    room_id: str
+    peer: str
+    #: whether the peer answered at all. False: `why` says it in a sentence and
+    #: the four families are empty, because a peer that did not answer is not a
+    #: peer that holds nothing
+    peer_reached: bool = False
+    why: str = ""
+    cited: int = 0
+    #: this room's assets that are here and absent there — the work
+    to_send: List[str] = Field(default_factory=list)
+    #: there and absent here — the other direction of the same journey
+    to_ask: List[str] = Field(default_factory=list)
+    #: cited and held by NEITHER: a room talking about bytes that are gone
+    nowhere: List[str] = Field(default_factory=list)
+    both: List[str] = Field(default_factory=list)
+    #: how much the sending costs, from the heads that could say; a head with
+    #: no size counts zero, so this is a floor and not a promise
+    bytes_to_send: int = 0
+    taken_at: str = ""
+
+
+@v1.get("/rooms/{room_id}/sync-plan", summary="What this room would send to a peer, and what it would ask for",
+        response_model=SyncPlanOut, tags=["assets"],
+        responses={403: {"description": "not a member of this room"},
+                   404: {"description": "no such room"}})
+async def room_sync_plan(room_id: str, request: Request,
+                         peer: str = Query(description="the name of a trusted node with an address")
+                         ) -> SyncPlanOut:
+    """Il piano, e **non muove niente**.
+
+    Guardare prima di spostare è il punto: una sincronizzazione che parte e
+    basta si giudica da quello che lascia dietro, mentre un piano si legge
+    quando costa ancora zero. Qui si vedono le quattro famiglie — da mandare,
+    da chiedere, in mano a tutti e due, e in mano a nessuno — e quanti byte
+    pesa il lavoro, prima di decidere se farlo adesso, stanotte, o solo per il
+    grafo.
+
+    **`nowhere` è la famiglia per cui vale la pena aprire questa pagina.** Sono
+    i digest che la stanza cita e che non ha né questo nodo né l'altro: non un
+    guasto del trasferimento, ma una stanza che parla di byte spariti. Una
+    sincronizzazione che li ignorasse copierebbe tutto correttamente e
+    lascerebbe in piedi una bugia.
+
+    **Porta: essere della stanza**, a qualunque ruolo, come per l'inventario.
+    Chi chiama sceglie QUALE dei pari del gestore interrogare, mai dove andare:
+    gli indirizzi li scrive l'operatore, e un nome che non è fra quelli non
+    porta il nodo da nessuna parte.
+
+    Un pari che non risponde lascia `peer_reached: false` e una frase in `why`,
+    e le famiglie restano vuote — perché un pari muto non è un pari che non ha
+    niente, e inventargli un inventario vuoto vorrebbe dire proporre di
+    rimandargli tutto.
+    """
+    from .rooms import now_iso
+    _acl, room, role, _who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(status_code=403, detail="not a member of this room")
+    rows = reconcile_module.inventory(_digests_in(room.document), ASSET_STORE.head)
+    theirs, why = peers_module.ask(peer, [r["ref"] for r in rows],
+                                   sender=node_name())
+    if why:
+        return SyncPlanOut(room_id=room.room_id, peer=peer, peer_reached=False, why=why,
+                           cited=len(rows), taken_at=now_iso())
+    four = reconcile_module.compare(rows, theirs)
+    return SyncPlanOut(room_id=room.room_id, peer=peer, peer_reached=True,
+                       cited=len(rows), **four,
+                       bytes_to_send=reconcile_module.bytes_to_move(rows, four["to_send"]),
+                       taken_at=now_iso())
+
+
 class PeerOut(BaseModel):
     name: str
     address: str = ""

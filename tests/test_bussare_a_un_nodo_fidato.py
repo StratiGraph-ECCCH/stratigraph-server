@@ -131,3 +131,49 @@ def test_una_strada_per_uno_sconosciuto_si_rifiuta_con_una_frase():
     answer = client.put("/v1/admin/peers/sconosciuto", json={"address": "https://em.example.org/em"})
     assert answer.status_code == 409
     assert "public key first" in answer.json()["detail"]
+
+
+# ── il piano, che guarda e non muove ─────────────────────────────────────────
+
+def test_un_pari_muto_lascia_le_famiglie_vuote_e_dice_perche(monkeypatch):
+    """Un pari che non risponde **non** è un pari che non ha niente. Se le
+    famiglie si riempissero lo stesso, il piano proporrebbe di rimandargli
+    tutto quanto — il modo più costoso possibile di sbagliare."""
+    _fidati_di_me("scavo")
+    peers.remember("scavo", "https://nessuno.invalid/em", by="prova")
+    risposta, perche = peers.ask("scavo", ["sha256:" + "0" * 64], sender="qui", timeout=1)
+    assert risposta == {} and "did not answer" in perche
+
+
+def test_senza_indirizzo_la_frase_dice_che_cosa_manca():
+    _fidati_di_me("scavo")
+    risposta, perche = peers.ask("scavo", [UN_DIGEST], sender="qui")
+    assert risposta == {} and "has no address" in perche
+
+
+def test_la_domanda_si_fa_a_pagine(monkeypatch):
+    """Una stanza con molte foto non diventa un corpo di richiesta illeggibile:
+    la risposta non dipende dall'ordine, quindi si chiede a pagine."""
+    _fidati_di_me("scavo")
+    peers.remember("scavo", "https://em.example.org/em", by="prova")
+    pagine = []
+
+    class _Risposta:
+        def __init__(self, payload): self._p = payload
+        def read(self): import json as j; return j.dumps(self._p).encode()
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    import urllib.request as ur
+
+    def apri(request, timeout=0):
+        import json as j
+        busta = j.loads(request.data.decode())
+        pagine.append(len(busta["refs"]))
+        return _Risposta({"held": [], "missing": busta["refs"], "asked": len(busta["refs"])})
+
+    monkeypatch.setattr(ur, "urlopen", apri)
+    molti = [f"sha256:{n:064x}" for n in range(7)]
+    risposta, perche = peers.ask("scavo", molti, sender="qui", chunk=3)
+    assert perche == "" and pagine == [3, 3, 1]
+    assert risposta == {r: False for r in molti}

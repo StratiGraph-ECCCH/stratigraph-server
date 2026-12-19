@@ -293,12 +293,13 @@ def test_3c_measure_images_refuses_an_unconfigured_base(dialled):
 def test_3d_the_only_outbound_calls_read_their_address_from_config():
     """The audit, kept as a tripwire.
 
-    FIVE places in this service open a socket to another one: the JWKS fetch,
+    SIX places in this service open a socket to another one: the JWKS fetch,
     the `info.json` measurement, the node-console Health probes, the
-    photogrammetric engine (moved here out of s3Dgraphy, 2026-08-29), and — since
-    2026-09-25 — the reachability prober. A sixth one arriving is not forbidden;
-    it just has to arrive with this test updated, which is the point (and is what
-    happened here, three times).
+    photogrammetric engine (moved here out of s3Dgraphy, 2026-08-29), the
+    reachability prober (2026-09-25), and — since 2026-12-19 — the knock at a
+    trusted peer. A seventh one arriving is not forbidden; it just has to arrive
+    with this test updated, which is the point (and is what happened here, four
+    times).
 
     `reach.py` is the odd one, and it is worth a line: it opens sockets ON
     PURPOSE and for no other reason. Every other caller here dials somebody
@@ -317,8 +318,18 @@ def test_3d_the_only_outbound_calls_read_their_address_from_config():
         if re.search(r"urlopen\(|httpx\.|requests\.(get|post)\(", source):
             callers[path.name] = source
     assert set(callers) == {"auth.py", "main.py", "node_health.py",
-                            "nodeodm_client.py", "reach.py"}, \
+                            "nodeodm_client.py", "peers.py", "reach.py"}, \
         f"a new outbound call site appeared: {sorted(callers)}"
+
+    # `peers.py` is the sixth, and the newest (19 Dec 2026): it knocks at
+    # another NODE to ask which digests it holds. Its address is the strictest
+    # of the lot — not an environment variable but a register an operator
+    # writes by hand, readable only for a name already on the trust list, and
+    # closed again the moment that trust is withdrawn. Nothing that arrives in
+    # a request can name a destination: a caller picks among the operator's
+    # peers BY NAME, and a name with no address dials nobody.
+    assert "address_of(name)" in callers["peers.py"]
+    assert "transfer.is_trusted_node(name)" in callers["peers.py"]
 
     # the engine's address is a setting with a compose-network default, and the
     # ONLY thing that reaches it: nothing derives it from a request
