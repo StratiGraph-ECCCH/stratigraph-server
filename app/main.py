@@ -68,6 +68,7 @@ from . import recordings as recordings_module
 from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
+from . import reconcile as reconcile_module
 from . import numbers as numbers_module
 from . import transfer as transfer_module
 from .access import Acl, Group, Role, may_assign, parse_role
@@ -6119,6 +6120,116 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
         raise HTTPException(status_code=502, detail=str(exc)) from None
     people_module.log_event("person.password", by=caller, orcid=key, temporary=body.temporary)
     return {"orcid": key, "password": "set", "temporary": body.temporary}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# WHAT EACH NODE HOLDS — the reconciliation, before anything moves (19 Dec 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# The algebra is in `app/reconcile.py`, with the reason it is a reconciliation
+# and not a push. These are its two doors, and they are deliberately SYMMETRIC:
+# the field node and the institutional node run the same server, so each can ask
+# the other the same two questions, and neither needs to know which of them is
+# "the centre". Nothing here transfers a byte — the doors that do already exist
+# (`PUT …/asset`, the resumable uploads, `POST /v1/corpus/merge`, the ops feed).
+
+
+class InventoryRow(BaseModel):
+    ref: str
+    #: whether THIS node holds the bytes, asked of the store and not of an index
+    here: bool = False
+    size: Optional[int] = None
+    media_type: str = ""
+
+
+class RoomInventoryOut(BaseModel):
+    room_id: str
+    #: every asset the room's graph cites, in digest order
+    assets: List[InventoryRow] = Field(default_factory=list)
+    cited: int = 0
+    #: how many of those this node actually holds
+    here: int = 0
+    #: cited and absent HERE — which may still be at the other node
+    absent: int = 0
+    bytes_here: int = 0
+    taken_at: str = ""
+
+
+class HeldIn(BaseModel):
+    refs: List[str] = Field(default_factory=list)
+
+
+class HeldOut(BaseModel):
+    held: List[str] = Field(default_factory=list)
+    missing: List[str] = Field(default_factory=list)
+    asked: int = 0
+
+
+@v1.get("/rooms/{room_id}/inventory", summary="Every asset this room cites, and which ones this node holds",
+        response_model=RoomInventoryOut, tags=["assets"],
+        responses={403: {"description": "not a member of this room"},
+                   404: {"description": "no such room"}})
+async def room_inventory(room_id: str, request: Request) -> RoomInventoryOut:
+    """Che cosa serve a questa stanza, e che cosa di quello sta qui.
+
+    È la metà locale della riconciliazione: l'altro nodo riceve questa lista,
+    risponde con `POST /v1/admin/sync/held`, e la differenza è il lavoro.
+
+    **Porta: essere della stanza, a qualunque ruolo** — la stessa di
+    `GET …/document`, e per una ragione precisa: i digest qui elencati sono
+    quelli che il documento della stanza già cita, quindi a chi può leggere il
+    documento questa rotta non dice niente di nuovo. Fa una cosa sola in più:
+    risparmia a un client di leggere un em.json intero per sapere di quali byte
+    si parla, che su un collegamento da campo è la differenza fra qualche
+    kilobyte e qualche megabyte.
+
+    `here: false` **non** vuol dire perduto: vuol dire assente da questo nodo,
+    e un file può legittimamente vivere sull'altro (`app/asset_homes.py`: un
+    grafo che cita byte tenuti in un'altra stanza ne tiene un riferimento). Che
+    cosa sia davvero perduto lo dice il confronto fra i due, non una metà.
+    """
+    from .rooms import now_iso
+    _acl, room, role, _who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(status_code=403, detail="not a member of this room")
+    rows = reconcile_module.inventory(_digests_in(room.document), ASSET_STORE.head)
+    here = [r for r in rows if r["here"]]
+    return RoomInventoryOut(
+        room_id=room.room_id,
+        assets=[InventoryRow(**r) for r in rows],
+        cited=len(rows), here=len(here), absent=len(rows) - len(here),
+        bytes_here=sum(int(r["size"] or 0) for r in here),
+        taken_at=now_iso())
+
+
+@v1.post("/admin/sync/held", summary="Of these digests, which ones this node holds (operators)",
+         response_model=HeldOut, tags=["node"])
+async def sync_held(body: HeldIn, request: Request) -> HeldOut:
+    """La domanda che un pari fa prima di mandare: «di questi, quali hai già?»
+
+    Risponde sul POSSESSO e su niente altro — non in quale stanza, non chi li ha
+    portati, non che cosa contengono — e la si può fare soltanto SAPENDO il
+    digest, cioè avendo i byte o avendo letto un documento che li cita. Resta
+    comunque dietro la porta degli operatori, perché è una domanda fra nodi e
+    non fra persone, e perché un elenco di possessi è una cosa che un operatore
+    decide di concedere a un pari, non una cosa che si lascia aperta.
+
+    Idempotente per costruzione, e questo è il punto di tutto il disegno: si può
+    rifare dopo ogni interruzione e la risposta è sempre quella vera, perché il
+    nome del contenuto è il contenuto. Non c'è nessun registro dei trasferimenti
+    da tenere onesto.
+    """
+    _require_operator(request)
+    refs = [str(r).strip() for r in (body.refs or []) if str(r).strip()]
+    if len(refs) > reconcile_module.MAX_REFS:
+        raise HTTPException(status_code=413, detail=(
+            f"{len(refs)} digests in one question: at most "
+            f"{reconcile_module.MAX_REFS}. Ask in pages — the answer does not "
+            "depend on the order, and two pages asked twice cost nothing."))
+    answer = reconcile_module.held(refs, ASSET_STORE.head)
+    return HeldOut(held=sorted(r for r, yes in answer.items() if yes),
+                   missing=sorted(r for r, yes in answer.items() if not yes),
+                   asked=len(answer))
 
 
 # ══════════════════════════════════════════════════════════════════════════════

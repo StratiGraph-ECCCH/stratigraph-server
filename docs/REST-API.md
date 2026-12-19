@@ -1132,6 +1132,47 @@ to touch. Keycloak's token exchange (RFC 8693) was the other road, and it wants
 a confidential client configured on every node, field nodes included. The
 reasoning is written in `app/handoff_tickets.py`.
 
+## What a room needs, and what this node holds
+
+`GET /v1/rooms/{room_id}/inventory` answers both halves of one question. It
+lists every asset the room's graph cites, in digest order, and says for each
+whether this node holds the bytes, how large they are and what they are.
+
+    {"room_id": "scavo-2026", "cited": 412, "here": 404, "absent": 8,
+     "bytes_here": 18233491022,
+     "assets": [{"ref": "sha256:…", "here": true, "size": 4194304,
+                 "media_type": "image/jpeg"}, …]}
+
+The door is the room's, at any role — the same as `GET …/document`, because
+these digests are the ones the document already cites, and a caller who can
+read the document learns nothing new here. What it saves is the reading: on a
+field link, fetching a whole em.json to find out which bytes are in play costs
+megabytes where this costs kilobytes.
+
+`here: false` does not mean lost. It means absent from THIS node, and a file
+may legitimately live on the other one — a graph that cites bytes kept in
+another room holds a reference to them. What is really lost is what neither
+node holds, and only the comparison of the two inventories can say so.
+
+That comparison is the other route, `POST /v1/admin/sync/held`: a peer sends a
+list of digests and the node answers which of them it holds.
+
+    POST /v1/admin/sync/held     {"refs": ["sha256:…", "sha256:…"]}
+    → {"held": ["sha256:…"], "missing": ["sha256:…"], "asked": 2}
+
+It answers about possession and nothing else — not which room, not who brought
+the file in, not what is inside it — and it can only be asked by somebody who
+already knows the digest, which means having the bytes or having read a
+document that cites them. It stays behind the operators' door all the same,
+because it is a question between nodes rather than between people. At most
+2000 digests in one question; more are refused with a sentence that says to
+ask in pages.
+
+Asking is idempotent and leaves no state, and that is the whole design: after
+an interruption you ask again instead of consulting a transfer log, because a
+transfer log is a second place where the truth is written and one day it says
+a file is safe when it is not. The name of the content is the content.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -1199,6 +1240,8 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/numbers` | Ask for the next free number, or keep one aside *(rooms)* | yes |
 | `PUT /v1/rooms/{room_id}/asset` | Store a file in a room, addressed by its content *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-reference` | On a personal node, put a project's file in the room by reference *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/inventory` | Every asset this room cites, and which ones this node holds *(assets)* | yes |
+| `POST /v1/admin/sync/held` | Of these digests, which ones this node holds (operators) *(node)* | yes |
 | `GET /v1/rooms/{room_id}/asset-home/{ref}` | Where a file lives, which rooms cite it, and what you may do *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-home/{ref}` | Make this room the file's only home (no bytes travel) *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/uploads` | Start a resumable upload of a large file *(assets)* | yes |

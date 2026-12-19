@@ -266,8 +266,18 @@ operations that cite the digest — in that order, because an operation that
 points at bytes nobody has yet is a false statement visible to everybody in the
 room, whereas bytes nobody cites yet are merely an orphan object.
 
-What is missing is again the **driver**: nothing enumerates which digests the
-other node is missing. And one property has **not** been measured and should not
+**Since 19 December 2026 the first half of the driver exists** and is symmetric,
+so it was built without waiting for an answer from Poznań. `GET
+/v1/rooms/{id}/inventory` says what a room cites and which of it this node
+holds; `POST /v1/admin/sync/held` answers a peer's «of these digests, which do
+you have?». The algebra that turns the two answers into four families —
+*to send*, *to ask*, *nowhere* (cited and held by neither, which is a room
+talking about bytes that are gone) and *both* — is `app/reconcile.py`, and it
+is a pure function, so it is tested without lighting two nodes.
+
+What is still missing is the **second half**: the call that one node makes to
+the other, which needs the trust decision of D3 below and must reuse the signed,
+trust-listed mechanism of `app/transfer.py` rather than invent a second one. And one property has **not** been measured and should not
 be assumed: whether the corpus merge preserves the original attributor or
 re-attributes to the caller (see 2.5).
 
