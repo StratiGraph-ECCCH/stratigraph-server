@@ -179,12 +179,32 @@ def sign(payload: Dict[str, Any]) -> Dict[str, Any]:
             "signature": base64.b64encode(key.sign(_canonical(payload))).decode()}
 
 
-def check(package: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
-    """`(trusted, why, payload)`. Trusted means: the format is ours, the
-    signature is good, and the signing key is the one this node's trust list
-    holds for the sending node's name."""
-    if not isinstance(package, dict) or package.get("format") != FORMAT:
-        return False, "not a people transfer package", {}
+def sealed(fmt: str, sender: str, **fields: Any) -> Dict[str, Any]:
+    """A signed envelope of any kind this node sends to a peer.
+
+    Generalised on 19 December 2026, when the synchronisation needed to KNOCK at
+    another node rather than hand it a file. A people package is carried by a
+    person who can also sign in; a node asking «of these digests, which do you
+    have?» has nobody to carry it and nobody to type a password — so the key
+    this node already has becomes the way it says who it is.
+
+    One mechanism, several formats: the same key, the same canonical form, the
+    same trust list. Inventing a second way to say «this really is me» would be
+    inventing a second thing to get right.
+    """
+    return sign({"format": fmt, "version": VERSION, "from": sender, "made_at": _now(), **fields})
+
+
+def opened(package: Dict[str, Any], fmt: str) -> Tuple[bool, str, Dict[str, Any]]:
+    """`(trusted, why, payload)` for an envelope of the format asked for.
+
+    The format is checked against what the CALLER expects, never against what
+    the envelope says it is: a door that accepted whatever format arrived would
+    let a people package in through the synchronisation and the other way
+    round, and each door knows only one word.
+    """
+    if not isinstance(package, dict) or package.get("format") != fmt:
+        return False, f"not a «{fmt}» envelope", {}
     if int(package.get("version") or 0) != VERSION:
         return False, f"package version {package.get('version')} is not understood here", {}
     payload = {k: v for k, v in package.items() if k not in ("signature", "public_key")}
@@ -203,6 +223,21 @@ def check(package: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
         return False, (f"the package says it comes from «{sender}», but it is signed with a "
                        "different key from the one this node trusts for that name"), payload
     return True, "", payload
+
+
+def check(package: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
+    """The people package's door — `opened` with this module's own format.
+
+    Kept as a name of its own because that is what every caller of the people
+    transfer asks for, and because the sentence it returns when the format is
+    wrong should name the people package and not a generic envelope.
+    """
+    if isinstance(package, dict) and package.get("format") not in (FORMAT, None):
+        return False, "not a people transfer package", {}
+    good, why, payload = opened(package, FORMAT)
+    if not good and why.startswith("not a «"):
+        return False, "not a people transfer package", payload
+    return good, why, payload
 
 
 def build(*, sender: str, by: Optional[str], rooms: List[str], people: List[Dict[str, Any]],

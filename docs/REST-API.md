@@ -1173,6 +1173,35 @@ an interruption you ask again instead of consulting a transfer log, because a
 transfer log is a second place where the truth is written and one day it says
 a file is safe when it is not. The name of the content is the content.
 
+### How one node knocks at another
+
+`POST /v1/admin/sync/held` is for a person at the console. A node asking the
+same question has nobody to carry the request and nobody to type a password,
+and keeping another node's token in this node's configuration would mean
+holding somebody else's secret. So a node speaks with the key it already has:
+`POST /v1/sync/ask` takes the same question inside an envelope signed with the
+node's Ed25519 key, and accepts it only when the name it declares is on this
+node's trust list with that key — the same mechanism as the people packages,
+with a different word inside the envelope. The route sits outside `/admin`
+deliberately: the door *is* the signature, and putting it behind the operators
+as well would ask for two things from a caller who has one.
+
+Replaying a signed envelope is not defended against, and the reason is worth
+saying: sending the same question twice returns the same answer about a
+possession the sender already knew. Nothing moves and nothing is learnt. On the
+day a signed envelope orders a transfer, that day needs a number that does not
+repeat, and it belongs there rather than here.
+
+Where the other node lives is a separate register from who it is
+(`GET`/`PUT`/`DELETE /v1/admin/peers/{name}`). Trust says *who*: a name and a
+public key, which a manager checks once by its fingerprint. The peer record
+says *where*, and a manager writes it — no message can change it underneath. An
+address is an http(s) base with no query and no fragment, so that nobody is
+tempted to hide a token in it, and one is accepted only for a node already
+trusted: a road to a node whose key is unknown is a road to whoever answers
+there. Withdrawing trust closes the road in the same moment, without anybody
+having to tidy a second file.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -1242,6 +1271,10 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/asset-reference` | On a personal node, put a project's file in the room by reference *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/inventory` | Every asset this room cites, and which ones this node holds *(assets)* | yes |
 | `POST /v1/admin/sync/held` | Of these digests, which ones this node holds (operators) *(node)* | yes |
+| `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |
+| `PUT /v1/admin/peers/{name}` | Where a trusted node lives (operators) *(node)* | yes |
+| `DELETE /v1/admin/peers/{name}` | Forget where a node lives (operators) *(node)* | yes |
+| `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | yes |
 | `GET /v1/rooms/{room_id}/asset-home/{ref}` | Where a file lives, which rooms cite it, and what you may do *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-home/{ref}` | Make this room the file's only home (no bytes travel) *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/uploads` | Start a resumable upload of a large file *(assets)* | yes |

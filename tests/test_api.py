@@ -335,6 +335,10 @@ def test_the_openapi_schema_is_served():
                       ("PUT", "/v1/admin/rooms/{room_id}/owner"),
                       ("PUT", "/v1/admin/trusted-nodes/{name}"),
                       ("DELETE", "/v1/admin/trusted-nodes/{name}"),
+                      #: dove abita un nodo fidato — la strada, che è un fatto
+                      #: diverso dalla fiducia (19 dic 2026, `app/peers.py`)
+                      ("PUT", "/v1/admin/peers/{name}"),
+                      ("DELETE", "/v1/admin/peers/{name}"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

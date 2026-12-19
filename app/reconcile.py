@@ -73,6 +73,11 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 #: richiesta da megabyte e una risposta peggiore. Chi ha di più pagina.
 MAX_REFS = 2000
 
+#: Il formato della busta firmata con cui un nodo fa la domanda a un altro.
+#: Sta qui e non in `transfer.py` perché è una parola di QUESTO argomento: il
+#: meccanismo della firma è là, il vocabolario di chi lo usa è suo.
+ASK = "stratigraph-sync-ask"
+
 
 def inventory(cited: Iterable[str],
               here: Callable[[str], Optional[Dict[str, Any]]]) -> List[Dict[str, Any]]:

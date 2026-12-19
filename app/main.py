@@ -68,6 +68,7 @@ from . import recordings as recordings_module
 from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
+from . import peers as peers_module
 from . import reconcile as reconcile_module
 from . import numbers as numbers_module
 from . import transfer as transfer_module
@@ -6226,6 +6227,92 @@ async def sync_held(body: HeldIn, request: Request) -> HeldOut:
             f"{len(refs)} digests in one question: at most "
             f"{reconcile_module.MAX_REFS}. Ask in pages — the answer does not "
             "depend on the order, and two pages asked twice cost nothing."))
+    answer = reconcile_module.held(refs, ASSET_STORE.head)
+    return HeldOut(held=sorted(r for r, yes in answer.items() if yes),
+                   missing=sorted(r for r, yes in answer.items() if not yes),
+                   asked=len(answer))
+
+
+class PeerOut(BaseModel):
+    name: str
+    address: str = ""
+    trusted: bool = True
+    added_by: Optional[str] = None
+    added_at: str = ""
+
+
+class PeerIn(BaseModel):
+    address: str
+
+
+@v1.get("/admin/peers", summary="The nodes this one knows how to reach (operators)",
+        response_model=List[PeerOut], tags=["node"])
+def list_peers(request: Request) -> List[PeerOut]:
+    """Chi è fidato E ha un indirizzo. Sono due fatti distinti e si vedono
+    distinti: un nodo di cui si conosce la chiave ma non la strada compare
+    nella lista di fiducia e non qui."""
+    _require_operator(request)
+    known = peers_module.all()
+    return [PeerOut(name=n, address=str(v.get("address") or ""),
+                    trusted=transfer_module.is_trusted_node(n),
+                    added_by=v.get("added_by"), added_at=str(v.get("added_at") or ""))
+            for n, v in sorted(known.items())]
+
+
+@v1.put("/admin/peers/{name}", summary="Where a trusted node lives (operators)",
+        response_model=PeerOut, tags=["node"])
+def put_peer(name: str, body: PeerIn, request: Request) -> PeerOut:
+    """Prima l'impronta, poi la strada: un indirizzo si registra solo per un
+    nodo già fidato (`app/peers.py` dice perché)."""
+    caller = _require_operator(request)
+    try:
+        got = peers_module.remember(name, body.address, caller)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return PeerOut(name=name, address=str(got["address"]), trusted=True,
+                   added_by=got.get("added_by"), added_at=str(got.get("added_at") or ""))
+
+
+@v1.delete("/admin/peers/{name}", summary="Forget where a node lives (operators)", tags=["node"])
+def delete_peer(name: str, request: Request) -> Dict[str, Any]:
+    _require_operator(request)
+    return {"name": name, "forgotten": peers_module.forget(name)}
+
+
+@v1_public.post("/sync/ask", summary="A trusted node asks which digests this one holds",
+                response_model=HeldOut, tags=["node"],
+                responses={403: {"description": "not signed by a node on the trust list"}})
+async def sync_ask(body: Dict[str, Any]) -> HeldOut:
+    """La stessa domanda di `POST /v1/admin/sync/held`, con un'altra porta.
+
+    **Perché una porta diversa e non un secondo token.** Un pacchetto di
+    persone lo porta una persona, che sa anche accedere; un nodo che chiede
+    «di questi digest quali hai?» non ha nessuno che lo porti e nessuno che
+    digiti una password. Tenere il token di un altro nodo dentro la
+    configurazione vorrebbe dire custodire il segreto di qualcun altro, e
+    questo nodo non lo fa. Allora parla la chiave che ha già: la busta è
+    firmata Ed25519 e accettata solo se il nome che dichiara sta sulla lista
+    di fiducia con quella chiave — lo stesso meccanismo dei pacchetti di
+    persone, con una parola diversa dentro.
+
+    Fuori da `/admin` di proposito: la porta **è** la firma, non il ruolo di
+    chi chiama, e metterla dietro gli operatori significherebbe chiedere tutte
+    e due le cose a chi ne ha una sola.
+
+    **Niente difesa dal replay, e si dice perché.** Rimandare due volte la
+    stessa busta ottiene due volte la stessa risposta su un possesso che il
+    mittente conosceva già: non si muove niente, non si scopre niente. Il
+    giorno in cui una busta firmata ordinerà un trasferimento, quel giorno
+    servirà un numero che non si ripete — e andrà scritto lì, dove serve.
+    """
+    good, why, payload = transfer_module.opened(body, reconcile_module.ASK)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    refs = [str(r).strip() for r in (payload.get("refs") or []) if str(r).strip()]
+    if len(refs) > reconcile_module.MAX_REFS:
+        raise HTTPException(status_code=413, detail=(
+            f"{len(refs)} digests in one question: at most {reconcile_module.MAX_REFS}. "
+            "Ask in pages — the answer does not depend on the order."))
     answer = reconcile_module.held(refs, ASSET_STORE.head)
     return HeldOut(held=sorted(r for r, yes in answer.items() if yes),
                    missing=sorted(r for r, yes in answer.items() if not yes),
