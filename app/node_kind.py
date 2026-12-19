@@ -23,10 +23,16 @@ still means personal.
 What the kind CHANGES, and nothing more:
 
 * an **institutional** node refuses test people even when
-  `EM_ALLOW_TEST_PEOPLE` is on — the one rule that is enforced, because a
-  fictitious person with a password on a public node is a door;
+  `EM_ALLOW_TEST_PEOPLE` is on, because a fictitious person with a password on a
+  public node is a door;
+* an **institutional** node gives no field passwords, and does not offer one at
+  its entrance (E.D., 19 Dec 2026) — see `gives_field_passwords()`;
 * everything else is ADVICE: `checks()` lists what is missing for this kind, in
   sentences, and the console shows it. A node is never stopped by advice.
+
+Two rules enforced, then, and both say the same thing in two voices: a way in
+that exists because there is no network has no business on a node whose whole
+reason is to be reachable.
 """
 
 from __future__ import annotations
@@ -59,6 +65,26 @@ def kind(environ: Optional[Dict[str, str]] = None) -> str:
     if older in KINDS:
         return older
     return "node"
+
+
+def gives_field_passwords(environ: Optional[Dict[str, str]] = None) -> bool:
+    """Whether this node gives people a password of its own — and offers one.
+
+    E.D., 19 December 2026: the field password is a FALLBACK FOR HAVING NO
+    NETWORK. On a field node it is the way in; on an institutional node, which
+    exists to be reachable under a public name and to authenticate with ORCID,
+    it is a second door that nobody asked for — so it is absent from the
+    interface AND from the functionality, not merely discouraged.
+
+    This is a rule and not advice, for the same reason the test-people rule is:
+    advice leaves the door standing. The door of a node is not a matter of
+    taste.
+
+    `personal` keeps it (one person's computer, often with no network at all)
+    and so does an undeclared node, which goes on working as it did — the
+    console already asks its manager to declare the kind.
+    """
+    return kind(environ) != "institutional"
 
 
 def _check(level: str, code: str, it: str, en: str) -> Dict[str, str]:

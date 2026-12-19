@@ -7,7 +7,7 @@
  * received. Passwords never travel; a package is accepted only from a trusted
  * node; profiles travel as proposals, confirmed here one by one.
  */
-import { api, confirmNamed, escapeHtml, register } from "../console.js";
+import { api, confirmNamed, escapeHtml, fieldPasswords, register } from "../console.js";
 import { PROFILE_WORD, button, head, profileChip, tag, toast } from "../kit.js";
 import { t } from "../i18n.js";
 
@@ -126,7 +126,11 @@ async function preview(out, pkg, root) {
         <span>${escapeHtml(t("transfers.done.counts", { added: done.added.length, updated: done.updated.length, profiles: done.profiles_applied.length, groups: done.groups_created.length }))}</span>
         ${done.to_verify.length ? `<span>${escapeHtml(t("transfers.done.toVerify") + done.to_verify.join(", "))}</span>` : ""}
         ${done.notes.map((n) => `<span class="k-faint">${escapeHtml(n)}</span>`).join("")}</div>
-        <p class="k-note">${escapeHtml(t("transfers.done.passwords"))}</p>`;
+        ${await fieldPasswords()
+          // Su un nodo istituzionale le persone che tornano dal campo accedono
+          // con ORCID: mandarle a dare una password di campo sarebbe mandarle a
+          // una porta che questo nodo non apre (19 dic 2026).
+          ? `<p class="k-note">${escapeHtml(t("transfers.done.passwords"))}</p>` : ""}`;
     } catch (error) { toast(error.message, "bad"); }
   }, "pri"));
 }

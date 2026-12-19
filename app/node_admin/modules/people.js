@@ -8,7 +8,7 @@
  * when one is refused. A password typed here goes to the node once and is shown
  * nowhere, ever.
  */
-import { api, confirmTyped, escapeHtml, register } from "../console.js";
+import { api, confirmTyped, escapeHtml, fieldPasswords, register } from "../console.js";
 import { PROFILE_WORD, button, chips, drawer, head, profileChip, tag, toast } from "../kit.js";
 import { t } from "../i18n.js";
 
@@ -16,6 +16,10 @@ let filter = "all";
 
 async function render(root) {
   const data = await api.get("/admin/people?keycloak=true");
+  //: un nodo istituzionale non dà password di campo: il pannello non le mostra
+  //: e non le offre (E.D., 19 dic 2026). La regola la dice il nodo, non questa
+  //: pagina — vedi `app/node_kind.py:gives_field_passwords`.
+  data.field_passwords = await fieldPasswords();
   const people = data.people || [];
   root.innerHTML = "";
   const add = button(t("people.add"), () => addDialog(data, root), "pri");
@@ -52,7 +56,7 @@ async function render(root) {
     <tbody>${list.map((p) => `<tr class="k-click" tabindex="0" data-orcid="${escapeHtml(p.orcid)}">
       <td class="k-title"><b>${escapeHtml(p.name || t("people.noName"))}${p.test ? " " + tag(t("people.tag.test"), "och") : ""}</b><small>${escapeHtml(p.orcid)}</small></td>
       <td>${profileChip(p.profile)}${p.profile_source === "deployment" ? ` <span class="k-faint" title="${escapeHtml(t("people.profile.fromDeployment"))}">⚙</span>` : ""}</td>
-      <td>${signin(p)}</td>
+      <td>${signin(p, data.field_passwords)}</td>
       <td class="num">${p.rooms}</td>
       <td>${(p.groups || []).map((g) => tag(g, "info")).join(" ") || '<span class="k-faint">—</span>'}</td></tr>`).join("")}</tbody></table>`;
   root.appendChild(wrap);
@@ -121,14 +125,14 @@ function describe(e) {
   }
 }
 
-function signin(p) {
+function signin(p, fp) {
   const k = p.keycloak;
   if (!k) return '<span class="k-faint">—</span>';
   if (!k.exists) return tag(t("people.signin.noAccount"), "warn");
   const bits = [];
   if (k.enabled === false) bits.push(tag(t("people.signin.disabled"), "warn"));
   bits.push(k.orcid_linked ? tag("ORCID ✓", "ok") : tag(t("people.signin.neverOrcid")));
-  bits.push(k.password ? tag(t("people.signin.fieldPassword"), "info") : "");
+  if (fp !== false) bits.push(k.password ? tag(t("people.signin.fieldPassword"), "info") : "");
   return bits.join(" ");
 }
 
@@ -172,7 +176,8 @@ function openPerson(p, data, root) {
     onClose: () => void render(root),
     tabs: [
       ["profile", t("people.tab.profile"), (b, d) => tabProfile(b, d, p, data)],
-      ["password", t("people.tab.password"), (b) => tabPassword(b, p, data)],
+      ...(data.field_passwords === false ? []
+        : [["password", t("people.tab.password"), (b) => tabPassword(b, p, data)]]),
       ["rooms", t("people.tab.rooms"), (b) => tabRooms(b, p)],
       ["remove", t("people.tab.remove"), (b, d) => tabRemove(b, d, p, data)],
     ],

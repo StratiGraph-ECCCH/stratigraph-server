@@ -254,6 +254,18 @@ the receiving node without signing in with ORCID there first, for as long as the
 sending node stays on the trust list. People added on the field arrive at the
 centre marked *to verify*.
 
+**Where the field password exists at all.** On the field node and on a personal
+node, and nowhere else (E.D., 19 December 2026). The password is a way in for
+when there is no network; an institutional node exists to be reachable under a
+public name, and its people sign in with ORCID. So a node that declares itself
+`institutional` offers no password at its entrance, shows no password panel in
+People, and refuses `POST /v1/admin/people/{orcid}/password` with a sentence
+that says where that password belongs. One rule, in one place
+(`app/node_kind.py`, `gives_field_passwords`), published to the entrance through
+`/v1/auth-config` and to the console through `/v1/node`. A node that has not
+declared its kind keeps the password, and the console goes on asking its manager
+to declare the kind.
+
 **Handle with care.** The public part is the mechanism, written on this page;
 what makes it safe is a few things each node keeps to itself:
 

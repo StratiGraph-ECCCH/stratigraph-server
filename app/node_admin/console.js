@@ -234,6 +234,22 @@ function nodeOffers() {
   return offersOnce;
 }
 
+//: QUELLO CHE IL NODO DICE DI SÉ, chiesto una volta sola e condiviso dai
+//: moduli (19 dic 2026). Serve perché più di un pannello deve sapere se questo
+//: nodo dà le password di campo, e la risposta sta nel nodo — non nel tipo di
+//: nodo riletto da ogni pagina. Un nodo che non risponde non spegne niente: si
+//: torna al comportamento di prima, che è il comportamento del nodo da campo.
+let factsOnce = null;
+export function nodeFacts() {
+  factsOnce = factsOnce || api.get("/node").catch(() => ({}));
+  return factsOnce;
+}
+
+/** Whether this node gives people a password of its own. */
+export async function fieldPasswords() {
+  return (await nodeFacts())?.field_passwords !== false;
+}
+
 export async function show(module) {
   active = module;
   drawNav();
@@ -468,7 +484,15 @@ function showSignIn() {
     main.addEventListener("click", () => void oidc.signIn(authConfig,
       { hint: orcidReady ? authConfig.orcid_idp : "" }));
     ways.appendChild(main);
-    if (orcidReady) {
+    // LA SECONDA PORTA NON STA DOVUNQUE (19 dic 2026, E.D.). La password del
+    // nodo esiste perché sul campo non c'è rete; un nodo istituzionale, che
+    // vive per essere raggiungibile, non la offre e non la dà. La regola NON si
+    // ricava qui dal tipo di nodo: la dice il server in `/v1/auth-config`
+    // (`field_password`), perché «come si entra in questo nodo» è esattamente
+    // la domanda a cui quella risposta serve, e una regola scritta due volte è
+    // una regola che un giorno si contraddice. Assente il campo (nodo più
+    // vecchio), si fa come prima.
+    if (orcidReady && authConfig.field_password !== false) {
       // la password del nodo: la pagina del realm, che la offre accanto a ORCID
       const local = document.createElement("button");
       local.className = "porta-local";

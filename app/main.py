@@ -651,6 +651,14 @@ class AuthConfig(BaseModel):
     #: browser on a «redirect_uri» refusal. Not `client_id`: that one's returns
     #: are pages, and a loopback URI does not belong on it
     native_client_id: str = ""
+    #: 19 Dec 2026 · whether this node offers its OWN password as a way in —
+    #: the field password, which exists because there is no network. False on
+    #: an institutional node (`app/node_kind.py`), and the entrance then shows
+    #: ORCID alone. It belongs here and not only in `/v1/node` because this is
+    #: the answer to «how does a browser sign in here», and a way in that the
+    #: node refuses is not a way in: a door drawn from the node's kind in the
+    #: page would be the policy written twice.
+    field_password: bool = True
 
 
 @v1_public.get("/auth-config", summary="How to sign in to this node: realm, client and endpoints", response_model=AuthConfig, tags=["meta"])
@@ -693,6 +701,7 @@ def auth_config() -> AuthConfig:
         node_name=node_name(),
         native_client_id=(os.environ.get("EM_NATIVE_CLIENT_ID", "").strip()
                           if issuer else ""),
+        field_password=node_kind_module.gives_field_passwords(),
     )
 
 
@@ -897,6 +906,12 @@ class NodeOffers(BaseModel):
     #: personal | field | institutional, or `node` when undeclared.
     #: See `app/node_kind.py`.
     kind: str = "node"
+    #: 19 Dec 2026 · whether this node gives people a password of its own. The
+    #: kind above already implies it, and it is published all the same: a page
+    #: that derived the rule from the kind would hold a copy of the rule, and
+    #: the day a third kind arrives the page would be the one that is wrong.
+    #: `app/node_kind.py:gives_field_passwords`.
+    field_passwords: bool = True
     #: whether tokens are actually being checked here. `dev-no-auth` is not a
     #: detail to bury: it changes what every list on the page means.
     auth: str = "dev-no-auth"
@@ -972,6 +987,7 @@ def node_offers() -> NodeOffers:
         # node has no public name instead of printing one that only works here.
         public_base=ho.public_base(),
         kind=node_kind_module.kind(),
+        field_passwords=node_kind_module.gives_field_passwords(),
         name=os.environ.get("EM_NODE_NAME", "").strip(),
         auth=authenticator.settings.describe(),
         offers=[NodeOffer(**offer) for offer in node_services()],
@@ -6061,8 +6077,21 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
     Only for an iD ORCID verified once on this node (the account is linked to
     the ORCID provider) — or a test person on a node that allows them. The
     password is temporary unless told otherwise: Keycloak asks for a new one at
-    the first sign-in. It is never logged and never returned."""
+    the first sign-in. It is never logged and never returned.
+
+    **An institutional node refuses** (E.D., 19 Dec 2026): the field password is
+    the way in when there is no network, and a node that exists to be reachable
+    under a public name has no reason to keep a second door. The entrance of
+    such a node offers ORCID alone, and this route says the same thing with a
+    sentence instead of a silence — an operator who tries deserves to be told
+    where that password belongs, which is the field node."""
     caller = _require_operator(request)
+    if not node_kind_module.gives_field_passwords():
+        raise HTTPException(status_code=409, detail=(
+            "this node declares itself institutional, and an institutional node gives no "
+            "field passwords: people sign in with ORCID here. The field password belongs to "
+            "the field node, which gives it to the people who leave for the campaign (People, "
+            "on that node). If this node really is a field node, declare it: EM_NODE_KIND=field."))
     key = accredited_module.normalize(orcid) or ""
     problem = keycloak_admin.password_problem(body.password)
     if problem:
