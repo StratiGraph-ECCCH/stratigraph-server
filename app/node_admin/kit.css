@@ -109,6 +109,18 @@
 .k-track i { display: block; height: 100%; background: var(--sg-accent); border-radius: 5px; }
 @media (max-width: 640px) { .k-brow { grid-template-columns: minmax(0, 1fr) 80px; } .k-brow .k-track { grid-column: 1 / -1; } }
 
+/* UNA RIGA SUL TELEFONO SI IMPILA (20 dic 2026). `.k-li` è due colonne,
+   `minmax(0, 1fr)` per il testo e `auto` per i bottoni. Su uno schermo stretto
+   `auto` vince — i bottoni non si stringono sotto la loro parola — e al testo
+   restano pochi pixel: misurato da E.D. sul nodo CNR, la nota di uno strumento
+   usciva incolonnata una parola per riga. Sotto i 560px le due colonne
+   diventano una, e i bottoni vanno a capo da soli perché `.k-actions` è già
+   un flex che avvolge. */
+@media (max-width: 560px) {
+  .k-li { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .k-li .k-actions { justify-content: flex-start; }
+}
+
 /* the matrix */
 .k-mx { overflow: auto; border: 1px solid var(--sg-line); border-radius: 12px; background: var(--sg-surface); max-height: 72vh; }
 .k-mx table { border-collapse: collapse; }

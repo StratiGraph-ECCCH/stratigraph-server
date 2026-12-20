@@ -121,7 +121,10 @@ async function addDoors(room, box) {
   if (ems.scheme) row.appendChild(button("EMStudio", () => openApp(ems.scheme, said)));
   if (ems.browser) row.appendChild(button(t("home.door.browser"),
     () => window.open(new URL(ems.browser, location.href).href, "_blank", "noopener")));
-  if (field.browser) row.appendChild(button(t("home.door.phone"),
+  //: StratiField col suo nome (20 dic 2026): si chiamava «sul telefono», che
+  //: dice il gesto e non la cosa, e chi guardava la riga non trovava lo
+  //: strumento che cercava. Il nome lo porta il contratto, `label`.
+  if (field.browser) row.appendChild(button(field.label || "StratiField",
     () => void showQr(box, new URL(field.browser, location.href).href)));
   if (blend.paste) row.appendChild(button("EMtools", () => void copyForBlender(blend.paste, said)));
   const spacer = document.createElement("span");

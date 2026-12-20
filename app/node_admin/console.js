@@ -82,6 +82,13 @@ let redrawBar = async () => {};
 //: rumore, non un nome scelto.
 let NODE_NAME = "";
 
+//: LA VERSIONE DEL NODO, accanto al suo nome (20 dic 2026). Era dichiarata in
+//: `/v1/health` e in `/v1/node` e non la disegnava nessuna pagina: chi guarda
+//: un nodo e vuole sapere che cosa ci gira doveva chiederlo a una rotta. Una
+//: scritta piccola nel sottotitolo costa niente e toglie una domanda a ogni
+//: segnalazione di difetto, perché «su che versione?» è sempre la prima.
+let NODE_VERSION = "";
+
 export const api = {
   base: BASE,
   get hasToken() {
@@ -365,9 +372,10 @@ async function boot() {
     read: (path) => request("GET", path), operator: false, t,
   });
   //: …e dallo stesso posto il nome del nodo, per l'intestazione
-  NODE_NAME = await request("GET", "/node")
-    .then((n) => String(n?.name || "")).catch(() => "");
-  if (NODE_NAME) paintStrings();
+  const told = await request("GET", "/node").catch(() => null);
+  NODE_NAME = String(told?.name || "");
+  NODE_VERSION = String(told?.version || "");
+  if (NODE_NAME || NODE_VERSION) paintStrings();
 
   authConfig = await oidc.loadConfig(BASE).catch(() => null);
 
@@ -590,9 +598,10 @@ function paintStrings() {
   //: IL NOME DEL NODO accanto a «questo nodo», quando ce n'è uno
   //: (`EM_NODE_NAME`, 30 nov 2026): chi apre la casa di un nodo di staging
   //: deve vedere QUALE nodo sta aprendo, senza dedurlo dall'indirizzo.
-  set("app-sub", NODE_NAME
+  //: …e la versione dopo, non tradotta perché un numero non si traduce
+  set("app-sub", (NODE_NAME
     ? t("console.sub.named", { name: NODE_NAME })
-    : t("console.sub"));
+    : t("console.sub")) + (NODE_VERSION ? ` · ${NODE_VERSION}` : ""));
   set("token-title", t("console.token.title"));
   set("token-why", t("console.token.why"));
   set("token-ok", t("console.token.use"));

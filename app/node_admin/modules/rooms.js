@@ -299,8 +299,16 @@ async function tabOpen(body, room) {
         door.paste ? `<button type="button" class="k-btn" data-copy="${escapeHtml(door.paste)}">${escapeHtml(t("rooms.open.copy"))}</button>` : "",
         door.web ? porta(door.web, t("rooms.open.page")) : "",
       ].filter(Boolean).join(" ");
+      //: UNA PORTA SENZA MANIGLIE SI SPIEGA (20 dic 2026). Uno strumento di cui
+      //: questo nodo non dichiara l'indirizzo disegnava una riga con la sua
+      //: descrizione e nessun bottone, identica a quella di uno strumento che
+      //: non esiste. Le due cose chiedono rimedi diversi — una configurazione
+      //: da scrivere, oppure niente — e il vuoto non sapeva dirlo.
+      const muta = bottoni === ""
+        ? `<p class="k-faint">${escapeHtml(t("rooms.open.undeclared", { tool: door.label || name }))}</p>`
+        : "";
       return `<div class="k-li"><div><b>${escapeHtml(door.label || name)}</b>
-        <small>${escapeHtml(door.note || "")}</small></div><div class="k-actions">${bottoni}</div></div>`;
+        <small>${escapeHtml(door.note || "")}</small>${muta}</div><div class="k-actions">${bottoni}</div></div>`;
     }).join("")}</div>
     <p class="k-note">${escapeHtml(told.note || "")}</p>`;
   body.querySelectorAll("button[data-copy]").forEach((b) => b.addEventListener("click", async () => {

@@ -16,7 +16,13 @@ def test_la_libreria_e_nel_nodo_e_dice_la_sua_licenza():
 
 def test_la_porta_telefono_accompagna_ogni_porta_del_browser():
     js = (APP / "node_admin" / "modules" / "home.js").read_text()
-    assert 't("home.door.phone")' in js
+    #: la porta del telefono c'è, e dal 20 dic 2026 porta il NOME dello
+    #: strumento invece del gesto: «sul telefono» diceva che cosa fai e non
+    #: che cosa apri, e chi cercava StratiField in quella riga non lo trovava.
+    #: Il nome arriva dal contratto (`label`), con il suo stesso nome come
+    #: ultima spiaggia — mai una parola inventata qui.
+    assert "if (field.browser)" in js
+    assert 'field.label || "StratiField"' in js
     assert '"../../vendor/qrcode-generator-1.4.4.js"' in js
     assert "cdn" not in js[js.index("function loadQr"):js.index("async function showQr")].lower()
 
