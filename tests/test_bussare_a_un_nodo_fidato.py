@@ -21,6 +21,8 @@ strada, senza dover ripulire un secondo file.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -166,7 +168,7 @@ def test_la_domanda_si_fa_a_pagine(monkeypatch):
 
     import urllib.request as ur
 
-    def apri(request, timeout=0):
+    def apri(request, timeout=0, context=None):
         import json as j
         busta = j.loads(request.data.decode())
         pagine.append(len(busta["refs"]))
@@ -177,3 +179,96 @@ def test_la_domanda_si_fa_a_pagine(monkeypatch):
     risposta, perche = peers.ask("scavo", molti, sender="qui", chunk=3)
     assert perche == "" and pagine == [3, 3, 1]
     assert risposta == {r: False for r in molti}
+
+
+# ── la radice del pari, e il bussare che bussa davvero (20 dic 2026) ─────────
+#
+# Dal banco Mac↔Pi: due dev-stack sono due autorità di certificazione diverse,
+# il piano rispondeva `CERTIFICATE_VERIFY_FAILED` e l'unico rimedio era toccare
+# a mano il magazzino di radici dentro al contenitore — una toppa che il primo
+# riavvio cancella. E, peggio, una stanza senza file dichiarava il pari
+# raggiunto mentre quel canale era rotto.
+
+def _una_radice_vera():
+    """Un certificato autofirmato, fatto qui: provare la radice di qualcun
+    altro vorrebbe dire provare la sua scadenza insieme al nostro codice."""
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from cryptography.x509.oid import NameOID
+
+    key = ed25519.Ed25519PrivateKey.generate()
+    chi = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "prova")])
+    ora = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(chi).issuer_name(chi)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(ora - datetime.timedelta(days=1))
+            .not_valid_after(ora + datetime.timedelta(days=30))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .sign(key, None))
+    return cert.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def test_la_radice_si_dichiara_con_la_strada():
+    _fidati_di_me("scavo")
+    pem = _una_radice_vera()
+    got = peers.remember("scavo", "https://pi.local:8443/em", by="prova", ca=pem)
+    assert got["ca"] == pem.strip()
+    assert peers.ca_of("scavo") == pem.strip()
+
+
+def test_una_radice_che_non_carica_si_rifiuta_subito():
+    """Meglio adesso, con una frase, che la sera in cui la rete c'è."""
+    _fidati_di_me("scavo")
+    for finta in ("-----BEGIN CERTIFICATE-----\nnon sono un certificato\n-----END CERTIFICATE-----",
+                  "una password incollata per sbaglio"):
+        with pytest.raises(ValueError) as caduta:
+            peers.remember("scavo", "https://pi.local:8443/em", by="prova", ca=finta)
+        assert "PEM certificate" in str(caduta.value)
+
+
+def test_senza_fiducia_cade_anche_la_radice():
+    _fidati_di_me("scavo")
+    peers.remember("scavo", "https://pi.local:8443/em", by="prova", ca=_una_radice_vera())
+    transfer.distrust("scavo")
+    assert peers.ca_of("scavo") == "" and peers.address_of("scavo") is None
+
+
+def test_la_lista_dice_se_una_radice_c_e_senza_ripeterla():
+    _fidati_di_me("scavo")
+    pem = _una_radice_vera()
+    fatto = client.put("/v1/admin/peers/scavo",
+                       json={"address": "https://pi.local:8443/em", "ca": pem}).json()
+    assert fatto["ca_declared"] is True
+    elenco = client.get("/v1/admin/peers").json()
+    assert elenco[0]["ca_declared"] is True
+    assert pem not in json.dumps(elenco), "la radice non si riecheggia: basta sapere che c'è"
+
+
+def test_una_radice_storta_dalla_rotta_e_un_rifiuto_con_una_frase():
+    _fidati_di_me("scavo")
+    answer = client.put("/v1/admin/peers/scavo",
+                        json={"address": "https://pi.local:8443/em", "ca": "boh"})
+    assert answer.status_code == 409 and "PEM certificate" in answer.json()["detail"]
+
+
+def test_si_bussa_anche_senza_niente_da_chiedere(monkeypatch):
+    """Il difetto misurato: con zero digest il ciclo delle pagine girava a
+    vuoto e la risposta tornava senza che nessuno avesse parlato con nessuno —
+    «raggiunto» era una supposizione. Adesso è un viaggio, quindi una misura."""
+    _fidati_di_me("scavo")
+    peers.remember("scavo", "http://em.example.org/em", by="prova")
+    bussate = []
+
+    class _Risposta:
+        def read(self): return b'{"held": [], "missing": [], "asked": 0}'
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    import urllib.request as ur
+    monkeypatch.setattr(ur, "urlopen", lambda request, timeout=0, context=None:
+                        (bussate.append(request.full_url), _Risposta())[1])
+    risposta, perche = peers.ask("scavo", [], sender="qui")
+    assert perche == "" and risposta == {}
+    assert bussate == ["http://em.example.org/em/v1/sync/ask"]

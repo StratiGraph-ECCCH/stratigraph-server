@@ -1231,6 +1231,28 @@ trusted: a road to a node whose key is unknown is a road to whoever answers
 there. Withdrawing trust closes the road in the same moment, without anybody
 having to tidy a second file.
 
+With the address goes, when needed, the **root certificate** to verify the peer
+with (`ca`, in PEM). This is not a special case: a field network has no public
+domain, so every node signs with its own certificate authority (D4.2 §6.5), and
+two nodes that really talk to each other are almost always two authorities.
+Measured between a Mac field node and a Raspberry Pi institutional node on 20
+December 2026: the plan answered `CERTIFICATE_VERIFY_FAILED`, and the only
+remedy was editing the trust store inside the container by hand, which the next
+rebuild erases. Omit it and the system's trust store is used, which is right for
+a node with a public name. Turning verification off is the road not taken: the
+signed envelope says who *asks*, while the channel protects what the peer
+*answers*, and a forged answer about which digests are missing is a
+synchronisation that quietly leaves a file behind.
+
+The listing says whether a root was declared and never echoes it back. The TLS
+context is built per call and from the declared root, so an operator who
+corrects a certificate sees it take effect at once rather than after a restart
+nobody mentioned. And the knock happens **even when there is nothing to ask**:
+a room with no files used to return «peer reached» without anybody having
+spoken to anybody, which on that same bench made empty rooms look healthy while
+the channel was broken. One empty question costs a round trip and turns
+«reached» from an assumption into a measurement.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.

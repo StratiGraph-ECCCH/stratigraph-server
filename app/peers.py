@@ -87,7 +87,43 @@ def valid_address(text: str) -> Optional[str]:
     return urllib.parse.urlunsplit((bits.scheme, bits.netloc, bits.path.rstrip("/"), "", ""))
 
 
-def remember(name: str, address: str, by: Optional[str]) -> Dict[str, Any]:
+def valid_ca(text: str) -> Optional[str]:
+    """La radice con cui si verifica il certificato del pari, in PEM.
+
+    **Perché il nodo deve saperla dichiarare, e non è un caso particolare.**
+    D4.2 §6.5 lo dice per tutti: sulla rete di uno scavo non c'è un dominio
+    pubblico, quindi i certificati li emette una CA locale. Due nodi da campo
+    sono due CA diverse, e un nodo che sapesse parlare solo con chi ha un
+    certificato pubblico non saprebbe parlare con nessuno dei suoi pari veri.
+    Misurato il 20 dic 2026 fra `mac-dev` e `pi-isn`: `CERTIFICATE_VERIFY_FAILED`,
+    e nessuna manopola per rimediare se non toccare a mano il magazzino di
+    radici dentro al contenitore — una toppa che il primo riavvio cancella.
+
+    Spegnere la verifica sarebbe l'altra strada, e non si prende: la busta
+    firmata dice chi CHIEDE, mentre il canale protegge quello che il pari
+    RISPONDE, e una risposta falsificata su quali digest mancano è una
+    sincronizzazione che lascia indietro un file. Due cose diverse, due
+    salvaguardie diverse, e nessuna delle due paga per l'altra.
+
+    Si accetta solo ciò che somiglia a un certificato e che il modulo `ssl`
+    accetta davvero: una radice che non carica è meglio rifiutarla adesso, con
+    una frase, che scoprirla la sera che la rete finalmente c'è.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    if "-----BEGIN CERTIFICATE-----" not in raw:
+        return None
+    import ssl as _ssl
+    try:
+        ctx = _ssl.create_default_context()
+        ctx.load_verify_locations(cadata=raw)
+    except Exception:      # noqa: BLE001 — un PEM che non carica non è una radice
+        return None
+    return raw
+
+
+def remember(name: str, address: str, by: Optional[str], ca: str = "") -> Dict[str, Any]:
     """Scrive dove abita un nodo **già fidato**.
 
     L'ordine è la sicurezza: una strada verso un nodo di cui non si conosce la
@@ -104,7 +140,15 @@ def remember(name: str, address: str, by: Optional[str]) -> Dict[str, Any]:
             "an address is an http(s) base with no query and no fragment, "
             "for example https://em.example.org/em")
     peers = all()
-    peers[name] = {"address": good, "added_by": by, "added_at": _now()}
+    radice = ""
+    if (ca or "").strip():
+        radice = valid_ca(ca) or ""
+        if not radice:
+            raise ValueError(
+                "the certificate authority does not look like a PEM certificate, "
+                "or the ssl module refuses it: paste the peer's root certificate, "
+                "the «-----BEGIN CERTIFICATE-----» block included")
+    peers[name] = {"address": good, "ca": radice, "added_by": by, "added_at": _now()}
     _save(peers)
     return peers[name]
 
@@ -132,6 +176,15 @@ def address_of(name: str) -> Optional[str]:
     return str(got.get("address")) if got else None
 
 
+def ca_of(name: str) -> str:
+    """La radice dichiarata per questo pari, o stringa vuota. Stessa regola
+    della strada: un nodo non più fidato non ha né l'una né l'altra."""
+    if not transfer.is_trusted_node(name):
+        return ""
+    got = all().get(name)
+    return str((got or {}).get("ca") or "")
+
+
 # ── bussare ──────────────────────────────────────────────────────────────────
 
 #: Quanto si aspetta una risposta. Corto di proposito: la domanda è una
@@ -154,7 +207,20 @@ def ask(name: str, refs: List[str], *, sender: str,
     foto starebbe in un corpo di richiesta che nessuno vuole leggere né
     ricevere; e siccome la risposta non dipende dall'ordine, le pagine si
     possono rifare una per una dopo un'interruzione.
+
+    **Anche senza niente da chiedere, si bussa lo stesso** (20 dic 2026). Prima
+    il ciclo delle pagine girava a vuoto e la risposta tornava senza che nessuno
+    avesse parlato con nessuno: una stanza senza file dichiarava il pari
+    raggiunto mentre il canale era rotto, ed è successo davvero sul banco
+    Mac↔Pi. Una domanda a lista vuota costa un viaggio e trasforma
+    «raggiunto» da supposizione in misura.
+
+    **Il canale.** Il contesto TLS si costruisce a ogni chiamata e con la
+    radice DICHIARATA per questo pari, quando c'è. Per chiamata e non per
+    processo perché un operatore che corregge una radice si aspetta che valga
+    subito, e non dopo un riavvio che nessuno gli ha detto di fare.
     """
+    import ssl
     import urllib.error
     import urllib.request
 
@@ -164,10 +230,19 @@ def ask(name: str, refs: List[str], *, sender: str,
     if not where:
         return {}, (f"«{name}» has no address on this node, or is no longer trusted: "
                     "add its public key and then its address")
+    radice = ca_of(name)
+    context = None
+    if where.startswith("https://"):
+        context = ssl.create_default_context()
+        if radice:
+            try:
+                context.load_verify_locations(cadata=radice)
+            except Exception as exc:      # noqa: BLE001
+                return {}, f"the certificate authority declared for «{name}» will not load: {exc}"
     size = chunk or reconcile.MAX_REFS
     want = [str(r) for r in refs if r]
     out: Dict[str, bool] = {}
-    for start in range(0, len(want), size):
+    for start in range(0, max(len(want), 1), size):
         page = want[start:start + size]
         envelope = transfer.sealed(reconcile.ASK, sender, refs=page)
         body = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
@@ -175,7 +250,7 @@ def ask(name: str, refs: List[str], *, sender: str,
             f"{where}/v1/sync/ask", data=body, method="POST",
             headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as answer:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as answer:
                 told = json.loads(answer.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:          # ha risposto, e ha detto di no
             detail = ""
@@ -184,6 +259,10 @@ def ask(name: str, refs: List[str], *, sender: str,
             except Exception:                          # noqa: BLE001
                 detail = ""
             return {}, f"{where} answered {exc.code}" + (f": {detail}" if detail else "")
+        except ssl.SSLCertVerificationError as exc:    # la radice, detta per nome
+            return {}, (f"{where} answered, and its certificate was refused ({exc.verify_message or exc}). "
+                        f"A field node signs with its own certificate authority: declare the peer's "
+                        f"root certificate together with its address, and this node will trust that one.")
         except Exception as exc:                       # noqa: BLE001 — non ha risposto
             return {}, f"{where} did not answer: {exc}"
         for ref in told.get("held") or []:

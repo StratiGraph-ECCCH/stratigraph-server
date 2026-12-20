@@ -6308,12 +6308,20 @@ class PeerOut(BaseModel):
     name: str
     address: str = ""
     trusted: bool = True
+    #: whether a root certificate was declared for this peer. The certificate
+    #: itself is not secret, and is not echoed either: what an operator needs
+    #: to know from a list is WHETHER one is there
+    ca_declared: bool = False
     added_by: Optional[str] = None
     added_at: str = ""
 
 
 class PeerIn(BaseModel):
     address: str
+    #: the peer's root certificate in PEM, for the ordinary case of a node that
+    #: signs with its own certificate authority (D4.2 §6.5: a field network has
+    #: no public domain). Empty: the system's trust store, as before
+    ca: str = ""
 
 
 @v1.get("/admin/peers", summary="The nodes this one knows how to reach (operators)",
@@ -6326,6 +6334,7 @@ def list_peers(request: Request) -> List[PeerOut]:
     known = peers_module.all()
     return [PeerOut(name=n, address=str(v.get("address") or ""),
                     trusted=transfer_module.is_trusted_node(n),
+                    ca_declared=bool(v.get("ca")),
                     added_by=v.get("added_by"), added_at=str(v.get("added_at") or ""))
             for n, v in sorted(known.items())]
 
@@ -6334,13 +6343,21 @@ def list_peers(request: Request) -> List[PeerOut]:
         response_model=PeerOut, tags=["node"])
 def put_peer(name: str, body: PeerIn, request: Request) -> PeerOut:
     """Prima l'impronta, poi la strada: un indirizzo si registra solo per un
-    nodo già fidato (`app/peers.py` dice perché)."""
+    nodo già fidato (`app/peers.py` dice perché).
+
+    Con l'indirizzo si dichiara, quando serve, **la radice con cui verificare
+    il suo certificato** (`ca`, in PEM). Non è un caso particolare: su una rete
+    da campo non c'è un dominio pubblico e ogni nodo firma con la propria
+    autorità (D4.2 §6.5), quindi due nodi che si parlano davvero sono quasi
+    sempre due autorità diverse. Omessa, si usa il magazzino di radici del
+    sistema, che è giusto per un nodo con un nome pubblico."""
     caller = _require_operator(request)
     try:
-        got = peers_module.remember(name, body.address, caller)
+        got = peers_module.remember(name, body.address, caller, ca=body.ca)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     return PeerOut(name=name, address=str(got["address"]), trusted=True,
+                   ca_declared=bool(got.get("ca")),
                    added_by=got.get("added_by"), added_at=str(got.get("added_at") or ""))
 
 

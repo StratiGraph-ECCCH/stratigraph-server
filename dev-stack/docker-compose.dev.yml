@@ -776,8 +776,16 @@ services:
     # se non lo si dichiara — la stessa ragione della riga gemella in `caddy`.
     # DAL 30 NOVEMBRE serve anche al centralino dei modelli: gli endpoint di
     # `models.yaml` puntano all'Ollama che gira sulla macchina di chi sviluppa.
+    # IL NOME DI UN PARI, DICHIARATO (20 dic 2026). Un nodo da campo e il suo
+    # nodo istituzionale si chiamano per nome — `pi-isn.local` — e quel nome su
+    # una rete di casa passa per mDNS, che attraversa male la VM di Colima:
+    # misurato sul banco Mac↔Pi, il Mac lo risolveva e il contenitore no. Con
+    # l'indirizzo nudo si romperebbe il TLS, perché il certificato porta il
+    # nome; quindi la cura è dire il nome e l'indirizzo, una volta, in
+    # `.env.dev`. Vuoto per difetto, e allora questa riga non nomina nessuno.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+      - "${EM_PEER_HOST:-nessun-pari.invalid}:${EM_PEER_IP:-0.0.0.0}"
     depends_on:
       keycloak:
         condition: service_healthy
