@@ -67,7 +67,7 @@
 
 services:
   stratigraph-server:
-    image: ghcr.io/stratigraph-eccch/stratigraph-server:1.6.0-dev.166
+    image: ghcr.io/stratigraph-eccch/stratigraph-server:1.6.0-dev.168
     build: !reset null
     environment:
       # il sorgente di s3Dgraphy non c'è: vale il wheel dell'immagine
