@@ -801,6 +801,17 @@ services:
       # muore all'import — con uno stack trace invece di un'attesa.
       postgres:
         condition: service_healthy
+    # L'INDIRIZZO DEL NODO, DA UN FILE E NON DA UNA CORSA (22 dic 2026). I valori
+    # di fabbrica stanno nel file versionato; sopra, quando c'è, quello che
+    # `./fcn-up.sh <host>` ha scritto nell'ultima corsa. Dichiarati qui e non
+    # nell'invocazione, così valgono anche per un `docker compose up -d --build`
+    # di un servizio solo, lanciato da chiunque — che è esattamente la strada da
+    # cui il 22 dicembre StratiField è tornato a `em.localhost` mentre il server
+    # stava su un indirizzo vero. Vedi `fcn-indirizzo.default.env`.
+    env_file:
+      - path: fcn-indirizzo.default.env
+      - path: .fcn-indirizzo.env
+        required: false
     environment:
       # --- identity: the realm this dev stack seeds --------------------------
       # The issuer is what the TOKEN says it is. Inside the compose network
@@ -812,7 +823,8 @@ services:
       # `fcn-up.sh` has exported this all along; the compose used to override it
       # with an http URL, which is how the mixed-content bug survived a launcher
       # that was already right.
-      OIDC_ISSUER: "${OIDC_ISSUER:-https://em.localhost:${HTTPS_PORT:-8443}/auth/realms/${DEV_REALM}}"
+      #: OIDC_ISSUER arriva dagli `env_file` qui sopra, non da una variabile
+      #: esportata: vedi `fcn-indirizzo.default.env`.
       # …and the INTERNAL address the keys are fetched from. Different on purpose,
       # and the same split as the IIIF pair below: `iss` is a NAME the token
       # carries, the JWKS URI is a machine we dial. Routing the key fetch through
@@ -933,7 +945,7 @@ services:
       # What `stratigraph://open?server=…` names. Behind Caddy the server lives
       # under /em, and the link has to say so or the tool that follows it dials a
       # path that is not there.
-      EM_PUBLIC_BASE: "${EM_PUBLIC_BASE:-https://em.localhost:${HTTPS_PORT:-8443}/em}"
+      #: EM_PUBLIC_BASE arriva dagli `env_file` qui sopra.
       # L'accesso sul campo: the node's accredited iDs (`/v1/whoami` →
       # `accredited`) and the name an offline sign-in is attested by
       # (`attested_by`; empty → the authority of EM_PUBLIC_BASE).
@@ -1129,6 +1141,17 @@ services:
       # i volumi all'utente dell'immagine, PRIMA di scriverci: vedi `volumi-init`
       volumi-init:
         condition: service_completed_successfully
+    # L'INDIRIZZO DEL NODO, DA UN FILE E NON DA UNA CORSA (22 dic 2026). I valori
+    # di fabbrica stanno nel file versionato; sopra, quando c'è, quello che
+    # `./fcn-up.sh <host>` ha scritto nell'ultima corsa. Dichiarati qui e non
+    # nell'invocazione, così valgono anche per un `docker compose up -d --build`
+    # di un servizio solo, lanciato da chiunque — che è esattamente la strada da
+    # cui il 22 dicembre StratiField è tornato a `em.localhost` mentre il server
+    # stava su un indirizzo vero. Vedi `fcn-indirizzo.default.env`.
+    env_file:
+      - path: fcn-indirizzo.default.env
+      - path: .fcn-indirizzo.env
+        required: false
     environment:
       # --- identity: WHO IS DICTATING, and the reason this is not optional ----
       # No ingestion without an author. The assistant refuses to write without a
@@ -1136,7 +1159,8 @@ services:
       # whose field page can only show a gate — correct, and useless. The same
       # three variables the room server reads, from the SAME sources, because
       # two spellings of one realm is how one of them ends up wrong.
-      OIDC_ISSUER: "${OIDC_ISSUER:-https://em.localhost:${HTTPS_PORT:-8443}/auth/realms/${DEV_REALM}}"
+      #: OIDC_ISSUER arriva dagli `env_file` qui sopra, non da una variabile
+      #: esportata: vedi `fcn-indirizzo.default.env`.
       # The internal address the keys come from — `iss` is a NAME the token
       # carries, the JWKS URI is a machine we dial. Same split as the server's.
       OIDC_JWKS_URI: "http://keycloak:8080/auth/realms/${DEV_REALM}/protocol/openid-connect/certs"
@@ -1167,7 +1191,15 @@ services:
       # …and the room, EMPTY unless you fill both of these in `.env.dev`. With a
       # room and no token the service refuses to start, which is correct and is
       # why neither has a default here.
-      EM_SERVER_URL: "${EM_STRATIFIELD_SERVER_URL:-}"
+      #: EM_SERVER_URL arriva dagli `env_file` qui sopra, e dal 22 dic 2026 ha un
+      #: valore invece di essere vuota: senza, il registro degli scrivani non
+      #: conosce nessun server e «Le tue stanze» resta vuoto anche per chi è
+      #: proprietario (`app/scrivani.py` di StratiField: `EM_SERVER_URL`, se
+      #: c'è, entra nel registro). È l'indirizzo RAGGIUNGIBILE da dentro la
+      #: rete di compose; quello pubblico lo porta `EM_ROOM_SERVERS`, e i due
+      #: li scrive la stessa mano nello stesso file. La manopola per cambiarlo
+      #: resta `EM_STRATIFIELD_SERVER_URL` in `.env.dev`, che `fcn-up.sh`
+      #: rispetta quando scrive `.fcn-indirizzo.env`.
       EM_STRATIFIELD_ROOM: "${EM_STRATIFIELD_ROOM:-}"
       EM_STRATIFIELD_TOKEN: "${EM_STRATIFIELD_TOKEN:-}"
       # …oppure UN LINK SOLO al posto dei due sopra, che e' la grafia nuova:
@@ -1185,7 +1217,8 @@ services:
       # la voce è `pubblico=raggiungibile`. Il pubblico segue `EM_PUBLIC_BASE`
       # (lo costruisce `fcn-up.sh` al rinomino), il raggiungibile è il nome del
       # servizio sulla rete di compose.
-      EM_ROOM_SERVERS: "${EM_STRATIFIELD_ROOM_SERVERS:-${EM_PUBLIC_BASE:-https://em.localhost:${HTTPS_PORT:-8443}/em}=http://stratigraph-server:8000}"
+      #: EM_ROOM_SERVERS arriva dagli `env_file` qui sopra; la manopola resta
+      #: `EM_STRATIFIELD_ROOM_SERVERS` in `.env.dev`, che `fcn-up.sh` rispetta.
       # --- LA DISPENSA: dove aspettano i byte che non sono ancora saliti ------
       # Misurato il 30 settembre, staccando l'object store con il servizio in
       # piedi: una foto di cantiere impiega 306 s a fallire e poi non e' da nessuna parte,
@@ -1350,13 +1383,25 @@ services:
       # i volumi all'utente dell'immagine, PRIMA di scriverci: vedi `volumi-init`
       volumi-init:
         condition: service_completed_successfully
+    # L'INDIRIZZO DEL NODO, DA UN FILE E NON DA UNA CORSA (22 dic 2026). I valori
+    # di fabbrica stanno nel file versionato; sopra, quando c'è, quello che
+    # `./fcn-up.sh <host>` ha scritto nell'ultima corsa. Dichiarati qui e non
+    # nell'invocazione, così valgono anche per un `docker compose up -d --build`
+    # di un servizio solo, lanciato da chiunque — che è esattamente la strada da
+    # cui il 22 dicembre StratiField è tornato a `em.localhost` mentre il server
+    # stava su un indirizzo vero. Vedi `fcn-indirizzo.default.env`.
+    env_file:
+      - path: fcn-indirizzo.default.env
+      - path: .fcn-indirizzo.env
+        required: false
     environment:
       # --- identity: the SAME realm as em-server, and the same two variables --
       # The PUBLIC issuer — what `iss` says and what a browser is told to go to.
       # `fcn-up.sh` has exported this all along; the compose used to override it
       # with an http URL, which is how the mixed-content bug survived a launcher
       # that was already right.
-      OIDC_ISSUER: "${OIDC_ISSUER:-https://em.localhost:${HTTPS_PORT:-8443}/auth/realms/${DEV_REALM}}"
+      #: OIDC_ISSUER arriva dagli `env_file` qui sopra, non da una variabile
+      #: esportata: vedi `fcn-indirizzo.default.env`.
       # …and the INTERNAL address the keys are fetched from. Different on purpose,
       # and the same split as the IIIF pair below: `iss` is a NAME the token
       # carries, the JWKS URI is a machine we dial. Routing the key fetch through

@@ -224,6 +224,43 @@ export OIDC_PUBLIC_ORIGIN="https://${PRIMARY}:${HTTPS_PORT}"
 # browser is on, not a hardcoded em.localhost.
 export EM_PUBLIC_BASE="https://${PRIMARY}:${HTTPS_PORT}/em"
 
+# ── 3-ter · L'INDIRIZZO RESTA, ANCHE QUANDO QUESTA CORSA È FINITA ────────────
+#
+# Misurato il 22 dicembre 2026. Alle 22:00 la pila era accesa con
+# `./fcn-up.sh 192.168.1.214`; alle 23:33 un `docker compose up -d --build` del
+# solo StratiField, lanciato senza passare di qui, ha riportato quel contenitore
+# a `em.localhost` mentre il server restava sull'indirizzo vero. Dal telefono:
+# «offline», e la firma che apre Safari su un nome che da lì non esiste. Le due
+# metà del nodo si contraddicevano, e nessuna delle due lo diceva.
+#
+# La causa non era il comando sbagliato: era che **l'indirizzo viveva solo nelle
+# variabili esportate da una corsa**, e una corsa non è un posto dove le cose
+# restano. Un export vale per i processi che quella corsa genera, e per nessun
+# altro; chiunque accenda un servizio dopo, comunque lo accenda, parte dai
+# valori di fabbrica senza che niente glielo dica.
+#
+# Da qui la regola: ciò che una corsa DECIDE, e che i contenitori devono
+# continuare a leggere, lo scrive in un file che i servizi dichiarano nel
+# compose. Non `.env.dev`, che è di chi sviluppa e che questo script non tocca
+# (§0): un file generato, rifatto a ogni corsa, che nessuno modifica a mano e
+# che perciò non può contraddire nessuno.
+#
+# Le manopole di `.env.dev` restano manopole: se qualcuno le ha scritte, questa
+# è la mano che le rispetta.
+INDIRIZZO_FILE=".fcn-indirizzo.env"
+_sf_server="$(env_dev_val EM_STRATIFIELD_SERVER_URL)"
+_sf_rooms="$(env_dev_val EM_STRATIFIELD_ROOM_SERVERS)"
+{
+  echo "# SCRITTO DA fcn-up.sh — non modificarlo a mano, la prossima corsa lo rifà."
+  echo "# L'indirizzo con cui questo nodo è acceso: $(date '+%Y-%m-%d %H:%M:%S%z')"
+  echo "OIDC_ISSUER=${OIDC_ISSUER}"
+  echo "EM_PUBLIC_BASE=${EM_PUBLIC_BASE}"
+  echo "EM_ROOM_SERVERS=${_sf_rooms:-${EM_PUBLIC_BASE}=http://stratigraph-server:8000}"
+  echo "EM_SERVER_URL=${_sf_server:-http://stratigraph-server:8000}"
+} > "$INDIRIZZO_FILE"
+echo "· indirizzo scritto in dev-stack/${INDIRIZZO_FILE}: lo leggono server, StratiField e catalogo"
+echo "  anche quando li accende qualcun altro con un compose diretto."
+
 # ── 4 · su (con l'override s3Dgraphy-locale se richiesto) ─────────────────────
 # ── 3-bis · IL REALM IMPARA IL NOME (prima di `up`, perché è un import) ──────
 #
@@ -749,3 +786,14 @@ $( # ── GLI INDIRIZZI RESI, CHIESTI ALL'AMBIENTE CHE ESISTE ─────�
 $( [ "$LOCAL_S3D" = "yes" ] && echo "  · dopo aver editato s3Dgraphy:  ${COMPOSE[0]}${COMPOSE[1]:+ ${COMPOSE[1]}} -f docker-compose.dev.yml -f docker-compose.local-s3d.yml restart stratigraph-server stratigraph-catalog" )
 Giù:  ./fcn-down.sh   (o --stop / --wipe$( [ "$(sg_os)" = "macos" ] && command -v colima >/dev/null 2>&1 && echo " / --colima" ) )
 EOF
+
+# ── 7 · LE DUE METÀ DICONO LO STESSO INDIRIZZO? ──────────────────────────────
+#
+# Alla fine e non all'inizio, perché è una domanda sul nodo ACCESO. Non ferma
+# niente e non decide niente: dice soltanto se il server e StratiField
+# dichiarano lo stesso issuer, che è la cosa che il 22 dicembre 2026 nessuna
+# delle due metà, guardata da sola, sapeva dire.
+if [ -x ./verifica-gli-indirizzi.sh ]; then
+  echo
+  ./verifica-gli-indirizzi.sh "https://${PRIMARY}:${HTTPS_PORT}" || true
+fi

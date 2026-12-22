@@ -42,3 +42,6 @@ dev-stack/accredited.field.yaml
 # macchina, non del repository.
 dev-stack/emstudio-dev.pid
 dev-stack/emstudio-dev.log
+
+# scritto da fcn-up.sh a ogni corsa: l indirizzo con cui il nodo e acceso
+dev-stack/.fcn-indirizzo.env

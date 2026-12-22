@@ -1906,6 +1906,19 @@ def _reso_json(dev: pathlib.Path, env_file: pathlib.Path, esporta=None):
         cmd.append("compose")
     cmd += ["--env-file", str(env_file), "-f", "docker-compose.dev.yml",
             "--profile", "https", "config", "--format", "json"]
+    #: UNA CORSA SCRIVE ANCHE IL FILE DELL'INDIRIZZO (22 dic 2026). Dal guasto
+    #: di quella notte, le chiavi dell'indirizzo non arrivano più ai contenitori
+    #: da una variabile esportata ma da `.fcn-indirizzo.env`, che `fcn-up.sh`
+    #: riscrive a ogni corsa — è precisamente ciò che permette a un compose
+    #: diretto di non perdere l'indirizzo. Simulare la corsa senza scrivere quel
+    #: file vorrebbe dire simulare una corsa che non esiste.
+    if esporta:
+        base = esporta.get("EM_PUBLIC_BASE", "")
+        (dev / ".fcn-indirizzo.env").write_text(
+            f"OIDC_ISSUER={esporta.get('OIDC_ISSUER', '')}\n"
+            f"EM_PUBLIC_BASE={base}\n"
+            f"EM_ROOM_SERVERS={base}=http://stratigraph-server:8000\n"
+            f"EM_SERVER_URL=http://stratigraph-server:8000\n", encoding="utf-8")
     fuori = subprocess.run(cmd, capture_output=True, text=True, cwd=str(dev),
                            env={**os.environ, **(esporta or {})})
     assert fuori.returncode == 0 and fuori.stdout.strip(), fuori.stderr[:400]
