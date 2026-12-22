@@ -159,6 +159,23 @@ def read_archive(blob: bytes, *, sent: Optional[List[str]] = None) -> Dict[str, 
     names = set(archive.namelist())
 
     out["model"] = _first(archive, names, MODEL_CANDIDATES)
+    # QUANDO IL MODELLO NON È glTF, SI DICE (misurato il 23 dic 2026).
+    #
+    # L'ecosistema legge glTF (design §1.5), e i candidati sono in ordine di
+    # preferenza proprio per questo. In una corsa con le impostazioni da scavo
+    # il glb è stato scritto e poi è sparito: il registro del motore mostra
+    # «Generating glTF Binary», la compressione Draco, e subito dopo «Packing
+    # to single material», che riscrive la cartella della texture. Nell'archivio
+    # è arrivato l'OBJ, con una texture da 112 MB. Il nodo ha fatto la cosa
+    # giusta — un OBJ è un modello — ma in silenzio, e chi apre la stanza con un
+    # visore glTF trova un file che non sa leggere.
+    if out["model"] and not out["model"][0].lower().endswith((".glb", ".gltf")):
+        out["warnings"].append(
+            f"the model in this archive is {out['model'][0]} and not glTF, "
+            f"which is what the ecosystem reads: the engine wrote a glb and a "
+            f"later stage of its own run replaced the texturing folder. "
+            f"Reconstructing with «texturing-single-material: false» is the "
+            f"next thing to measure.")
     out["point_cloud"] = _first(archive, names, POINTCLOUD_CANDIDATES)
     if out["point_cloud"] is None:
         out["warnings"].append(

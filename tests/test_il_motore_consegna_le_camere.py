@@ -168,3 +168,30 @@ def test_il_task_porta_sempre_l_elenco_degli_outputs():
     corpo = visto["body"].decode("utf-8", "replace")
     assert '"outputs"' in corpo or "outputs" in corpo
     assert "opensfm/reconstruction.json" in corpo
+
+
+def test_un_modello_che_non_e_gltf_si_dichiara():
+    """Misurato il 23 dicembre: il motore scrive il glb, poi una fase sua
+    riscrive la cartella della texture e nell'archivio resta l'OBJ. Il nodo
+    pubblica l'OBJ, che è un modello vero, ma non deve farlo in silenzio: chi
+    apre la stanza con un visore glTF trova un file che non sa leggere."""
+    letto = oa.read_archive(_zip({
+        "odm_texturing/odm_textured_model_geo.obj": b"OBJ",
+        "odm_meshing/odm_mesh.ply": b"PLY",
+        "odm_georeferencing/odm_georeferenced_model.laz": b"LAZ",
+        "odm_report/stats.json": b"{}",
+        "opensfm/reconstruction.json": _ricostruzione(["a.jpg"]),
+    }), sent=["a.jpg"])
+    assert letto["model"][0].endswith(".obj")
+    assert any("not glTF" in w for w in letto["warnings"]), letto["warnings"]
+
+
+def test_un_modello_gltf_non_fa_rumore():
+    letto = oa.read_archive(_zip({
+        "odm_texturing/odm_textured_model_geo.glb": b"GLB",
+        "odm_meshing/odm_mesh.ply": b"PLY",
+        "odm_georeferencing/odm_georeferenced_model.laz": b"LAZ",
+        "odm_report/stats.json": b"{}",
+        "opensfm/reconstruction.json": _ricostruzione(["a.jpg"]),
+    }), sent=["a.jpg"])
+    assert letto["warnings"] == []
