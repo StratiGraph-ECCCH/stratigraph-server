@@ -240,7 +240,8 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_BULK_BYTES` | `app/trash.py:30` | 5 GiB (*absent only*) |
 | `EM_TRASH_SWEEP` | `app/main.py:156` | `1` (on) |
 | `EM_PHOTOGRAMMETRY_HISTORY` | `app/photogrammetry.py:48` | `50` (*absent only*) |
-| `EM_PHOTOGRAMMETRY_DEADLINE` | `app/photogrammetry.py:52` | `3600` s (*absent only*) |
+| `EM_ODM_MAX_CONCURRENCY` | `app/nodeodm_client.py:417` | `2` (quanti processi il motore usa in parallelo: dipende dalla macchina, non dal progetto) |
+| `EM_PHOTOGRAMMETRY_DEADLINE` | `app/photogrammetry.py:60` | `14400` s (*absent only*) |
 | `EM_HEALTH_DEADLINE` | `app/node_health.py:50` | `2.5` s (*absent only*) |
 | `EM_HEALTH_TIMEOUT` | `app/node_health.py:54` | `2.0` s (*absent only*) |
 | `EM_HEALTH_COUNT_CAP` | `app/node_health.py:61` | `5000` (*absent only*) |

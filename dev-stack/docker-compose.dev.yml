@@ -1282,8 +1282,17 @@ services:
   # port below is for a developer looking at its own dashboard, and it is NOT the
   # address the server uses.
   #
-  # MIT, which is why it is the default (design §4): the node is deployed at
-  # partners and must stay redistributable.
+  # LA LICENZA, CORRETTA IL 22 DICEMBRE 2026. Qui c'era scritto MIT. NodeODM è
+  # **AGPL-3.0**, e la differenza non è di etichetta: l'AGPL chiede di offrire
+  # il sorgente anche a chi usa il servizio attraverso la rete. E.D. l'ha
+  # accettata quel giorno anche per i nodi pubblici, a una condizione che è già
+  # come stanno le cose qui: il motore resta un **contenitore separato e non
+  # modificato**, tirato dall'immagine ufficiale. Nessun file di questo
+  # repository entra nella sua immagine e nessuna riga della sua viene
+  # cambiata, quindi ciò che si distribuisce resta ciò che gli autori hanno
+  # pubblicato, e il rimando al sorgente della versione usata sta in
+  # `docs/DEPLOYMENT.md`. Un'etichetta sbagliata su una licenza è il genere di
+  # errore che si scopre tardi e in pubblico.
   # =======================================================================
   # DISK, MEASURED 2026-08-29 — both halves are now handled below, and this is
   # the record of why. The image is 2.62 GB on disk (0.65 GB pulled) and the

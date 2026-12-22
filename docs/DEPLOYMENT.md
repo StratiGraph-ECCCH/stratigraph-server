@@ -253,6 +253,38 @@ finding worth saying out loud rather than discovering on a dig.
 **The keys of external services never live in this file**: they are the node's
 secrets, and a node that offers no external service needs none.
 
+## The photogrammetric engine — a separate container, and its licence
+
+A node can reconstruct a model from a cluster of photographs
+(`POST /v1/rooms/{id}/photogrammetry`). The engine is **NodeODM**, run as a
+container of its own and switched off by default:
+
+```bash
+docker compose --profile engine up -d nodeodm
+```
+
+**The licence is AGPL-3.0**, not MIT as this repository said until 22 December
+2026, and the difference matters: the AGPL asks that the source be offered to
+whoever uses the service over a network, not only to whoever receives the
+binary. StratiGraph accepts it, for public nodes too, on the condition that
+already describes how it is used here — the engine is a **separate, unmodified
+container**, pulled from the published image. No file of this repository goes
+into that image and no line of it is changed, so what is distributed is what
+its authors published.
+
+The version in use is pinned in `dev-stack/docker-compose.dev.yml`
+(`opendronemap/nodeodm:3.5.6` on 22 December 2026). Its source, for that exact
+version, is at <https://github.com/OpenDroneMap/NodeODM> under the matching
+tag, and the engine it drives at <https://github.com/OpenDroneMap/ODM>. A node
+offering reconstruction to other people should say so where it says what it
+runs.
+
+What the node asks the engine for is in `app/odm_archive.py` (`OUTPUTS`): the
+model, the point cloud, the report, **the bare mesh and the camera poses**. The
+last two matter because without them a trace drawn on a photograph cannot be
+carried onto the model, and without asking for them explicitly an archive of
+photographs with no GPS comes back without the cameras at all.
+
 ## On a host — the whole system
 
 *One playbook, one host, everything behind TLS. This half says what you need

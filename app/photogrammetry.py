@@ -25,14 +25,13 @@ queue is a service this node does not have yet. Stated, not hidden.
 from __future__ import annotations
 
 import hashlib
-import io
+import json as _json
 import logging
 import os
 import posixpath
 import threading
 import time
 import uuid as _uuid
-import zipfile
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -47,9 +46,18 @@ NODEODM_URL = (os.environ.get("NODEODM_URL") or "").strip()
 #: client that polled late, not an archive — the ARCHIVE is the graph.
 JOB_HISTORY = int(os.environ.get("EM_PHOTOGRAMMETRY_HISTORY", "50"))
 
-#: the ceiling on one run, in seconds. A US is minutes (design §3); an hour is
-#: where "slow" becomes "something is wrong".
-JOB_DEADLINE = float(os.environ.get("EM_PHOTOGRAMMETRY_DEADLINE", "3600"))
+#: Il tetto di una corsa, in secondi.
+#:
+#: Era un'ora, e un'ora bastava finché il motore girava con le impostazioni
+#: usuali. Con quelle da scavo non basta più: 18 foto hanno preso 15 min 57 s
+#: (misurato il 22 dic 2026 su Ilici, due processi). Sessanta foto non costano
+#: tre volte tanto — il confronto fra immagini cresce più in fretta del loro
+#: numero — e con un conto prudente stanno fra l'ora e mezza e le tre ore.
+#: Questo è un conto, non una misura: finché nessuno fa girare sessanta foto
+#: davvero, il numero qui sotto è largo apposta. Un lavoro ucciso al minuto
+#: 61 è un pomeriggio di scavo buttato; un lavoro lasciato correre per quattro
+#: ore su un nodo da campo è una ventola che gira, e si vede.
+JOB_DEADLINE = float(os.environ.get("EM_PHOTOGRAMMETRY_DEADLINE", "14400"))
 
 
 def configured() -> bool:
@@ -299,6 +307,12 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
     def _work() -> None:
         job.status = "running"
         notes: List[str] = []
+        # LA VERSIONE DEL MOTORE (22 dic 2026). `pg.start` l'accettava e
+        # nessuno la passava, quindi nella provenienza restava vuota. Si chiede
+        # al motore stesso, qui dentro e non nella rotta: chiedere a ODM come
+        # si chiama è una cosa che sa questo modulo, e la porta REST non deve
+        # imparare a parlargli.
+        versione = engine_version or getattr(engine, "engine_version", lambda: None)()
         # ── the engine. THIS is the part that knows what NodeODM is ──────────
         try:
             task, archive = engine.run(
@@ -312,7 +326,7 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
             return
         job.task_uuid = task.uuid
 
-        found = read_archive(archive)
+        found = read_archive(archive, sent=[n for n, _ in images])
         notes.extend(found["warnings"])
         if found["model"] is None:
             job.status = "failed"
@@ -328,6 +342,26 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
         stored = _publish_one(publish, "model", found["model"], outputs)
         if found["point_cloud"] is not None:
             _publish_one(publish, "point_cloud", found["point_cloud"], outputs)
+        # LA MESH NUDA E LE CAMERE (22 dic 2026): senza queste due una traccia
+        # disegnata su una foto non si può riportare sul modello, ed erano
+        # esattamente le due cose che l'archivio non conteneva.
+        if found["mesh"] is not None:
+            _publish_one(publish, "mesh", found["mesh"], outputs)
+        if found["cameras"] is not None:
+            # l'originale del motore, sempre: è il dato, e nessun formato
+            # comune lo sostituisce
+            _publish_one(publish, "cameras", found["cameras"], outputs)
+            comune = cameras_common(found["cameras"][1])
+            if comune is not None:
+                _publish_one(publish, "cameras",
+                             ("cameras.em-camera-set.json",
+                              _json.dumps(comune, ensure_ascii=False).encode("utf-8")),
+                             outputs)
+            else:
+                notes.append(
+                    "camera poses deposited in the engine's own format only: "
+                    "the common «em-camera-set» form needs em-mask-projection, "
+                    "which is not installed here")
         # the whole archive too: a run you cannot re-open is a run nobody can check
         _publish_one(publish, "archive", ("all.zip", archive), outputs)
 
@@ -353,10 +387,13 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
             transform=transform, gcp_set=gcps,
             author=job.author, mode=job.mode,
             acquisition=acquisition_id or None, subject=subject_id,
-            tool={"name": ENGINE_NAME, "version": engine_version,
+            tool={"name": ENGINE_NAME, "version": versione,
                   "task_uuid": task.uuid,
                   "options": {**DEFAULT_OPTIONS, **(options or {})}},
-            image_count=len(images), at=_now(), warnings=notes)
+            # QUANTE NE HA USATE DAVVERO, non quante gliene abbiamo date: su
+            # Ilici il modello ne ha prese 9 di 19 e ha chiuso «completed».
+            image_count=(found.get("images_used") or len(images)),
+            at=_now(), warnings=notes)
 
         if not run.get("ok"):
             # the semantic refusal, surfaced with the library's own words
@@ -369,6 +406,14 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
                       ("model_id", "transform_id", "gcp_set_id", "process_id")}
         job.result["outputs"] = outputs
         job.result["warnings"] = run.get("warnings") or []
+        job.result["images_sent"] = found.get("images_sent")
+        job.result["images_used"] = found.get("images_used")
+        job.result["left_out"] = found.get("left_out") or []
+        # LA SCALA, DETTA (22 dic 2026). Senza punti di controllo ODM dà una
+        # scala arbitraria — a Ilici un'unità valeva circa due metri, misurato
+        # su due paline. Chi apre quel modello legge metri e sbaglia, a meno
+        # che il lavoro non dica che metri non sono.
+        job.result["metric"] = gcps is not None
         try:
             # AFTER the result is on the job: the applier adds to it, and an
             # assignment afterwards would drop what it wrote (measured).
@@ -399,85 +444,21 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
 
 #: Ordered: the first match wins, and the order is the preference — glTF is what
 #: the ecosystem consumes (design §1.5).
-MODEL_CANDIDATES = (
-    "odm_texturing/odm_textured_model_geo.glb",
-    "odm_texturing/odm_textured_model.glb",
-    "odm_texturing/odm_textured_model_geo.obj",
-    "odm_texturing/odm_textured_model.obj",
+# ── l'archivio: QUELLO che sa di ODM sta altrove (22 dic 2026) ───────────────
+#
+# E.D.: ODM e la proiezione in moduli propri, dietro un'interfaccia neutra —
+# lancia, stato, risultati — così che un domani possano uscire in un servizio a
+# parte senza cambiare le porte REST. Questo file è la faccia; `odm_archive.py`
+# è la sola parte che un altro motore renderebbe falsa, e `nodeodm_client.py` è
+# il protocollo.
+#
+# I nomi restano esportati da qui perché erano già pubblici e qualcuno li
+# importa: un confine nuovo non è una buona ragione per rompere un richiamo.
+from .odm_archive import (  # noqa: E402  (dopo la docstring, come il resto)
+    CAMERAS_CANDIDATES, MEDIA_TYPES, MESH_CANDIDATES, MODEL_CANDIDATES,
+    OUTPUTS, POINTCLOUD_CANDIDATES, REPORT_CANDIDATES, cameras_common,
+    read_archive, rms_from_report,
 )
-POINTCLOUD_CANDIDATES = (
-    "odm_georeferencing/odm_georeferenced_model.laz",
-    "odm_georeferencing/odm_georeferenced_model.las",
-    "odm_filterpoints/point_cloud.ply",
-    "odm_georeferencing/odm_georeferenced_model.ply",
-)
-#: read when present, declared when not — never invented
-REPORT_CANDIDATES = (
-    "odm_georeferencing/odm_georeferencing_model_geo.txt",
-    "odm_report/stats.json",
-)
-
-MEDIA_TYPES = {".glb": "model/gltf-binary", ".gltf": "model/gltf+json",
-               ".obj": "model/obj", ".laz": "application/vnd.laszip",
-               ".las": "application/vnd.las", ".ply": "application/x-ply",
-               ".zip": "application/zip"}
-
-
-def read_archive(blob: bytes) -> Dict[str, Any]:
-    """Pull the model, the point cloud and (if legible) the residuals out."""
-    out: Dict[str, Any] = {"model": None, "point_cloud": None,
-                           "report": None, "warnings": []}
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(blob))
-    except zipfile.BadZipFile:
-        out["warnings"].append("the engine's answer is not a zip archive")
-        return out
-    names = set(archive.namelist())
-    for candidate in MODEL_CANDIDATES:
-        if candidate in names:
-            out["model"] = (posixpath.basename(candidate), archive.read(candidate))
-            break
-    for candidate in POINTCLOUD_CANDIDATES:
-        if candidate in names:
-            out["point_cloud"] = (posixpath.basename(candidate),
-                                  archive.read(candidate))
-            break
-    if out["point_cloud"] is None:
-        out["warnings"].append(
-            "no point cloud in the archive: the model was published, the cloud "
-            "was not (looked for " + ", ".join(POINTCLOUD_CANDIDATES) + ")")
-    for candidate in REPORT_CANDIDATES:
-        if candidate in names:
-            try:
-                out["report"] = archive.read(candidate).decode("utf-8", "replace")
-            except OSError:                       # a truncated member
-                continue
-            break
-    if out["report"] is None:
-        out["warnings"].append(
-            "no georeferencing report in the archive: the transform carries the "
-            "CRS the caller stated and NO residuals — the fit's error is unknown, "
-            "not zero")
-    return out
-
-
-def rms_from_report(report: Optional[str]) -> Optional[float]:
-    """The one shape we read: a line naming an RMS and a number on it.
-
-    Deliberately narrow. Guessing at a format across engine versions is how a
-    number that means something else ends up in a record somebody cites.
-    """
-    if not report:
-        return None
-    for line in report.splitlines():
-        if "rms" not in line.lower():
-            continue
-        for token in line.replace(",", " ").replace("=", " ").split():
-            try:
-                return float(token)
-            except ValueError:
-                continue
-    return None
 
 
 def _publish_one(publish: Callable[[bytes, str], Dict[str, Any]], role: str,

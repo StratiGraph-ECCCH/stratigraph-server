@@ -213,7 +213,8 @@ class NodeODMClient:
     def create_task(self, images: Sequence[Tuple[str, bytes]], *,
                     options: Optional[Dict[str, Any]] = None,
                     gcp_list: Optional[str] = None,
-                    name: Optional[str] = None) -> Task:
+                    name: Optional[str] = None,
+                    outputs: Optional[Sequence[str]] = None) -> Task:
         """POST /task/new — the cluster goes up, a uuid comes back.
 
         ``images`` is ``[(filename, bytes), …]``. The filenames MATTER and are
@@ -241,6 +242,15 @@ class NodeODMClient:
                     f"solved from fewer than you gave it")
             files.append(("images", "gcp_list.txt", gcp_list.encode("utf-8")))
         fields = {"options": json.dumps(odm_options(options or {}))}
+        # CHE COSA CI RIMANDA INDIETRO (22 dic 2026). `outputs` SOSTITUISCE
+        # l'elenco usuale del motore: senza, un archivio di foto senza GPS
+        # torna senza le camere, e le camere sono ciò che permette di riportare
+        # una traccia disegnata su una foto sopra il modello. L'elenco vive
+        # accanto ai percorsi che poi cerchiamo nell'archivio — stesso file,
+        # così non possono divergere — e si manda SEMPRE: un elenco che
+        # dipendesse dal chiamante sarebbe un elenco che un giorno manca.
+        from .odm_archive import OUTPUTS
+        fields["outputs"] = json.dumps(list(outputs if outputs is not None else OUTPUTS))
         if name:
             fields["name"] = name
         body, content_type = _multipart(fields, files)
@@ -261,6 +271,33 @@ class NodeODMClient:
             if len(parts) >= 6:
                 wanted.add(parts[5])
         return wanted - known
+
+    def info(self) -> Dict[str, Any]:
+        """`GET /info` — che cosa è, questo motore, e in che versione.
+
+        Serve alla provenienza: un modello prodotto da «NodeODM» senza un
+        numero accanto è un modello che fra due anni nessuno sa rifare. Il
+        campo si chiama `engineVersion` (3.5.6 il 22 dic 2026).
+        """
+        status, blob = self._call("GET", "/info")
+        return self._json(status, blob, "asking the engine what it is")
+
+    def engine_version(self) -> Optional[str]:
+        """La versione, o `None` se il motore non la dice o non risponde.
+
+        Non solleva: la versione è una cosa che si racconta, e un lavoro non
+        fallisce perché una riga di provenienza resta vuota — si vede che è
+        vuota, che è diverso da un numero sbagliato.
+        """
+        try:
+            told = self.info()
+        except Exception:                      # noqa: BLE001
+            return None
+        for chiave in ("engineVersion", "version"):
+            valore = str(told.get(chiave) or "").strip()
+            if valore:
+                return valore
+        return None
 
     def task_info(self, task_uuid: str) -> Task:
         """GET /task/{uuid}/info — where the run is now."""
@@ -323,12 +360,13 @@ class NodeODMClient:
             options: Optional[Dict[str, Any]] = None,
             gcp_list: Optional[str] = None,
             name: Optional[str] = None,
+            outputs: Optional[Sequence[str]] = None,
             poll: float = 5.0, deadline: float = 3600.0,
             on_progress: Optional[Callable[[Task], None]] = None
             ) -> Tuple[Task, bytes]:
         """create → wait → download, with the failure named rather than swallowed."""
         task = self.create_task(images, options=options, gcp_list=gcp_list,
-                                name=name)
+                                name=name, outputs=outputs)
         finished = self.wait(task.uuid, poll=poll, deadline=deadline,
                              on_progress=on_progress)
         if not finished.ok:
@@ -354,7 +392,31 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "pc-quality": "medium",
     # glTF is the FAIR output the ecosystem reads (design §1.5)
     "gltf": True,
+    # ── LE IMPOSTAZIONI DA SCAVO, MISURATE (22 dic 2026, Ilici UE 1337) ──────
+    #
+    #   usuali (dspsift, high)                 →  9 + 8 + 2 foto   5 min 28 s
+    #   sift, ultra, 40 000 punti              →  memoria esaurita dopo 15 s
+    #   sift, high, 25 000, flann, 2 processi  →  18 in un gruppo  15 min 57 s
+    #
+    # La terza riga è questa. Il prezzo è il tempo: tre volte tanto per avere
+    # un modello solo invece di tre pezzi staccati, che su uno strato è la
+    # differenza fra un risultato e tre risultati inutili. È misurato su UNA
+    # campagna: un'altra luce, un'altra superficie, e si rimisura.
+    "feature-type": "sift",
+    "min-num-features": 25000,
+    "matcher-type": "flann",
+    # 3D e non 2.5D: uno strato non è un terreno visto dall'alto
+    "use-3dmesh": True,
+    # l'ortofoto non serve a nessuno qui, e costa
+    "skip-orthophoto": True,
 }
+
+#: Quanti processi in parallelo. Dipende dalla macchina e non dal progetto: su
+#: due core ne bastano due, su un nodo da campo anche meno. Variabile
+#: d'ambiente perché è l'unica di queste che cambia da computer a computer.
+MAX_CONCURRENCY = int(os.environ.get("EM_ODM_MAX_CONCURRENCY", "2") or 2)
+if MAX_CONCURRENCY > 0:
+    DEFAULT_OPTIONS["max-concurrency"] = MAX_CONCURRENCY
 
 
 def odm_options(overrides: Dict[str, Any]) -> List[Dict[str, Any]]:
