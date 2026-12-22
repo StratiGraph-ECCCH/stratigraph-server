@@ -98,6 +98,66 @@ models:
     size_class: medium
     note: servito da PSNC (vLLM dietro LiteLLM, mistralai/Mistral-Small-3.2-24B-Instruct-2506); da misurare sul banco europeo prima di validarlo
 
+  # ALTRI TRE MODELLI DI PSNC (E.D., 22 dicembre 2026), scelti fra i 22 che la
+  # piattaforma espone, Qwen escluso. Licenze lette dalle schede ufficiali su
+  # Hugging Face il 22 dic. Misura del 22 dic sul banco delle frasi T7.3
+  # (76 frasi F02 F03 F04 F10, it/en/es: strumento giusto · strumento e numeri ·
+  # mediana): Mistral-Small-3.2 73/76 · 53 · 1,7 s; Bielik-11B-v3 71 · 51 · 1,9 s;
+  # gemma-4-26B-A4B 66 · 46 · 1,1 s; gpt-oss-120b 58 · 42 · 3,3 s. Nessuno validato.
+  - id: Bielik-11B-v3.0-Instruct
+    roles: [sheet_and_commands, translation]
+    runs_at: partner
+    provider: psnc
+    endpoint: https://llm.hpc.pcss.pl/v1
+    licence: Apache-2.0
+    size_class: medium
+    note: servito da PSNC (speakleash/Bielik-11B-v3.0-Instruct), modello europeo; secondo sul banco T7.3 del 22 dic
+
+  - id: gemma-4-26B-A4B-it
+    roles: [long_reasoning]
+    runs_at: partner
+    provider: psnc
+    endpoint: https://llm.hpc.pcss.pl/v1
+    licence: Apache-2.0
+    size_class: medium
+    note: servito da PSNC (google/gemma-4-26B-A4B-it), contesto 262k; candidato per il secondo parere (validazione) di StratiMiner, da misurare su BM01/BM03
+
+  - id: gpt-oss_120b
+    roles: [long_reasoning]
+    runs_at: partner
+    provider: psnc
+    endpoint: https://llm.hpc.pcss.pl/v1
+    licence: Apache-2.0
+    size_class: large
+    note: servito da PSNC (openai/gpt-oss-120b), modello che ragiona; candidato per l'aiuto sui mapping, da misurare sui descrittori di mapping
+
+  # IL NODO DA CAMPO (E.D., 22 dicembre 2026): candidati locali, NON validati.
+  # Oggi l'FCN di prova è il Mac (`mac-dev`, kind field) e il Raspberry Pi 5 8 GB fa
+  # da istituzionale locale (`pi-isn`); il bersaglio di D4.2 è un Mac mini M4 16 GB
+  # (classe di riferimento) o il Pi 5 (classe A, solo terminale e modelli piccoli).
+  # Misura del 22 dic sul banco T7.3, Ollama 0.40.19 su Mac M4 Max (su un Pi 5 i
+  # tempi vanno moltiplicati, non misurati): Ministral 3 3B Q4 54/76 · 32 · 0,7 s;
+  # Apertus 8B Q4 47/76 · 37 · 3,4 s. Le copie Ollama `ministral-3:*` non partono
+  # con Ollama 0.40.19 (proiettore visivo rifiutato): si usano i GGUF ufficiali.
+  # La traduzione resta a EuroLLM-9B (decisione del 30 nov), non misurata qui.
+  - id: hf.co/mistralai/Ministral-3-3B-Instruct-2512-GGUF:Q4_K_M
+    roles: [sheet_and_commands]
+    runs_at: local
+    provider: ollama
+    endpoint: http://host.docker.internal:11434/v1
+    licence: Apache-2.0
+    size_class: small
+    note: candidato per l'FCN piccolo (Pi 5 8 GB, solo CPU, circa 2 GB); 54/76 sul banco T7.3 del 22 dic; i numeri vanno sempre riletti
+
+  - id: hf.co/speakleash/Bielik-11B-v3.0-Instruct-GGUF:Q4_K_M
+    roles: [sheet_and_commands, translation]
+    runs_at: local
+    provider: ollama
+    endpoint: http://host.docker.internal:11434/v1
+    licence: Apache-2.0
+    size_class: small
+    note: candidato per l'FCN di riferimento (Mac mini M4 16 GB, circa 7 GB); 71/76 a piena precisione su PSNC, la misura locale Q4 è in corso il 22 dic
+
   # WHAT A VALIDATED ENTRY LOOKS LIKE. Uncomment it, with your own iD and the
   # runtime you measured it with, the day you have measured it.
   # - id: mistral-small3.2:24b
