@@ -2120,6 +2120,133 @@ class NumberOut(BaseModel):
     unit: Optional[str] = None
 
 
+class AssetWithdrawn(BaseModel):
+    """Che cosa ne è stato dei byte di una foto ritirata."""
+
+    ref: str
+    #: True quando i byte erano lì e adesso sono nel cestino
+    withdrawn: bool
+    #: le stanze che ancora nominano il digest: vuoto, se il ritiro è passato
+    still_cited_by: List[str] = Field(default_factory=list)
+    #: il deposito è un cestino: fino a questa data si riprendono
+    purge_after: Optional[str] = None
+    #: chi aveva mandato il file, quando il nodo lo sa
+    uploaded_by: List[str] = Field(default_factory=list)
+
+
+@v1.delete("/rooms/{room_id}/asset/{ref:path}",
+           summary="Withdraw a photograph's bytes from this room (into the trash)",
+           response_model=AssetWithdrawn, tags=["assets"])
+async def withdraw_asset(room_id: str, ref: str, request: Request
+                         ) -> AssetWithdrawn:
+    """Ritira i byte di una foto mandata per errore — **dalla parte del nodo**.
+
+    ════════════════════════════════════════════════════════════════════════════
+    ## PERCHÉ QUESTA PORTA ESISTE (E.D. e la chat di StratiField, 23 dic 2026)
+
+    StratiField sa ritirare una foto: svuota i campi, toglie il nodo, scrive un
+    `retract_photo` nella DTC, e poi vorrebbe togliere i byte. Il punto in cui
+    non può decidere da solo è l'ultimo: un asset è indirizzato dal suo
+    CONTENUTO, quindi la stessa fotografia mandata in due stanze dello stesso
+    nodo è **un solo oggetto**, e StratiField vede una stanza sola. Togliere i
+    byte perché questa stanza non li vuole più li toglierebbe anche all'altra,
+    in silenzio — che è il guasto peggiore di tutta la faccenda.
+
+    Chi può contare le stanze è soltanto il nodo. Perciò conta lui, e perciò
+    toglie lui: una lettura che il client poi usa per decidere lascerebbe
+    aperta la finestra fra la domanda e il gesto, e metterebbe la decisione
+    dalla parte sbagliata del confine.
+
+    ## CHE COSA RIFIUTA
+
+    **Un digest che qualcuno ancora nomina.** Qualunque stanza, questa
+    compresa, e il corpus residente: la lista torna nella risposta ed è anche
+    il rimedio — si stacca lì, che è una modifica a un grafo, reversibile e
+    senza toccare i byte, e si richiede. Il ritiro di StratiField stacca prima
+    e chiede dopo, che è l'ordine giusto.
+
+    **Una mano che non ha il diritto.** Serve editor o più nella stanza; owner
+    e admin ritirano le foto di chiunque, un editor soltanto quelle che ha
+    mandato lui (E.D., 23 dic 2026). Il nodo sa chi ha mandato un file perché
+    lo registra quando arriva.
+
+    ## E CHE COSA NON FA
+
+    **Non toglie per sempre.** Mette nel cestino, e il cestino si riprende
+    finché il nodo non lo vuota (trenta giorni). Un gesto in campo, fatto su un
+    telefono con il sole negli occhi, non deve poter cancellare niente per
+    davvero: togliere per sempre resta il secondo gesto di un operatore, su
+    `DELETE /v1/admin/assets/{ref}`.
+    """
+    from . import access
+    from . import asset_homes as _homes_module
+
+    if not asset_ref_valid(ref):
+        raise HTTPException(status_code=400,
+                            detail=f"not an asset reference: {ref!r} "
+                                   f"(expected 'sha256:<hex>')")
+    _acl, _room, role, who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(status_code=access.http_refusal_code(who),
+                            detail="not your room")
+    if not role.can_write:
+        raise HTTPException(
+            status_code=403,
+            detail="withdrawing a photograph takes editor or above in this room")
+
+    homes = _homes_module.ASSET_HOMES
+    digest = _digest_of(ref)
+    mandata_da = sorted({
+        chi for stanza, chie in (homes.homes(digest) or {}).items()
+        for chi in (chie or []) if chi})
+    # OWNER E ADMIN RITIRANO LE FOTO ALTRUI; un editor le sue. Il nodo sa chi
+    # ha mandato un file; quando non lo sa, un editor non indovina al posto suo.
+    if not role.at_least(Role.ADMIN):
+        mia = bool(who and who in mandata_da)
+        if not mia:
+            raise HTTPException(
+                status_code=403,
+                detail=("this photograph was sent by somebody else"
+                        + (f" ({', '.join(mandata_da)})" if mandata_da else
+                           " — or by somebody this node did not record")
+                        + ": an editor withdraws their own, the room's owner or "
+                          "an admin withdraws anyone's"))
+
+    meta = ASSET_STORE.head(ref)
+    if meta is None:
+        # già tolti, o mai arrivati: non è un errore, è un'altra notizia
+        return AssetWithdrawn(ref=ref, withdrawn=False, uploaded_by=mandata_da)
+
+    chi_nomina = _who_mentions(ref)
+    if chi_nomina["rooms"] or chi_nomina["corpus"]:
+        dove = ", ".join(chi_nomina["rooms"]) or "—"
+        raise HTTPException(
+            status_code=409,
+            detail=(f"these bytes are still named and stay where they are. "
+                    f"Rooms: {dove}"
+                    + (". And the resident corpus documents them"
+                       if chi_nomina["corpus"] else "")
+                    + ". A photograph is named by its content, so withdrawing it "
+                      "here would take it from every record that points at it: "
+                      "detach it there first — that is a change to a graph, "
+                      "reversible, and it does not touch the bytes."))
+
+    nel_cestino = homes.in_trash(ref)
+    if nel_cestino:
+        return AssetWithdrawn(
+            ref=ref, withdrawn=False, uploaded_by=mandata_da,
+            purge_after=trash_module.purge_after(nel_cestino.get("trashed_at")))
+    from .rooms import now_iso as _now_iso
+    quando = _now_iso()
+    homes.trash(ref, {"trashed_at": quando, "trashed_by": who,
+                      "media_type": str(meta.get("media_type") or ""),
+                      "size": int(meta.get("size") or 0)})
+    logging.getLogger("stratigraph.assets").info(
+        "asset %s withdrawn from room %s by %s", ref, room_id, who or "dev")
+    return AssetWithdrawn(ref=ref, withdrawn=True, uploaded_by=mandata_da,
+                          purge_after=trash_module.purge_after(quando))
+
+
 @v1.get("/rooms/{room_id}/numbers", summary="The numbers kept aside in this room", response_model=NumbersOut, tags=["rooms"])
 async def room_numbers(room_id: str, request: Request) -> NumbersOut:
     """Le prenotazioni vive della stanza, visibili a tutti quelli che ci stanno

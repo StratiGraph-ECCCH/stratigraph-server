@@ -94,6 +94,14 @@ class AssetStore(Protocol):
     def delete(self, ref: str) -> Dict[str, Any]:
         """Remove the bytes behind `ref`. `{ref, removed}` — never `None`.
 
+        **E IL DOPPIONE DICHIARATO DEVE DIRE LA STESSA COSA** (23 dic 2026).
+        StratiField tiene una copia dichiarata di questo modulo — come di
+        `auth.py` — e il 23 dicembre vi ha aggiunto un `delete` che torna un
+        `bool`. Qui la forma è e resta il dizionario: è quella che la porta
+        dell'operatore già legge, e due forme per lo stesso verbo sono il modo
+        in cui, al terzo servizio, qualcuno scrive `if store.delete(ref):` su
+        un dizionario che è sempre vero. La copia si allinea a questa.
+
         ════════════════════════════════════════════════════════════════════════
         THE FOURTH VERB, added 2026-10-08, and it goes HERE and not in a bucket.
 

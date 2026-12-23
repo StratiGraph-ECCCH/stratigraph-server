@@ -697,6 +697,44 @@ correction). An author declared by name never keeps an earlier ORCID: that
 would pin the new name on somebody else's identity. To withdraw the author
 altogether, `"author_name": ""` (or `"author": ""`).
 
+## Withdrawing a photograph sent by mistake
+
+A photograph taken in the wrong place, or of the wrong thing, is withdrawn from
+the room it was sent to: the fields are emptied, the node is removed, a
+`retract_photo` is written into the DTC — all of that is ordinary work on the
+graph, done through the socket by whoever is in the room. Then there are the
+bytes, and the bytes are the part the client cannot decide alone.
+
+```http
+DELETE /v1/rooms/podere-sette-2026/asset/sha256:9f2c…
+```
+
+A photograph is addressed by its **content**, so the same picture sent to two
+rooms of the same node is one object. A field client sees one room; withdrawing
+the bytes because that room no longer wants them would take them from the other
+one in silence. Counting the rooms is something only the node can do, so the
+node counts and the node withdraws — a read the client then acts on would leave
+the window between the question and the gesture open, and would put the
+decision on the wrong side of the line.
+
+The answer says what happened (`withdrawn`), who had sent the file
+(`uploaded_by`), and until when it can be brought back (`purge_after`). A
+digest that is still named — by this room, by another, or by the resident
+corpus — comes back as `409` with the rooms in the message, and that message is
+also the remedy: detach it there, which is a change to a graph and does not
+touch the bytes, and ask again. Withdrawing a photograph nobody holds any more
+is a `200` saying `withdrawn: false`, because it is a different piece of news
+and not an error.
+
+**Who may.** Editor or above in the room. The room's owner and its admins
+withdraw anyone's photographs; an editor withdraws the ones they sent, which
+the node knows because it records who uploaded a file.
+
+**It does not remove for good.** The bytes go to the trash and come back from
+it until the node empties it. A gesture made in the field, on a telephone with
+the sun in one's eyes, should not be able to delete anything for real:
+`DELETE /v1/admin/assets/{ref}` is where an operator does that, in two gestures.
+
 ## The next free number, kept aside
 
 Decision of E.D., 30 November 2026. On an excavation the next number of a unit
@@ -1411,6 +1449,7 @@ is the complete one. The node console's own routes are told in
 | `PATCH /v1/rooms/{room_id}/uploads/{upload_id}` | Send the next piece of a resumable upload *(assets)* | yes |
 | `DELETE /v1/rooms/{room_id}/uploads/{upload_id}` | Abandon a resumable upload *(assets)* | yes |
 | `GET, HEAD /v1/rooms/{room_id}/asset/{ref}` | Download an asset of a room (Range requests welcome) *(assets)* | yes |
+| `DELETE /v1/rooms/{room_id}/asset/{ref}` | Withdraw a photograph's bytes from this room (into the trash) *(assets)* | yes |
 | `PUT /v1/rooms/{room_id}/blend-backup` | Keep a snapshot of a working Blender file *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/blend-backups` | Your Blender snapshots in this room, newest first *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/blend-backup/{sha256}` | One Blender snapshot back, byte for byte *(assets)* | yes |

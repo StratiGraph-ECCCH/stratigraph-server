@@ -251,6 +251,9 @@ def test_the_openapi_schema_is_served():
     writes = {(verb.upper(), path) for path, ops in schema["paths"].items()
               for verb in ops if verb in ("put", "patch", "delete")}
     assert writes == {("PUT", "/v1/rooms/{room_id}/asset"),
+                      # il ritiro di una foto mandata per errore: mette nel
+                      # cestino, e solo se nessun altro nomina quei byte
+                      ("DELETE", "/v1/rooms/{room_id}/asset/{ref}"),
                       # …and the same kind of thing again (30 Nov 2026): whether
                       # an assistant may write in THIS room without somebody
                       # confirming is a decision of the people who dig there,
