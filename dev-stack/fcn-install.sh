@@ -473,14 +473,23 @@ fi
 if [ "$ROAD" = "images" ]; then
   say ""
   say "6 · le immagini"
-  TIRA=("${COMPOSE[@]}")
+  TIRA=("${COMPOSE[@]}"); SERVIZI=()
   [ -f .env.dev ] && TIRA+=(--env-file .env.dev)
   TIRA+=(-f docker-compose.dev.yml -f docker-compose.images.yml --profile https)
+  #: il motore fotogrammetrico è acceso di default (23 dic 2026) e si tira con
+  #: gli altri; spento in `.env.dev` (NODEODM_ENABLED=false) non si tira, perché
+  #: il suo peso — 2,8 GB su disco — è la ragione per cui lo si spegne.
+  if ! sg_engine_enabled; then
+    while IFS= read -r svc; do
+      [ "$svc" = "nodeodm" ] || SERVIZI+=("$svc")
+    done < <("${TIRA[@]}" config --services 2>/dev/null)
+    nota "motore fotogrammetrico spento in .env.dev: NodeODM non si scarica"
+  fi
   if [ "$GUAI" -gt 0 ]; then
     nota "pull saltato: prima le cose qui sopra."
   elif [ "$DRY" = "yes" ]; then
-    fatto "farei: ${TIRA[*]} pull"
-  elif "${TIRA[@]}" pull; then
+    fatto "farei: ${TIRA[*]} pull ${SERVIZI[*]:-}"
+  elif "${TIRA[@]}" pull ${SERVIZI[@]+"${SERVIZI[@]}"}; then
     fatto "immagini scaricate (i tag sono in docker-compose.images.yml)"
   else
     male "il pull delle immagini non è riuscito."

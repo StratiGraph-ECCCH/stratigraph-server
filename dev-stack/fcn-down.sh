@@ -27,15 +27,16 @@ set -euo pipefail
 cd "$(dirname "$0")"                     # stratigraph-server/dev-stack
 . ./platform.sh
 
-# `--profile engine` here and NOT in fcn-up: the engine is opt-in to start
-# (2.62 GB, see the compose) but "down" has to mean down — otherwise an
-# engine somebody turned on by hand outlives the stack and keeps its volume.
+# Il motore fotogrammetrico (NodeODM) non ha più un profilo dal 23 dicembre
+# 2026: è un servizio come gli altri, e `down` lo spegne con loro. Prima qui
+# c'era `--profile engine`, perché un motore acceso a mano non sopravvivesse
+# allo stack; adesso non serve più chiederlo.
 # QUALE compose — vedi `sg_compose` in platform.sh: `docker compose` (plugin)
 # prima, `docker-compose` (autonomo) come ripiego, e una frase se non c'è
 # nessuno dei due. Era il secondo scritto a mano, che su una macchina nuova non
 # esiste.
 sg_compose_array || exit 1
-COMPOSE+=(-f docker-compose.dev.yml --profile https --profile engine)
+COMPOSE+=(-f docker-compose.dev.yml --profile https)
 #: la strada delle immagini (1 nov 2026): lo stesso file che l'ha accesa, così
 #: `down` legge lo stesso progetto che `up` ha letto. Un compose troppo vecchio
 #: per `!override` lo dice, e si spegne lo stesso col solo file di base — per

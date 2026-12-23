@@ -432,6 +432,22 @@ the two services pointed at all of them. First run takes a few minutes (the imag
 | Keycloak | <http://localhost:8085> | `admin` / `admin` |
 | Cantaloupe (IIIF) | <http://localhost:8182/iiif/3> | none — public by design |
 | Postgres (the room documents) | `localhost:5433` | `em` / `em`, database `em_documents` |
+| NodeODM (the photogrammetric engine) | <http://localhost:3010> — its own dashboard; the server dials `http://nodeodm:3000` | none — NodeODM has no auth, which is why the port is on `127.0.0.1` only |
+
+**The photogrammetric engine is on by default, since 23 December 2026.** E.D.
+decided that NodeODM belongs to the stack on every node — the field Mac and the
+institutional Pi alike — so that no node has to be customised to reconstruct a
+model: the same `up`, the same `./fcn-up.sh`, and the engine is there. It is not
+free. The image (`opendronemap/nodeodm:3.6.2`, amd64 and arm64) takes **2.8 GB
+on disk**, about 0.8 GB to download, and its working area grows by a GB or two
+for each reconstruction until the cleanup window — sixty minutes,
+`NODEODM_CLEANUP_AFTER` — sweeps it away. A machine that does not have that room
+says so with one line in `.env.dev`, `NODEODM_ENABLED=false`: the server then
+reports the engine *off by choice* rather than *unreachable*, and `fcn-up.sh` and
+`fcn-install.sh` neither download nor start it. Typing compose by hand, as
+above, the same thing is `up -d --scale nodeodm=0`. It runs one reconstruction
+at a time, with ODM held to one thread (`NODEODM_MAX_CONCURRENCY=1`, the value
+measured on the Pi 5); a bigger machine can raise that.
 
 Postgres is **the house of the documents** (`app/documents.py`): one row per
 `(project_id, revision)`, so a room's history is a set of addressable states and

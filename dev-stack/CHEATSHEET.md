@@ -41,30 +41,44 @@ cp .env.dev.example .env.dev                    # once
 | **Postgres** | `:5433` (`em`/`em`, db `em_documents`) | the room documents — one row per `(project_id, revision)`. Bodies stay in RustFS; the oplog stays in `em_data` |
 | **StratiGraph Server** | via Caddy `/em/v1` | the room API |
 | **StratiGraph Catalog** | `:8010` | the register (published studies) |
-| **NodeODM** | `:3010` (its own dashboard) | **not started by `fcn-up.sh`** — opt-in, see §1-bis |
+| **NodeODM** | `:3010` (its own dashboard) | **started by `fcn-up.sh`** since 23 Dec 2026 — off with `NODEODM_ENABLED=false`, see §1-bis |
 | **Field assistant** | via Caddy `/chat` | the PWA — https on the shared origin, which is what gives a **phone** its camera, microphone and GPS |
 | **EMStudio (dev)** | via Caddy `/em/studio/` and `/em/read/` | Vite on the **host** (`:5173`), not a container: `fcn-up.sh` runs `npm run dev` in `../EMStudio/frontend` when the checkout and its `node_modules` are there (`fcn-install.sh` prepares both), skips it silently otherwise, and never starts a second one. `--no-studio` leaves it off; `fcn-down.sh` stops it. Log: `dev-stack/emstudio-dev.log` |
 
 Health: `https://em.localhost:8443/em/v1/health`. First run takes a few minutes
 (image build); after that a full `up` is **~15 s**.
 
-## 1-bis · Turn the photogrammetric engine on
+## 1-bis · The photogrammetric engine — on by default
 
-The engine is **opt-in**, like production (`nodeodm_enabled: false` in the Ansible
-role). A plain `./fcn-up.sh` leaves it down; a photogrammetry session turns it on:
+**Since 23 December 2026 (E.D.) the engine is part of the stack on every node**
+— the field Mac and the institutional Pi alike — so nobody has to remember to
+turn it on. `./fcn-up.sh` pulls `opendronemap/nodeodm:3.6.2` and starts it with
+the rest; `./fcn-down.sh` stops it with the rest. Production (the Ansible role,
+`nodeodm_enabled: false`) is unchanged.
+
+**What it costs in disk:** the image is **2.8 GB on disk** (≈ 0.8 GB to
+download), plus a working area that grows by a GB or two per reconstruction
+until the cleanup window (`NODEODM_CLEANUP_AFTER`, 60 minutes) sweeps it.
+
+**To switch it off** on a machine without that room, one line in `.env.dev`:
 
 ```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml --profile engine up -d nodeodm
+NODEODM_ENABLED=false
 ```
 
-…and off again when you are done:
+then `./fcn-up.sh`. The server says *off by choice* (not *unreachable*), and the
+scripts neither pull nor start the container — an engine already there is
+removed (`--scale nodeodm=0`). By hand, outside the scripts:
 
 ```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml --profile engine stop nodeodm
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --scale nodeodm=0
 ```
 
-With the engine down, `POST /v1/photogrammetry` reports that it cannot reach it —
-which is a true sentence about that node, not a failure.
+One job at a time (`--parallel_queue_processing 1`), and ODM capped at one
+thread per job (`--max_concurrency`, `NODEODM_MAX_CONCURRENCY=1`, what was
+measured on the Pi 5: 18 photos in 13 minutes) — raise it on a bigger machine.
+With `--offline` and the image not yet on the machine, `fcn-up.sh` leaves the
+engine down for that run and says so, instead of failing the whole node.
 
 Then the end-to-end walk, against the real engine:
 
@@ -72,12 +86,14 @@ Then the end-to-end walk, against the real engine:
 python dev-stack/smoke_photogrammetry.py --images ~/photos/US12 --wait 1800
 ```
 
-> **Why opt-in, measured 2026-08-29.** NodeODM is **2.62 GB on disk**, and by
+> **Why it used to be opt-in, measured 2026-08-29** (it is on by default since
+> 23 Dec 2026; the switch above is for the machines this paragraph describes).
+> NodeODM was **2.62 GB on disk**, and by
 > default it keeps finished *and failed* tasks for **48 h**. On a Colima VM with a
 > 19 GB root already holding ~16 GB of other projects' images, the stack and the
 > engine did not both fit — the pull, and then the server's own rebuild, died on
-> `no space left on device`. Both halves are now handled: the size is opt-in
-> (`profiles: ["engine"]`) and the growth is bounded
+> `no space left on device`. Both halves are handled: the size by the switch
+> (`NODEODM_ENABLED=false`; until 23 Dec 2026, `profiles: ["engine"]`) and the growth is bounded
 > (`--cleanup_tasks_after`, `NODEODM_CLEANUP_AFTER=60` minutes — the engine sweeps
 > at boot and hourly). If a node still runs out of room, grow the VM rather than
 > shrinking the window — `colima stop && colima start --disk 120` keeps the

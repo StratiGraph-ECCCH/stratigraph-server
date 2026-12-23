@@ -396,3 +396,20 @@ sg_announce_start() {
   echo "$pid" > "$(sg_announce_pidfile)"
   echo "· annunciato sulla rete locale come «$1» (${SG_ANNOUNCE_SERVICE}, ${cmd[0]}, pid $pid)."
 }
+
+#: IL MOTORE FOTOGRAMMETRICO — acceso di default (E.D., 23 dicembre 2026).
+#: Risponde 0 (acceso) a meno che `NODEODM_ENABLED` — dall'ambiente, o
+#: dall'ultima riga di `.env.dev` — dica di no con una delle parole che il
+#: server stesso legge come «no» (`app/node_health.py::_enabled`: 0, false,
+#: no, off). Lo stesso interruttore per due lettori: il server, che dice
+#: «spento per scelta», e gli script, che allora non tirano né accendono il
+#: contenitore. Va chiamata da `dev-stack/`.
+sg_engine_enabled() {
+  local v
+  v="${NODEODM_ENABLED:-$( [ -f .env.dev ] && grep -E '^NODEODM_ENABLED=' .env.dev | tail -1 | cut -d= -f2- || true )}"
+  v="$(printf '%s' "$v" | tr -d "\"' " | tr '[:upper:]' '[:lower:]')"
+  case "$v" in
+    0|false|no|off) return 1 ;;
+    *) return 0 ;;
+  esac
+}

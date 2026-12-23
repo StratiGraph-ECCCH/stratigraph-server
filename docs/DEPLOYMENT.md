@@ -257,11 +257,14 @@ secrets, and a node that offers no external service needs none.
 
 A node can reconstruct a model from a cluster of photographs
 (`POST /v1/rooms/{id}/photogrammetry`). The engine is **NodeODM**, run as a
-container of its own and switched off by default:
-
-```bash
-docker compose --profile engine up -d nodeodm
-```
+container of its own. In the dev stack (`dev-stack/`, which both the field
+Mac and the institutional Pi run) it is **on by default since 23 December
+2026**: `./fcn-up.sh` pulls and starts it with the rest of the node. It costs
+2.8 GB of disk for the image plus a working area bounded by the cleanup
+window; a machine without that room switches it off with
+`NODEODM_ENABLED=false` in `.env.dev` (the scripts then neither pull nor start
+it). In production the Ansible role keeps it off unless `nodeodm_enabled` is
+set.
 
 **The licence is AGPL-3.0**, not MIT as this repository said until 22 December
 2026, and the difference matters: the AGPL asks that the source be offered to
@@ -273,7 +276,7 @@ into that image and no line of it is changed, so what is distributed is what
 its authors published.
 
 The version in use is pinned in `dev-stack/docker-compose.dev.yml`
-(`opendronemap/nodeodm:3.5.6` on 22 December 2026). Its source, for that exact
+(`opendronemap/nodeodm:3.6.2` since 23 December 2026; 3.5.6 before). Its source, for that exact
 version, is at <https://github.com/OpenDroneMap/NodeODM> under the matching
 tag, and the engine it drives at <https://github.com/OpenDroneMap/ODM>. A node
 offering reconstruction to other people should say so where it says what it

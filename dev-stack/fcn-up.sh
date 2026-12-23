@@ -500,6 +500,35 @@ fi
 # sé: si accende con le immagini che la macchina ha già (il pull l'ha fatto
 # `fcn-install.sh` o un `fcn-up.sh` precedente, a casa, con la rete).
 UP_PULL=""
+
+# ── 4-septies · IL MOTORE FOTOGRAMMETRICO, ACCESO DI DEFAULT ─────────────────
+#
+# Dal 23 dicembre 2026 (E.D.) NodeODM parte con lo stack su ogni nodo: niente
+# profilo da ricordare, niente nodo da personalizzare. L'interruttore è uno,
+# `NODEODM_ENABLED=false` in `.env.dev`, e vale per tutti e due i lettori: il
+# server dice «spento per scelta» e qui il contenitore non si tira né si
+# accende (`--scale nodeodm=0` toglie anche quello che c'era).
+#
+# --offline e l'immagine che manca: un nodo da campo che si riaccende da solo
+# senza rete (`fcn-autostart.sh`) e che non ha ancora mai tirato il motore —
+# aggiornato a casa con `git pull` ma senza un `./fcn-up.sh` in rete — con
+# `--pull never` farebbe fallire TUTTO `up` per un servizio solo. Allora il
+# motore resta giù per questa corsa, e lo si dice; il resto del nodo si accende.
+ENGINE_SCALE=""
+ENGINE_IMAGE="$("${COMPOSE[@]}" config --images 2>/dev/null | grep -m1 'nodeodm' || true)"
+if ! sg_engine_enabled; then
+  ENGINE_SCALE="--scale nodeodm=0"
+  echo "· motore fotogrammetrico: spento per scelta (NODEODM_ENABLED=false in .env.dev)"
+elif [ "$OFFLINE" = "yes" ] && [ -n "$ENGINE_IMAGE" ] \
+     && ! docker image inspect "$ENGINE_IMAGE" >/dev/null 2>&1; then
+  ENGINE_SCALE="--scale nodeodm=0"
+  echo "· motore fotogrammetrico: l'immagine $ENGINE_IMAGE non è su questa macchina" >&2
+  echo "    e con --offline non la tiro — il resto del nodo si accende senza." >&2
+  echo "    Con la rete:  ./fcn-up.sh   (la scarica, ~0,8 GB, 2,8 GB su disco)" >&2
+else
+  echo "· motore fotogrammetrico: acceso (NodeODM, ${ENGINE_IMAGE:-nodeodm}; per spegnerlo NODEODM_ENABLED=false in .env.dev)"
+fi
+
 if [ "$ROAD" = "images" ]; then
   if "${COMPOSE[@]}" --profile https config 2>/dev/null | grep -qE '^[[:space:]]+(build|context):'; then
     echo "✖ strada delle immagini, ma il compose reso costruisce ancora qualcosa." >&2
@@ -510,7 +539,15 @@ if [ "$ROAD" = "images" ]; then
     UP_PULL="--pull never"
   else
     echo "▶ scarico le immagini (pull)…"
-    if ! "${COMPOSE[@]}" --profile https pull; then
+    #: col motore spento non si tira nemmeno: è il suo peso (2,8 GB) la
+    #: ragione per cui qualcuno lo spegne.
+    TIRA_SERVIZI=()
+    if [ -n "$ENGINE_SCALE" ]; then
+      while IFS= read -r svc; do
+        [ "$svc" = "nodeodm" ] || TIRA_SERVIZI+=("$svc")
+      done < <("${COMPOSE[@]}" --profile https config --services 2>/dev/null)
+    fi
+    if ! "${COMPOSE[@]}" --profile https pull ${TIRA_SERVIZI[@]+"${TIRA_SERVIZI[@]}"}; then
       echo >&2
       echo "✖ il pull delle immagini non è riuscito: non accendo niente." >&2
       echo "  Le cause, dalla più probabile:" >&2
@@ -525,8 +562,8 @@ if [ "$ROAD" = "images" ]; then
   fi
 fi
 
-# shellcheck disable=SC2086  # BUILD e UP_PULL vuoti non sono argomenti
-"${COMPOSE[@]}" --profile https up -d $BUILD $UP_PULL
+# shellcheck disable=SC2086  # BUILD, UP_PULL e ENGINE_SCALE vuoti non sono argomenti
+"${COMPOSE[@]}" --profile https up -d $BUILD $UP_PULL $ENGINE_SCALE
 
 # ── 3-ter · CADDY RILEGGE, E I CONTENITORI ORFANI SI DICONO ──────────────────
 #

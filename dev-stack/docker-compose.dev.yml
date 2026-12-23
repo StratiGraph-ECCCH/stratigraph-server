@@ -1042,23 +1042,33 @@ services:
       # three REST endpoints either way, which is why no code changes for that.
       # Unset on a node with no engine: `/v1/photogrammetry` then answers 503
       # saying so, rather than timing out against nothing.
-      # --- the photogrammetric engine: OFF unless you say otherwise -----------
+      # --- the photogrammetric engine: ON unless you say otherwise ------------
       #
-      # `NODEODM_URL` used to be set unconditionally while the engine itself is
-      # `--profile engine`, so a plain run showed the map a configured address
-      # that nobody was listening on: `unreachable`, with the neighbour's DNS
-      # error. An engine off BY CHOICE looking exactly like a broken one — which
-      # sends somebody hunting a fault that is not there.
+      # DECISO DA E.D. IL 23 DICEMBRE 2026: il motore fa parte dello stack di
+      # default, su ogni nodo — il Mac da campo e il Pi istituzionale — così
+      # non va acceso a mano ogni volta. Prima era il contrario (`--profile
+      # engine`, `NODEODM_ENABLED` falso), per una ragione di disco che sta
+      # scritta sopra il servizio `nodeodm` e che resta vera: chi non ha posto
+      # lo spegne.
       #
-      # So the deployment says which it is, and the node has three answers
-      # instead of two (`app/node_health.py`: OFF · ABSENT · the probe's).
-      # `NODEODM_START_HINT` is the sentence the row carries when it is off: the
-      # node names what it knows, and the deployment — which is the only thing
-      # that knows whether this is a compose profile or an Ansible flag —
-      # supplies the words.
-      NODEODM_ENABLED: "${NODEODM_ENABLED:-false}"
+      # `NODEODM_ENABLED` resta l'interruttore, ed è UNO solo: `false` in
+      # `.env.dev` dice al server «spento per scelta» E fa sì che `fcn-up.sh` e
+      # `fcn-install.sh` non tirino né accendano il contenitore (`--scale
+      # nodeodm=0`, e `nodeodm` tolto dal pull). Un `docker compose up` scritto
+      # a mano non legge `.env.dev` per decidere i servizi: lì si aggiunge
+      # `--scale nodeodm=0`.
+      #
+      # Perché il server sa la differenza (lo storico, 5 settembre 2026):
+      # `NODEODM_URL` impostato mentre il motore non c'era faceva vedere alla
+      # mappa un indirizzo configurato su cui nessuno ascoltava — `unreachable`,
+      # cioè un motore spento per scelta identico a uno rotto. Per questo il
+      # nodo ha tre risposte invece di due (`app/node_health.py`: OFF · ABSENT ·
+      # quella della sonda), e `NODEODM_START_HINT` è la frase che la riga porta
+      # quando è spento: il nodo dice ciò che sa, la distribuzione — che è la
+      # sola a sapere se è un compose o un flag di Ansible — dà le parole.
+      NODEODM_ENABLED: "${NODEODM_ENABLED:-true}"
       NODEODM_URL: "${NODEODM_URL:-http://nodeodm:3000}"
-      NODEODM_START_HINT: "${NODEODM_START_HINT:-the engine is off in this stack (2.62 GB image). One command brings it up and tells the server: NODEODM_ENABLED=true docker-compose --env-file .env.dev -f docker-compose.dev.yml --profile engine up -d nodeodm stratigraph-server}"
+      NODEODM_START_HINT: "${NODEODM_START_HINT:-the engine is switched off in this stack's .env.dev (NODEODM_ENABLED=false; image about 2.8 GB on disk). To turn it on: remove that line, or set NODEODM_ENABLED=true, then ./fcn-up.sh}"
       # The dev stack runs the LIBRARY YOU ARE EDITING: the sibling s3Dgraphy
       # checkout is mounted and put first on the path. If it is not there the
       # mount is an empty directory and the image's pinned wheel is used instead
@@ -1277,9 +1287,9 @@ services:
   # is that connector. It is here for the same reason RustFS and Cantaloupe are —
   # a service of the node, brought up with it.
   #
-  # PINNED, never `latest`. 3.5.6 is the newest semver tag published for BOTH
-  # amd64 and arm64 (checked on the registry, 2026-08-29), so it runs natively on
-  # an Apple-Silicon Mac mini with no emulation. Updating is deliberate: raise the
+  # PINNED, never `latest`. 3.6.2 since 23 Dec 2026 (was 3.5.6, the newest
+  # tag for BOTH amd64 and arm64 on 2026-08-29); both run natively on an
+  # Apple-Silicon Mac and on a Raspberry Pi 5 with no emulation. Updating is deliberate: raise the
   # tag, `docker compose pull nodeodm && docker compose up -d nodeodm`, one
   # service at a time. `latest` moved on 2026-03-25 and would have moved under a
   # running node without anybody choosing it.
@@ -1307,29 +1317,38 @@ services:
   # for 48 h by default. On the laptop this was built on (Colima, 19 GB root,
   # ~16 GB of other projects' images) the stack and the engine did not both fit:
   # the pull, and then the server's own rebuild, died on ENOSPC.
-  #   · the SIZE is now opt-in       → `profiles: ["engine"]`
-  #   · the GROWTH is now bounded    → `--cleanup_tasks_after`
+  #   · the SIZE was opt-in until 23 Dec 2026 (`profiles: ["engine"]`); it is
+  #     now ON by default and switched off with `NODEODM_ENABLED=false`
+  #   · the GROWTH is bounded         → `--cleanup_tasks_after`
   # If a node still runs out of room, grow the VM rather than shrinking the
   # window: `colima stop && colima start --disk 120` keeps the volumes.
   nodeodm:
-    # OPT-IN, like production (`nodeodm_enabled: false` in the Ansible role). A
-    # plain `./fcn-up.sh` does NOT bring the engine up; a photogrammetry session
-    # does:
+    # ACCESO DI DEFAULT dal 23 dicembre 2026 (decisione di E.D.): niente
+    # profilo, parte con lo stack — `./fcn-up.sh` lo tira e lo accende come
+    # gli altri, sul Mac da campo e sul Pi istituzionale, così non va
+    # personalizzato nodo per nodo. Prima era `profiles: ["engine"]`, come in
+    # produzione (`nodeodm_enabled: false` nel ruolo Ansible, che resta com'è).
     #
-    #   docker compose --env-file .env.dev -f docker-compose.dev.yml \
-    #     --profile engine up -d nodeodm
+    # IL DISCO, detto prima: l'immagine 3.6.2 è 2,82 GB su disco (misurata
+    # sul Mac il 23 dicembre; 0,74 GB arm64 / 0,80 GB amd64 da scaricare) e l'area di lavoro cresce di uno o due GB per ricostruzione
+    # finché la pulizia qui sotto non la svuota. Chi non ha il posto — il
+    # portatile del 29 agosto, Colima con 19 GB — lo spegne con UNA riga in
+    # `.env.dev`:
     #
-    # Measured, and the reason this is a profile rather than a default: the image
-    # is 2.62 GB on disk and this laptop's Colima VM has a 19 GB root already
-    # holding ~16 GB of other projects — the stack and the engine did not both
-    # fit, and the server's own rebuild died on ENOSPC. An engine nobody asked
-    # for should not be able to stop the stack from coming up.
-    profiles: ["engine"]
-    image: opendronemap/nodeodm:3.5.6
+    #   NODEODM_ENABLED=false
+    #
+    # e `fcn-up.sh` non lo tira né lo accende (`--scale nodeodm=0`). A mano,
+    # fuori dagli script: `docker compose … up -d --scale nodeodm=0`.
+    #
+    # 3.6.2, provata il 23 dicembre 2026 sul Pi 5 (`pi-isn`, arm64): 18 foto
+    # in 13 minuti, stabile. Pubblicata per amd64 E arm64 (Docker Hub, letto
+    # lo stesso giorno), quindi gira nativa sia sul Mac sia sul Pi.
+    image: opendronemap/nodeodm:3.6.2
     container_name: em-dev-nodeodm
     # THE ROOT CAUSE OF THE DISK, fixed where it starts. Verified against the
-    # source of the pinned version (NodeODM v2.2.3 — what `GET /info` reports
-    # inside `opendronemap/nodeodm:3.5.6`): `config.js` declares
+    # source of the version pinned on 2026-08-29 (NodeODM v2.2.3 — what
+    # `GET /info` reported inside `opendronemap/nodeodm:3.5.6`; 3.6.2 keeps the
+    # same two flags): `config.js` declares
     # `--cleanup_tasks_after <minutes>` (default 2880 = 48 h) and
     # `--cleanup_uploads_after <minutes>` (same default), and
     # `TaskManager.removeOldTasks` sweeps tasks in FAILED, COMPLETED *and*
@@ -1345,6 +1364,19 @@ services:
     # re-downloading a run from NodeODM's own dashboard an hour later. Raise
     # NODEODM_CLEANUP_AFTER on a node where somebody works that way.
     command:
+      # LA CONCORRENZA A 1 (23 dic 2026, come l'officina sul Pi). Due cose
+      # diverse, lette nell'`--help` di 3.6.2, e conviene non confonderle:
+      #   · `--parallel_queue_processing` = quanti LAVORI insieme. Default 1:
+      #     lo scriviamo lo stesso, perché una seconda ricostruzione deve
+      #     aspettare in coda e non far cadere la prima per memoria.
+      #   · `--max_concurrency` = il tetto ai FILI di ODM dentro un lavoro
+      #     (default: nessun tetto). 1 è la scelta del Pi provata il 23
+      #     dicembre (18 foto, 13 minuti, 61 °C); su una macchina più grossa
+      #     si alza con NODEODM_MAX_CONCURRENCY e la ricostruzione va più svelta.
+      - "--parallel_queue_processing"
+      - "1"
+      - "--max_concurrency"
+      - "${NODEODM_MAX_CONCURRENCY:-1}"
       - "--cleanup_tasks_after"
       - "${NODEODM_CLEANUP_AFTER:-60}"
       # the other way the volume grows: a cluster whose upload was interrupted.
@@ -1356,7 +1388,7 @@ services:
       # 3000 is a crowded port on a laptop; the CONTAINER's is what matters and
       # that one is fixed at 3000 by the image.
       # `127.0.0.1:` come le altre. Non era nell'elenco del 2026-09-19 solo
-      # perche' il profilo `engine` e' spento e `docker port` non la mostrava —
+      # perche' il profilo `engine` (allora) era spento e `docker port` non la mostrava —
       # ma la regola era «tutto tranne 8443», e il giorno che qualcuno accende
       # il motore fotogrammetrico questa porta si aprirebbe sull'hotspot del
       # cantiere. NodeODM non ha autenticazione: chi la raggiunge accoda un
