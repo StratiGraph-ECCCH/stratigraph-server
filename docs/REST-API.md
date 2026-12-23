@@ -761,6 +761,68 @@ network, so this works as it does anywhere. A phone that cannot reach the node
 has no reservation to offer, and StratiField says so rather than guessing a
 number.
 
+## Carrying a trace from a photograph onto the model
+
+Somebody photographed a layer and drew the outline of a unit on one of the
+photographs. `POST /v1/projections` carries that outline onto the model and
+onto the other photographs, and what comes back is a **proposal**: the region
+as a `.ply`, its record (`em-region`), and one black and white mask for every
+oriented photograph in which the region can be seen. Accepting it — and so
+creating the extractor — stays a gesture of EMStudio, and this node writes
+nothing into the room's graph while the proposal is only a proposal.
+
+```http
+POST /v1/projections
+{"room_id": "podere-sette-2026",
+ "reconstruction": "<the photogrammetry job that made the model>",
+ "traces": ["region-of-us-1337-on-IMG_5115"],
+ "unit": "US 1337",
+ "params": {"vote": 0.5, "min_views": 3, "face_rule": "majority"}}
+```
+
+A Metashape project, or any model this node did not reconstruct, names the two
+pieces outright instead: `mesh` (a bare mesh in the room's store, **not** a
+Draco-compressed glb, whose face indices would not line up) and `cameras` (an
+`em-camera-set`).
+
+**Keep, discard, correct** is a new projection with `revises`, and nothing else:
+the photographs a person kept or corrected come back in `masks`, pointing at a
+black and white PNG in the store; the discarded ones stay out. There is no
+approval state to keep in step — the history is the chain of projections.
+
+Two rules decide the result, and both are worth knowing before reading one:
+
+* **an empty mask is a vote against** — «I see that point, and it is outside».
+  A photograph nobody has looked at belongs outside `masks`, not inside it
+  empty: saying nothing is not saying no. Note what the default vote (0.5)
+  means here: a tie survives — one photograph saying yes and one saying no
+  leaves the point in. Whoever wants a single objection to remove a point
+  raises `vote`. Measured on a built scene: three empty masks at `vote: 0.75`
+  took a region from 23 857 faces to 1 454, and at 0.5 they took nothing.
+* a mask **drawn by the model** is a consequence of the region, not evidence
+  for it, so it votes only once a person has kept or corrected it.
+
+**Which way is up.** A trace's points are fractions of the side (0–1) of the
+photograph **as the engine received it**, which is the file on disk — not the
+rotated view a phone shows. A photograph whose EXIF `Orientation` asks for a
+quarter turn is therefore drawn on in the saved frame, and a client that shows
+it upright must turn the points back before sending them. This is written from
+the format, not from a measurement: every photograph of the campaign this was
+built on was landscape.
+
+`GET /v1/rooms/{room_id}/projections?unit=US%201337` is what StratiField and
+EMStudio ask to find the proposals for a unit. It reads the node's own index
+rather than the job registry, so it still answers after a restart; the answer
+says, in `durable`, whether that index is a directory or only memory. The unit
+is matched **as written**: «US 1337» and «us1337» are two strings, and deciding
+here that they are the same thing would be deciding in place of whoever is
+digging.
+
+A node without the projection library answers `501` and says so. Projections
+run **one at a time**: a projection is a process of its own — measured at
+1.3 GB on a mesh of 2.4 million faces — and two at once on a field node is two
+processes fighting over the memory.
+
 ## Which models this node offers
 
 Decision of E.D., 30 November 2026. A node may be asked to translate a
@@ -1364,6 +1426,9 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/rooms/{room_id}/iiif/{target_id}/manifest` | The IIIF manifest of one item of a room *(iiif)* | — |
 | `POST /v1/photogrammetry` | Reconstruct a set of photographs into a placed 3D model *(photogrammetry)* | yes |
 | `GET /v1/photogrammetry/{job_id}` | How a photogrammetry job is going *(photogrammetry)* | yes |
+| `POST /v1/projections` | Project traces drawn on photographs onto the model *(photogrammetry)* | yes |
+| `GET /v1/projections/{job_id}` | How a projection is going *(photogrammetry)* | yes |
+| `GET /v1/rooms/{room_id}/projections` | The proposals made for this room's units *(photogrammetry)* | yes |
 | `GET /v1/admin/whoami` | Am I an operator of this node? *(node)* | yes |
 | `GET /v1/admin/rooms` | Every room on this node (operators) *(node)* | yes |
 | `GET /v1/admin/storage` | What the node holds, and what does not line up (operators) *(node)* | yes |

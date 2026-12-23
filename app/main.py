@@ -3497,6 +3497,209 @@ async def photogrammetry_job(job_id: str, request: Request) -> PhotogrammetryJob
     return PhotogrammetryJob(**job.as_dict())
 
 
+# ── projection: a trace drawn on a photograph becomes a proposal in 3D ───────
+#
+# The same two-door shape as photogrammetry — start, poll — and a third that
+# answers the question StratiField and EMStudio actually ask: «what proposals
+# are there for US 1337?». That one reads the node's own index and not the job
+# registry, because a proposal has to survive a restart.
+#
+# What comes back is a PROPOSAL. Accepting it, and so creating the extractor,
+# stays a gesture of EMStudio; this node writes nothing into the room.
+
+
+class ProjectionIn(BaseModel):
+    room_id: str
+    #: the reconstruction this projects onto: a photogrammetry job of this node.
+    #: From it the node finds the bare mesh and the cameras it deposited.
+    reconstruction: Optional[str] = None
+    #: …or the two pieces, named outright. This is the road a Metashape project
+    #: takes: a mesh and an `em-camera-set` already in the room's store.
+    mesh: Optional[str] = None
+    cameras: Optional[str] = None
+    #: `annotation_region` nodes of the room, `geometry_kind: region2d`, each on
+    #: a photograph. Their points are fractions of the side (0–1).
+    traces: List[str] = Field(default_factory=list)
+    #: photograph (resource id, or the file's name) → a black and white PNG in
+    #: the store: a correction made in the field, or a mask that was kept.
+    masks: Dict[str, str] = Field(default_factory=dict)
+    #: the unit these traces are about. Reported as written; if absent, the node
+    #: says it is absent and does not invent one.
+    unit: Optional[str] = None
+    #: `vote`, `min_views`, `face_rule` (the library's own: 0.5 · 3 · majority)
+    params: Dict[str, Any] = Field(default_factory=dict)
+    #: the projection this one corrects — keep, discard, correct, as a new run
+    revises: Optional[str] = None
+
+
+class ProjectionJob(BaseModel):
+    """The same shape a photogrammetry job has, on purpose: one «job» for the
+    two connectors, so a client that follows one already follows the other."""
+
+    job_id: str
+    room_id: str
+    status: str
+    author: Optional[str] = None
+    created_at: float
+    finished_at: Optional[float] = None
+    progress: float = 0.0
+    image_count: int = 0
+    detail: str = ""
+    error: Optional[str] = None
+    result: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ProjectionList(BaseModel):
+    room_id: str
+    unit: Optional[str] = None
+    durable: str
+    proposals: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+def _projection_inputs(ask: ProjectionIn) -> Tuple[bytes, bytes]:
+    """The bare mesh and the cameras, as bytes, or a 404 that says what is missing.
+
+    THE BARE MESH, not the glb: ODM's glb is Draco-compressed, the library does
+    not read it, and it has fewer faces (480 033 against 584 043 on Ilici), so
+    the face indices would not line up.
+    """
+    from . import photogrammetry as pg
+
+    riferimenti = {"mesh": ask.mesh, "cameras": ask.cameras}
+    if not (riferimenti["mesh"] and riferimenti["cameras"]) and ask.reconstruction:
+        job = pg.JOBS.get(ask.reconstruction)
+        if job is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"no reconstruction {ask.reconstruction} on this node. "
+                       f"A restart forgets jobs, and the link from a model to "
+                       f"the mesh and cameras beside it is not in the graph "
+                       f"yet — name `mesh` and `cameras` outright.")
+        for uscita in job.result.get("outputs") or []:
+            if uscita.get("role") in riferimenti and not riferimenti[uscita["role"]]:
+                riferimenti[uscita["role"]] = uscita.get("sha256")
+    mancano = [k for k, v in riferimenti.items() if not v]
+    if mancano:
+        raise HTTPException(
+            status_code=404,
+            detail="this projection has no " + " and no ".join(mancano)
+                   + ": name them, or give a `reconstruction` this node made "
+                     "with the camera poses in its archive")
+    fuori = {}
+    for ruolo, ref in riferimenti.items():
+        blob = ASSET_STORE.get(ref)
+        if blob is None:
+            raise HTTPException(status_code=404,
+                                detail=f"the {ruolo} ({ref}) is not in this node's store")
+        fuori[ruolo] = blob
+    return fuori["mesh"], fuori["cameras"]
+
+
+@v1.post("/projections", summary="Project traces drawn on photographs onto the model",
+         response_model=ProjectionJob, status_code=202, tags=["photogrammetry"])
+async def start_projection(request: Request,
+                           ask: ProjectionIn = Body(...)) -> ProjectionJob:
+    """Carry a trace drawn on a photograph onto the model, and onto the others.
+
+    **Who may**: editor and above in the room — the same gate as a
+    reconstruction, even though nothing is written into the graph, because what
+    comes out is a proposal that carries this node's name and somebody's.
+
+    **202, with a job id**; poll `GET /v1/projections/{job_id}`. What lands in
+    the room's store is the region (a `.ply`), its record (`em-region`) and one
+    mask for every oriented photograph in which the region can be seen — each
+    one saying whether it comes from a person or from the model.
+
+    **Keep, discard, correct** is a NEW projection with `revises`: the kept and
+    corrected photographs come back in `masks`, the discarded ones stay out. An
+    empty mask is a vote against («I see that point, and it is outside»), so a
+    photograph nobody has looked at belongs outside `masks`, not inside it empty.
+
+    `501` on a node without the library, `409` while another projection runs.
+    """
+    from . import projection as pj
+
+    manca = pj.missing_library()
+    if manca:
+        raise HTTPException(status_code=501, detail=manca)
+    _acl, room, role, who = await _acting_role(ask.room_id, request)
+    if role is None or not role.can_write:
+        raise HTTPException(
+            status_code=403,
+            detail="projecting a trace in this room needs editor or above: the "
+                   "proposal that comes out carries somebody's name")
+    if who is None and authenticator.settings.enforcing:
+        raise HTTPException(status_code=403,
+                            detail="a proposal with nobody's name on it is a "
+                                   "record nobody can defend: sign in")
+    if not ask.traces and not ask.masks:
+        raise HTTPException(status_code=400,
+                            detail="a projection needs at least one trace or one mask")
+    mesh, cameras = _projection_inputs(ask)
+
+    job = pj.JOBS.new(ask.room_id, author=who, mode="projection",
+                      auth=signature_auth(authenticator.require_token(request)))
+    try:
+        pj.start(job, mesh=mesh, cameras=cameras, document=room.document,
+                 traces=list(ask.traces), masks=dict(ask.masks or {}),
+                 params=dict(ask.params or {}), unit=ask.unit, revises=ask.revises,
+                 publish=ASSET_STORE.put, fetch=ASSET_STORE.get)
+    except pj.PlanError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return ProjectionJob(**{k: v for k, v in job.as_dict().items()
+                            if k in ProjectionJob.model_fields})
+
+
+@v1.get("/projections/{job_id}", summary="How a projection is going",
+        response_model=ProjectionJob, tags=["photogrammetry"])
+async def projection_job(job_id: str, request: Request) -> ProjectionJob:
+    """Where a projection is now. Gated by the ROOM, like a reconstruction.
+
+    A job this process has forgotten (a restart) is a 404 — but the PROPOSAL it
+    made is not lost: it is in the room's list, which reads the node's index.
+    """
+    from . import access
+    from . import projection as pj
+
+    job = pj.JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"no projection {job_id} on this node. A restart forgets "
+                   f"jobs; the proposals themselves are in "
+                   f"GET /v1/rooms/{{room_id}}/projections.")
+    _acl, _room, role, _who = await _acting_role(job.room_id, request)
+    if role is None:
+        raise HTTPException(status_code=access.http_refusal_code(_who),
+                            detail="not your room")
+    return ProjectionJob(**{k: v for k, v in job.as_dict().items()
+                            if k in ProjectionJob.model_fields})
+
+
+@v1.get("/rooms/{room_id}/projections", summary="The proposals made for this room's units",
+        response_model=ProjectionList, tags=["photogrammetry"])
+async def room_projections(room_id: str, request: Request,
+                           unit: Optional[str] = None) -> ProjectionList:
+    """What this node has proposed, newest first — and it survives a restart.
+
+    Read by whoever can read the room. `unit` filters by the unit's name AS
+    WRITTEN: «US 1337» and «us1337» are two strings, and deciding here that they
+    are the same thing would be deciding in place of whoever is digging.
+    """
+    from . import access
+    from . import projection as pj
+
+    _acl, _room, role, who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(status_code=access.http_refusal_code(who),
+                            detail="not your room")
+    return ProjectionList(room_id=room_id, unit=unit,
+                          durable=pj.describe(pj.INDEX),
+                          proposals=pj.proposals(room_id, unit))
+
+
 # ── validate ──────────────────────────────────────────────────────────────────
 
 @v1.post("/validate", summary="Check a document's format, and count what it holds", tags=["graph"])

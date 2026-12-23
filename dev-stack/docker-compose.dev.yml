@@ -1063,7 +1063,13 @@ services:
       # checkout is mounted and put first on the path. If it is not there the
       # mount is an empty directory and the image's pinned wheel is used instead
       # — so this is a convenience, never a requirement.
-      PYTHONPATH: "/srv/s3dgraphy-src"
+      # …e la libreria della proiezione, allo stesso modo e per lo stesso
+      # motivo (22 dic 2026). `em-mask-projection` non e' ancora pubblicata —
+      # E.D. rilegge prima README e licenza — e questo repository e' pubblico,
+      # quindi non ne tiene copia: il banco monta il checkout accanto. Senza
+      # di esso `POST /v1/projections` risponde 501 e lo dice, che e' il
+      # comportamento giusto anche su un nodo vero.
+      PYTHONPATH: "/srv/s3dgraphy-src:/srv/em-mask-projection-src"
     ports:
       # `127.0.0.1:` DAVANTI. Il nodo di campo, per progetto, FA DA HOTSPOT ai
       # tablet del cantiere: «siamo tutti sulla stessa rete» non e' un
@@ -1092,6 +1098,7 @@ services:
       # is discovered as a 404 on an endpoint that plainly exists.
       - ../app:/srv/em-server/app:ro
       - ../../s3Dgraphy/src:/srv/s3dgraphy-src:ro
+      - ../../em-mask-projection/src:/srv/em-mask-projection-src:ro
       - ./accredited.yaml:/srv/em-node/accredited.yaml:ro
       # …e l'elenco dei modelli che questo nodo offre (30 nov 2026): la
       # stessa forma dell'elenco degli accreditati, letto dallo stesso

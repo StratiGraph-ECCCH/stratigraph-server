@@ -219,6 +219,9 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/rooms/{room_id}/iiif/{target_id}/manifest` | The IIIF manifest of one item of a room *(iiif)* | — |
 | `POST /v1/photogrammetry` | Reconstruct a set of photographs into a placed 3D model *(photogrammetry)* | yes |
 | `GET /v1/photogrammetry/{job_id}` | How a photogrammetry job is going *(photogrammetry)* | yes |
+| `POST /v1/projections` | Project traces drawn on photographs onto the model *(photogrammetry)* | yes |
+| `GET /v1/projections/{job_id}` | How a projection is going *(photogrammetry)* | yes |
+| `GET /v1/rooms/{room_id}/projections` | The proposals made for this room's units *(photogrammetry)* | yes |
 | `GET /v1/admin/whoami` | Am I an operator of this node? *(node)* | yes |
 | `GET /v1/admin/rooms` | Every room on this node (operators) *(node)* | yes |
 | `GET /v1/admin/storage` | What the node holds, and what does not line up (operators) *(node)* | yes |

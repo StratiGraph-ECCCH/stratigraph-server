@@ -240,6 +240,8 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_BULK_BYTES` | `app/trash.py:30` | 5 GiB (*absent only*) |
 | `EM_TRASH_SWEEP` | `app/main.py:156` | `1` (on) |
 | `EM_PHOTOGRAMMETRY_HISTORY` | `app/photogrammetry.py:48` | `50` (*absent only*) |
+| `EM_PROJECTION_DEADLINE` | `app/projection.py:72` | `1800` s (a projection is seconds with Embree and minutes without) |
+| `EM_PROJECTIONS_DIR` | `app/projection.py:444` | falls back to `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR`; unset = memory, and the proposals die with the process |
 | `EM_ODM_MAX_CONCURRENCY` | `app/nodeodm_client.py:417` | `2` (quanti processi il motore usa in parallelo: dipende dalla macchina, non dal progetto) |
 | `EM_PHOTOGRAMMETRY_DEADLINE` | `app/photogrammetry.py:60` | `14400` s (*absent only*) |
 | `EM_HEALTH_DEADLINE` | `app/node_health.py:50` | `2.5` s (*absent only*) |

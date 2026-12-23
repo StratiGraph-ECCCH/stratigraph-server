@@ -89,13 +89,19 @@ COPY pyproject.toml README.md ./
 # to fetch». La riga sopra è scritta a mano e NON si legge da pyproject.toml:
 # `tests/test_le_dipendenze_dell_immagine.py` tiene le due liste uguali,
 # perché è precisamente questo scarto che ha prodotto quell'immagine.
+# `pillow` è qui dal 23 dicembre 2026, con la proiezione delle tracce: il
+# processo che fa il calcolo disegna e rilegge maschere in bianco e nero, e
+# senza Pillow muore all'import — in un processo figlio, cioè nel posto dove
+# un errore si vede peggio. `numpy` arriva già con s3dgraphy; `embreex`, che
+# rende i raggi sei volte più veloci, non ha un pacchetto per Linux ARM (il
+# Mac e il Raspberry Pi), e là la libreria passa da sola al motore interno.
 RUN set -eu; \
     : "${S3DGRAPHY_VERSION:?an empty --build-arg; the pin is in pyproject.toml}"; \
     spec="s3dgraphy${S3DGRAPHY_EXTRAS:+[${S3DGRAPHY_EXTRAS}]}==${S3DGRAPHY_VERSION}"; \
     pip install --upgrade pip && \
     pip install "$spec" "fastapi>=0.110" "uvicorn[standard]>=0.27" \
                 "PyJWT[crypto]>=2.8" "boto3>=1.34" "psycopg[binary,pool]>=3.1" \
-                "python-multipart>=0.0.9"
+                "python-multipart>=0.0.9" "pillow>=10"
 
 COPY app ./app
 

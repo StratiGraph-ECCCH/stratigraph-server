@@ -81,6 +81,19 @@ s3 = ["boto3>=1.34"]
 # `[pool]` e non solo il driver: `rooms()` sta sul percorso del gate IIIF, e una
 # connessione nuova per ogni tile sarebbe una stretta di mano per pixel.
 pg = ["psycopg[binary,pool]>=3.1"]
+# La proiezione di una traccia sul modello (`app/projection.py`). La libreria
+# `em-mask-projection` NON è elencata qui: non è ancora pubblicata, e questo
+# repository è pubblico, quindi non ne tiene copia. Qui stanno le sole cose che
+# servono al processo che fa il calcolo; la libreria si monta (il banco) o si
+# installa a mano, e senza di lei la porta risponde 501 e lo dice.
+#
+# `embreex` è il motore di raggi veloce — 0,6 s contro 3,9 s su una mesh da
+# 584 000 facce, misurato il 22 dic 2026. Non ha un pacchetto per Linux ARM,
+# cioè per Docker sul Mac e per il Raspberry Pi: là la libreria passa da sola
+# al motore interno, stesso risultato e più lento. Il marcatore lo dice invece
+# di far fallire l'installazione.
+projection = ["numpy>=1.24", "pillow>=10",
+              "embreex>=2.17.7; platform_machine != 'aarch64'"]
 dev = ["pytest>=7", "httpx>=0.27", "psycopg[binary,pool]>=3.1"]
 
 [tool.setuptools]
