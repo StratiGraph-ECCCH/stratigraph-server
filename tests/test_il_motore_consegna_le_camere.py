@@ -132,6 +132,13 @@ def test_le_impostazioni_da_scavo_sono_quelle_misurate():
     assert DEFAULT_OPTIONS["gltf"] is True and DEFAULT_OPTIONS["mesh-size"] == 200000
 
 
+def test_la_texture_unica_resta_spenta_perche_il_glb_vince():
+    """Misurato il 23 dicembre con due corse sulle stesse venti foto: accesa,
+    «Packing to single material» riscrive la cartella dopo l'export glTF e il
+    glb sparisce; spenta, il glb arriva. L'ecosistema legge glTF."""
+    assert DEFAULT_OPTIONS["texturing-single-material"] is False
+
+
 def test_il_numero_di_processi_viene_dalla_macchina_e_non_dal_progetto():
     """Due core vogliono due processi, un nodo da campo anche meno: è l'unica
     di queste impostazioni che cambia da computer a computer, e perciò l'unica

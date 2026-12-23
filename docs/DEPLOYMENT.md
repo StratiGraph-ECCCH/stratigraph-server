@@ -279,6 +279,15 @@ tag, and the engine it drives at <https://github.com/OpenDroneMap/ODM>. A node
 offering reconstruction to other people should say so where it says what it
 runs.
 
+One default is worth knowing because it was measured rather than chosen:
+`texturing-single-material` is **off**. With it on, the engine writes the glTF
+binary, compresses it with Draco, and then packs the texture into a single
+material — a stage that rewrites the texturing folder and takes the glb with
+it. Two runs on the same twenty photographs, everything else equal: on, the
+archive carried a 34 MB OBJ with a 112 MB texture and no glb; off, it carried
+`odm_textured_model_geo.glb`. Between a packed texture and a model the
+ecosystem can open, the node keeps the model.
+
 What the node asks the engine for is in `app/odm_archive.py` (`OUTPUTS`): the
 model, the point cloud, the report, **the bare mesh and the camera poses**. The
 last two matter because without them a trace drawn on a photograph cannot be

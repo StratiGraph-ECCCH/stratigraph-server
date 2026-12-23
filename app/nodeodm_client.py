@@ -384,9 +384,17 @@ class NodeODMClient:
 DEFAULT_OPTIONS: Dict[str, Any] = {
     # a textured mesh is what Heriverse consumes; the point cloud comes anyway
     "mesh-size": 200000,
-    # the design's §8.2 is open: texture in the field, yes — a model nobody can
-    # look at is not a model anybody checks
-    "texturing-single-material": True,
+    # IL GLB VINCE SULLA TEXTURE UNICA (misurato il 23 dic 2026, due corse
+    # sulle stesse venti foto, tutto il resto uguale).
+    #
+    # Con «texturing-single-material» acceso, il registro del motore mostra
+    # «Generating glTF Binary», la compressione Draco, e subito dopo «Packing
+    # to single material», che riscrive la cartella della texture: nell'archivio
+    # arrivava un OBJ da 34 MB con una texture da 112 MB, e il glb spariva.
+    # Spento, l'archivio porta «odm_textured_model_geo.glb». L'ecosistema legge
+    # glTF (design §1.5), quindi fra una texture impacchettata e un modello che
+    # si apre, si tiene il modello che si apre. Il chiamante può riaccenderlo.
+    "texturing-single-material": False,
     # close-range, not aerial
     "feature-quality": "high",
     "pc-quality": "medium",
