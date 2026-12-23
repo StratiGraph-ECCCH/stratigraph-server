@@ -150,3 +150,92 @@ def test_IL_RITIRO_NON_TOGLIE_PER_SEMPRE(client, be, node, foto):
     #: porta lo ignora: in nessuno dei due casi i byte se ne vanno
     assert risposta.status_code in (200, 400)
     assert node["assets"].head(foto) is not None
+
+
+# ── 5 · e il registro, che diceva ancora quello che la stanza ha tolto ──────
+
+def _dimentica(client, be, room_id, node_id, *, who=ANNA):
+    be(who)
+    return client.post(f"/v1/rooms/{room_id}/forget/{node_id}", headers=AUTH)
+
+
+def _registro(node, room_id):
+    from app import oplog as oplog_module
+    return oplog_module.journal_for(node["snapshots"], room_id)
+
+
+@pytest.fixture()
+def scritta(client, be, node, scavo):
+    """Un nodo scritto nella stanza da BRUNO, e poi tolto: lo stato in cui
+    StratiField arriva, perché stacca prima e chiede dopo."""
+    giornale = _registro(node, "scavo")
+    giornale.append({"op": "add_node", "id": "foto.1337", "author": BRUNO,
+                     "node": {"id": "foto.1337",
+                              "data": {"created_by": BRUNO,
+                                       "note": "la didascalia sbagliata"}},
+                     "ts": "2026-12-23T08:00:00Z"}, at="2026-12-23T08:00:00Z")
+    giornale.append({"op": "add_edge", "id": "e.1337", "source": "US1337",
+                     "target": "foto.1337", "ts": "2026-12-23T08:01:00Z"},
+                    at="2026-12-23T08:01:00Z")
+    giornale.append({"op": "add_node", "id": "altro.nodo",
+                     "ts": "2026-12-23T08:02:00Z"}, at="2026-12-23T08:02:00Z")
+    giornale.append({"op": "remove_node", "id": "foto.1337",
+                     "ts": "2026-12-23T08:03:00Z"}, at="2026-12-23T08:03:00Z")
+    return giornale
+
+
+def test_IL_REGISTRO_DIMENTICA_e_il_resto_resta(client, be, node, scritta):
+    import pathlib
+
+    risposta = _dimentica(client, be, "scavo", "foto.1337", who=BRUNO)
+    assert risposta.status_code == 200, risposta.text
+    detto = risposta.json()
+    assert detto["dropped"] == 3 and detto["author"] == BRUNO
+    assert detto["compacted_upto"], "il buco si dichiara"
+    #: misurato sul file, non sulla risposta
+    testo = pathlib.Path(scritta.path).read_text(encoding="utf-8")
+    assert "didascalia sbagliata" not in testo
+    #: «x» e' la riga che la fixture `scavo` scrive da sempre
+    assert [o.get("id") for o in scritta.read()] == ["x", "altro.nodo"]
+
+
+def test_UN_NODO_ANCORA_NELLA_STANZA_non_si_dimentica(client, be, node, scavo):
+    """Prima si toglie dal documento, poi si dimentica: l'ordine contrario
+    lascia un nodo la cui nascita nessuno puo' piu' rigiocare."""
+    risposta = _dimentica(client, be, "scavo", "r0", who=ANNA)
+    assert risposta.status_code == 409, risposta.text
+    assert "still in this room" in risposta.json()["detail"]
+
+
+def test_UN_EDITOR_DIMENTICA_LE_SUE(client, be, node, scritta):
+    """La firma si legge nel registro, che e' l'unico posto dove quel nome e'
+    ancora scritto quando il documento non ce l'ha piu'."""
+    assert _dimentica(client, be, "scavo", "foto.1337", who=BRUNO).status_code == 200
+
+
+def test_UN_EDITOR_NON_DIMENTICA_QUELLE_DI_UN_ALTRO(client, be, node, scavo):
+    giornale = _registro(node, "scavo")
+    giornale.append({"op": "add_node", "id": "sua", "author": ANNA,
+                     "ts": "2026-12-23T09:00:00Z"}, at="2026-12-23T09:00:00Z")
+    risposta = _dimentica(client, be, "scavo", "sua", who=BRUNO)
+    assert risposta.status_code == 403, risposta.text
+    assert "signed by somebody else" in risposta.json()["detail"]
+
+
+def test_LA_PROPRIETARIA_DIMENTICA_QUELLE_DI_CHIUNQUE(client, be, node, scritta):
+    risposta = _dimentica(client, be, "scavo", "foto.1337", who=ANNA)
+    assert risposta.status_code == 200, risposta.text
+    assert risposta.json()["dropped"] == 3
+
+
+def test_DIMENTICARE_NON_E_AUTOMATICO(client, be, node, scritta):
+    """Un `remove_node` da solo non tocca il registro: un nodo tolto lavorando
+    e' storia che serve all'annulla e alla fusione."""
+    assert len(scritta.read()) == 5
+    assert [o.get("id") for o in scritta.read()].count("foto.1337") == 2
+
+
+def test_UN_NODO_CHE_IL_REGISTRO_NON_CONOSCE(client, be, node, scritta):
+    risposta = _dimentica(client, be, "scavo", "mai-esistito", who=ANNA)
+    assert risposta.status_code == 200, risposta.text
+    assert risposta.json()["dropped"] == 0

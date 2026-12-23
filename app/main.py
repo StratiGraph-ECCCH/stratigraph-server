@@ -2247,6 +2247,115 @@ async def withdraw_asset(room_id: str, ref: str, request: Request
                           purge_after=trash_module.purge_after(quando))
 
 
+class NodeForgotten(BaseModel):
+    """Che cosa il registro non dice più."""
+
+    node_id: str
+    #: quante righe del registro parlavano di quel nodo e non ci sono più
+    dropped: int
+    #: chi aveva firmato quelle righe, come il registro le aveva timbrate
+    author: Optional[str] = None
+    #: il punto oltre il quale nessuno rigioca: chi ha un cursore più vecchio
+    #: rilegge il documento
+    compacted_upto: Optional[str] = None
+
+
+@v1.post("/rooms/{room_id}/forget/{node_id}",
+         summary="Forget what a removed node used to say (rewrites the room's journal)",
+         response_model=NodeForgotten, tags=["rooms"])
+async def forget_node(room_id: str, node_id: str, request: Request
+                      ) -> NodeForgotten:
+    """Dimentica quello che un nodo **già tolto** diceva.
+
+    ════════════════════════════════════════════════════════════════════════════
+    ## IL GUASTO CHE CHIUDE (E.D., 23 dicembre 2026)
+
+    La stanza scrive ogni operazione nel suo registro **intera**, contenuto
+    compreso. Perciò una foto ritirata smette di esserci nel documento e
+    continua a esserci nel registro, leggibile da chiunque abbia un cursore
+    vecchio, finché la riga non esce dalla finestra dei diecimila: «non c'è
+    più» e «c'è stata» insieme, che per una foto mandata per errore è troppo.
+
+    ## PERCHÉ SI PUÒ TOGLIERE
+
+    Il registro non è l'archivio: l'archivio è il grafo, più la DTC. Il
+    registro è un **recupero** per chi è stato via dieci minuti. Togliere
+    righe di lì non perde storia, toglie una copia di lavoro — e il punto di
+    compattazione va avanti, così chi arriva con un cursore più vecchio
+    rilegge il documento invece di rigiocare un registro con un buco.
+
+    ## PERCHÉ SI CHIEDE, INVECE DI SCATTARE DA SOLO
+
+    La tentazione è farlo partire a ogni `remove_node`, ed è la scelta
+    sbagliata: un nodo tolto durante una normale sessione di lavoro è storia
+    che serve — all'annulla, alla fusione fra due copie, a capire cosa è
+    successo. Dimenticare è un gesto, e lo si chiede.
+
+    ## CHE COSA RIFIUTA
+
+    **Un nodo ancora vivo nella stanza.** Prima si toglie dal documento, poi si
+    dimentica: l'ordine contrario lascerebbe un nodo la cui nascita nessuno
+    può più rigiocare. È l'ordine in cui StratiField già lavora.
+
+    **Una mano che non ha il diritto.** Editor o più; owner e admin dimenticano
+    i nodi di chiunque, un editor soltanto quelli che ha firmato lui — e la
+    firma si legge nel registro, che è l'unico posto dove quel nome è ancora
+    scritto quando il documento non ce l'ha più.
+    """
+    from . import access
+
+    _acl, room, role, who = await _acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(status_code=access.http_refusal_code(who),
+                            detail="not your room")
+    if not role.can_write:
+        raise HTTPException(
+            status_code=403,
+            detail="forgetting what a node said takes editor or above in this room")
+
+    vivo = any(str(n.get("id")) == node_id
+               for grafo in (room.document.get("graphs") or {}).values()
+               for n in (grafo.get("nodes") or []))
+    if vivo:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"'{node_id}' is still in this room: remove it first and "
+                    f"then ask to forget it. The other order would leave a node "
+                    f"whose birth nobody can replay."))
+
+    journal = getattr(room, "journal", None)
+    if journal is None:
+        # uno store in memoria non ha un registro durevole: non c'è niente da
+        # dimenticare, e dirlo è diverso dal fare finta di averlo fatto
+        return NodeForgotten(node_id=node_id, dropped=0)
+
+    firmato_da = None
+    for operazione in journal.mentions(node_id):
+        firmato_da = operazione.get("author") or (
+            ((operazione.get("node") or {}).get("data") or {}).get("created_by")
+            if isinstance(operazione.get("node"), dict) else None)
+        if firmato_da:
+            break
+    if not role.at_least(Role.ADMIN):
+        if not (who and firmato_da and who == str(firmato_da)):
+            raise HTTPException(
+                status_code=403,
+                detail=("those lines were signed by somebody else"
+                        + (f" ({firmato_da})" if firmato_da else
+                           " — or by somebody the journal did not record")
+                        + ": an editor forgets their own, the room's owner or "
+                          "an admin forgets anyone's"))
+
+    from .rooms import now_iso as _ora
+    reso = journal.forget_node(node_id, at=_ora())
+    logging.getLogger("stratigraph.rooms").info(
+        "room %s forgot %s (%d journal lines) for %s",
+        room_id, node_id, reso["dropped"], who or "dev")
+    return NodeForgotten(node_id=node_id, dropped=int(reso["dropped"]),
+                         author=reso.get("author"),
+                         compacted_upto=journal.compacted_upto())
+
+
 @v1.get("/rooms/{room_id}/numbers", summary="The numbers kept aside in this room", response_model=NumbersOut, tags=["rooms"])
 async def room_numbers(room_id: str, request: Request) -> NumbersOut:
     """Le prenotazioni vive della stanza, visibili a tutti quelli che ci stanno

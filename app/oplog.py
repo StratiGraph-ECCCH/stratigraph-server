@@ -164,6 +164,23 @@ def _is_marker(voce: Dict[str, Any]) -> bool:
     return "op" not in voce and ("compacted_upto" in voce or "epoch" in voce)
 
 
+def _riguarda(voce: Dict[str, Any], node_id: str) -> bool:
+    """L'operazione parla di quel nodo: è il suo nodo, o un capo di un arco."""
+    return node_id in (voce.get("id"), voce.get("source"), voce.get("target"))
+
+
+def _firma(voce: Dict[str, Any]) -> Optional[str]:
+    """Chi ha scritto l'operazione, come il relay l'ha timbrata — o, per una
+    nascita, chi il nodo dice di avere per autore."""
+    chi = voce.get("author")
+    if chi:
+        return str(chi)
+    dati = ((voce.get("node") or {}).get("data") or {}) \
+        if isinstance(voce.get("node"), dict) else {}
+    nato = dati.get("created_by") if isinstance(dati, dict) else None
+    return str(nato) if nato else None
+
+
 def parse_cursor(cursor: Optional[str]) -> Optional[Tuple[str, int]]:
     """`"<epoca>:<seq>"` → `(epoca, seq)`, o `None` se non è un cursore."""
     if not cursor or ":" not in str(cursor):
@@ -353,6 +370,86 @@ class Journal:
         with open(self.path, "rb") as handle:
             return sum(1 for _ in handle)
 
+    def mentions(self, node_id: str) -> List[Dict[str, Any]]:
+        """Le operazioni del registro che parlano di quel nodo.
+
+        «Parlano di» vuol dire: è il nodo dell'operazione, oppure è uno dei due
+        capi di un arco. Un arco non porta il contenuto di una foto, ma porta
+        il fatto che quella foto stava su quell'unità, che è una cosa che si
+        legge lo stesso.
+        """
+        return [voce for voce in self.read() if _riguarda(voce, node_id)]
+
+    def forget_node(self, node_id: str, *, at: str) -> Dict[str, Any]:
+        """Toglie dal registro ogni riga che parla di quel nodo, e segna il
+        punto fino al quale nessuno può più rigiocare.
+
+        ════════════════════════════════════════════════════════════════════
+        PERCHÉ SI PUÒ FARE, E PERCHÉ SOLO CHIEDENDOLO
+
+        Il registro non è l'archivio: l'archivio è il grafo, più la DTC. Il
+        registro è un **recupero** per chi è stato via dieci minuti. Detto
+        così, togliere righe non perde storia — toglie una copia di lavoro.
+
+        E però `Room.apply_op` scrive l'operazione **intera**, contenuto
+        compreso. Una foto ritirata smette di esserci nel documento e continua
+        a esserci qui, leggibile da chiunque abbia un cursore vecchio, finché
+        la riga non esce dalla finestra dei diecimila. È il guasto che E.D. ha
+        visto il 23 dicembre 2026, ed è questo metodo a chiuderlo.
+
+        **Mai da solo su un `remove_node`.** Un nodo tolto durante una normale
+        sessione di lavoro è storia che serve: all'annulla, alla fusione fra
+        due copie, a capire cosa è successo. Dimenticare è un gesto, e lo si
+        chiede — `POST /v1/rooms/{id}/forget/{node_id}`.
+
+        **Il buco si dichiara.** Tolte le righe, il segno di compattazione va
+        avanti: chi arriva con un cursore più vecchio rilegge il documento,
+        che è già il modo in cui una compattazione si annuncia. Un registro con
+        un buco e nessun segno sarebbe peggio del contenuto che si voleva
+        togliere, perché una riproduzione parziale la si crede intera.
+
+        Torna quante righe sono andate e chi aveva firmato la nascita del
+        nodo — letto PRIMA di cancellare, perché è l'unico posto dove quel nome
+        è ancora scritto quando il documento non ce l'ha più.
+        """
+        with self._lock:
+            try:
+                righe = self.path.read_text(encoding="utf-8").splitlines()
+            except OSError as exc:                            # noqa: BLE001
+                log.warning("oplog: non ho potuto leggere %s: %s", self.path, exc)
+                return {"dropped": 0, "author": None}
+            restano: List[str] = []
+            tolte = 0
+            autore = None
+            for riga in righe:
+                try:
+                    voce = json.loads(riga)
+                except ValueError:
+                    restano.append(riga)          # illeggibile: non la tocco
+                    continue
+                if not isinstance(voce, dict) or _is_marker(voce):
+                    restano.append(riga)
+                    continue
+                # SULLA RIGA C'È UNA BUSTA: `{seq, at, op}`. Quello che parla
+                # del nodo è l'operazione dentro, non la busta.
+                dentro = voce.get("op")
+                if not isinstance(dentro, dict) or not _riguarda(dentro, node_id):
+                    restano.append(riga)
+                    continue
+                tolte += 1
+                autore = autore or _firma(dentro)
+            if not tolte:
+                return {"dropped": 0, "author": None}
+            temporaneo = self.path.with_suffix(self.path.suffix + ".tmp")
+            temporaneo.write_text("\n".join(restano) + "\n", encoding="utf-8")
+            temporaneo.replace(self.path)
+            self._count = len(restano)
+            log.info("oplog: %s ha dimenticato %s (%d righe)",
+                     self.path.name, node_id, tolte)
+        # fuori dal lucchetto: `mark_compacted` lo prende a sua volta
+        self.mark_compacted(at, at=at, dropped=tolte)
+        return {"dropped": tolte, "author": autore}
+
     def _prune(self) -> None:
         """Tiene le ultime `keep` righe. Sotto il lucchetto di chi chiama.
 
@@ -518,7 +615,8 @@ class Journal:
                 "epoch": epoca, "seq": ultimo}
 
     def forget(self) -> None:
-        """Butta il registro. Usata solo dai test e da chi dismette una stanza."""
+        """Butta il registro INTERO. Usata solo dai test e da chi dismette una
+        stanza — per togliere le righe di UN nodo c'è `forget_node`."""
         with self._lock:
             self.path.unlink(missing_ok=True)
             self._count = 0

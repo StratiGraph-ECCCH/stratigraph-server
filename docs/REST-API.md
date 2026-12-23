@@ -730,6 +730,22 @@ and not an error.
 withdraw anyone's photographs; an editor withdraws the ones they sent, which
 the node knows because it records who uploaded a file.
 
+**And the journal keeps what the room no longer says.** A room writes every
+operation into its durable journal whole, content included, so a photograph
+withdrawn from the document is still readable by anyone holding an old cursor
+until that line falls out of the window of ten thousand. `POST
+/v1/rooms/{room_id}/forget/{node_id}` closes that: it drops the journal's lines
+about that node — its own operations and the edges with it at either end — and
+moves the compaction mark forward, so whoever arrives with an older cursor
+re-reads the document instead of replaying a journal with a hole in it.
+
+It is asked for, never automatic. A node removed during ordinary work is
+history that serves: the undo, the merge between two copies, understanding what
+happened. Forgetting is a gesture. The node must already be out of the room
+(the other order would leave a birth nobody can replay), and the same rule
+about who may applies, read from the journal's own signatures — the only place
+that name is still written once the document no longer has it.
+
 **It does not remove for good.** The bytes go to the trash and come back from
 it until the node empties it. A gesture made in the field, on a telephone with
 the sun in one's eyes, should not be able to delete anything for real:
@@ -1431,6 +1447,7 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Bind an already-emitted stamp to the object it speaks for *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/dtc` | Everything this node can say about one object, in one read *(assets)* | yes |
 | `GET /v1/dtc/profile/em-bucket-dtc/1` | The shape of a deposit's record, with its vocabulary inside *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/forget/{node_id}` | Forget what a removed node used to say (rewrites the room's journal) *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}/numbers` | The numbers kept aside in this room *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/numbers` | Ask for the next free number, or keep one aside *(rooms)* | yes |
 | `PUT /v1/rooms/{room_id}/asset` | Store a file in a room, addressed by its content *(assets)* | yes |
