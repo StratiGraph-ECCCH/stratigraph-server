@@ -286,6 +286,13 @@ def test_una_traccia_sola_diventa_una_regione_e_altre_maschere(room, scena):
     ruoli = {u["role"] for u in lavoro.result["outputs"]}
     assert {"region", "region_record"} <= ruoli
     assert all(m["from"] == "model" for m in lavoro.result["masks"])
+    # una maschera ridotta dice sempre di che cosa è la riduzione: senza quella
+    # misura, un giorno qualcuno ci misura sopra
+    for maschera in lavoro.result["masks"]:
+        assert maschera["of_size"], maschera
+        if maschera["reduced"]:
+            assert max(maschera["size"]) <= pj.MASK_MAX_SIDE
+            assert max(maschera["of_size"]) > max(maschera["size"])
     assert lavoro.result["unit"] == "US 1337"
 
 
@@ -353,3 +360,18 @@ def _png_vuoto(insieme) -> bytes:
     buffer = _io.BytesIO()
     Image.new("L", (lente["width"], lente["height"]), 0).save(buffer, "PNG")
     return buffer.getvalue()
+
+
+# ── 6 · le maschere si ridisegnano più piccole, e lo dicono ──────────────────
+
+def test_il_ridisegno_rispetta_il_lato_lungo_e_le_proporzioni():
+    """Misurato il 23 dicembre: una foto da 4320 × 2880 ridisegnata costa una
+    cinquantina di secondi senza Embree, e diciotto costano un quarto d'ora.
+    A 1600 il conto scende di sedici volte, e per un controllo sul telefono in
+    cantiere la maschera è la stessa."""
+    from app.projection_worker import redraw_size
+
+    assert redraw_size(4320, 2880, 1600) == (1600, 1067)
+    assert redraw_size(2880, 4320, 1600) == (1067, 1600)   # anche in verticale
+    assert redraw_size(1200, 800, 1600) == (1200, 800)     # già piccola: invariata
+    assert redraw_size(4320, 2880, 0) == (4320, 2880)      # zero: piena risoluzione

@@ -810,6 +810,21 @@ it upright must turn the points back before sending them. This is written from
 the format, not from a measurement: every photograph of the campaign this was
 built on was landscape.
 
+The region's `area` comes back with `area_units`, and those units are the
+model's own. A reconstruction made in `local` mode has an arbitrary scale — on
+the campaign this was built against, one unit was about two metres — so that
+number becomes square metres only once the model is registered against control
+points.
+
+**The masks the model draws are smaller than the photographs**, and say so.
+`draw` casts a ray per pixel: a photograph of 4320 × 2880 costs about fifty
+seconds without Embree — which has no package for Linux ARM, so neither a Mac
+nor a Raspberry Pi has it — and eighteen of them cost a quarter of an hour. The
+node therefore redraws to a long side of 1600 px by default
+(`EM_PROJECTION_MASK_MAX_SIDE`, `0` for the photograph's own size). Every mask
+carries its own `size`, the `of_size` of the photograph it comes from, and
+`reduced`, so nothing has to be guessed before measuring on one.
+
 `GET /v1/rooms/{room_id}/projections?unit=US%201337` is what StratiField and
 EMStudio ask to find the proposals for a unit. It reads the node's own index
 rather than the job registry, so it still answers after a restart; the answer

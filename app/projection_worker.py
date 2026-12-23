@@ -57,6 +57,19 @@ def _mask_from_png(path: str, width: int, height: int):
     return np.asarray(img) > 127
 
 
+def redraw_size(width: int, height: int, max_side: int):
+    """La misura con cui si ridisegna una maschera, e il rapporto con la foto.
+
+    Ridurre è una scelta di costo, non di qualità del risultato: la regione è
+    la stessa, cambia solo quanti pixel la raccontano. `max_side` a zero, o una
+    foto già più piccola, lasciano tutto com'è.
+    """
+    if max_side <= 0 or max(width, height) <= max_side:
+        return width, height
+    fattore = max_side / float(max(width, height))
+    return max(1, int(round(width * fattore))), max(1, int(round(height * fattore)))
+
+
 def main() -> int:
     piano: Dict[str, Any] = json.load(sys.stdin)
     import numpy as np                                        # noqa: F401
@@ -115,11 +128,22 @@ def main() -> int:
     # Una maschera disegnata dal modello è una CONSEGUENZA della regione, non
     # una prova: va mostrata a chi era sul campo, e vota soltanto dopo che
     # qualcuno l'ha tenuta o corretta (allora torna in `masks`, come persona).
+    #
+    # SI RIDISEGNA PIÙ PICCOLO, e si dice di quanto (23 dic 2026). `draw` tira
+    # un raggio per pixel: a 4320 × 2880, senza Embree (che su ARM non esiste —
+    # né sul Mac né sul Raspberry), una foto costa una cinquantina di secondi,
+    # e diciotto costano un quarto d'ora. A un quarto del lato costano sedici
+    # volte meno, e su un telefono in cantiere la maschera è la stessa. Il
+    # prezzo è che il file NON è a piena risoluzione: perciò ogni maschera
+    # porta scritta la sua misura e quella della foto da cui viene, e chi la
+    # usa non deve indovinare.
+    lato = int(piano.get("redraw_max_side") or 0)
     disegnate: List[Dict[str, Any]] = []
     for camera in camere:
         if camera.id in maschere:
             continue
-        larghezza, altezza = camera.calibration.width, camera.calibration.height
+        piena = (camera.calibration.width, camera.calibration.height)
+        larghezza, altezza = redraw_size(piena[0], piena[1], lato)
         try:
             vista = draw(regione, camera, larghezza, altezza)
         except Exception as exc:                              # noqa: BLE001
@@ -132,7 +156,12 @@ def main() -> int:
         Image.fromarray((vista * 255).astype("uint8"), mode="L").save(percorso)
         disegnate.append({"camera": camera.id, "image": camera.image,
                           "file": percorso, "pixels": int(vista.sum()),
-                          "size": [larghezza, altezza], "from": "model"})
+                          "size": [larghezza, altezza],
+                          #: la misura della foto vera, perché questa maschera
+                          #: può essere una sua riduzione
+                          "of_size": [piena[0], piena[1]],
+                          "reduced": [larghezza, altezza] != list(piena),
+                          "from": "model"})
 
     print(json.dumps({
         "name": nome,

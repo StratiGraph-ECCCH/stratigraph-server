@@ -71,6 +71,15 @@ ENGINE_NAME = "em-mask-projection"
 #: tempo qualcosa non sta andando.
 DEADLINE = float(os.environ.get("EM_PROJECTION_DEADLINE", "1800"))
 
+#: Il lato lungo delle maschere ridisegnate dal modello. `draw` tira un raggio
+#: per pixel, e senza Embree — che su ARM non c'è, né sul Mac né sul Raspberry
+#: — una foto da 4320 × 2880 costa una cinquantina di secondi: diciotto ne
+#: costano un quarto d'ora, misurato il 23 dic 2026 su Ilici. A 1600 il conto
+#: scende di sedici volte e per un controllo in cantiere la maschera è la
+#: stessa. Ogni maschera porta comunque scritta la sua misura e quella della
+#: foto da cui viene. A zero si ridisegna a piena risoluzione.
+MASK_MAX_SIDE = int(os.environ.get("EM_PROJECTION_MASK_MAX_SIDE", "1600") or 0)
+
 #: UNO ALLA VOLTA. Non una coda: un rifiuto onesto, perché due proiezioni
 #: insieme su un nodo da campo sono due processi che si contendono la memoria
 #: e finiscono tutti e due male.
@@ -261,6 +270,7 @@ def start(job: Job, *, mesh: bytes, cameras: bytes, document: Dict[str, Any],
             piano = {"mesh": percorso_mesh, "cameras": percorso_camere,
                      "masks": maschere, "params": params or {},
                      "launched_by": job.author or "unknown",
+                     "redraw_max_side": MASK_MAX_SIDE,
                      "out": cartella, "name": f"region-{job.job_id[:12]}"}
             job.status, job.detail = "running", f"{len(maschere)} photograph(s) vote"
             job.image_count = len(maschere)
@@ -310,7 +320,10 @@ def start(job: Job, *, mesh: bytes, cameras: bytes, document: Dict[str, Any],
                 maschere_fuori.append({
                     "camera": disegnata.get("camera"), "image": disegnata.get("image"),
                     "from": "model", "pixels": disegnata.get("pixels"),
-                    "size": disegnata.get("size"), "bytes": len(blob),
+                    "size": disegnata.get("size"),
+                    "of_size": disegnata.get("of_size"),
+                    "reduced": bool(disegnata.get("reduced")),
+                    "bytes": len(blob),
                     "sha256": messo.get("ref") or messo.get("sha256"),
                     "media_type": "image/png"})
 
@@ -324,6 +337,13 @@ def start(job: Job, *, mesh: bytes, cameras: bytes, document: Dict[str, Any],
                 "region": reso.get("name"),
                 "faces": reso.get("faces"),
                 "area": reso.get("area"),
+                # L'AREA NON È UN METRO QUADRO finché la scala non lo è. Il
+                # record `em-region` scrive un numero e basta; qui si dice in
+                # che cosa, perché un numero senza unità è un numero che
+                # qualcuno un giorno cita. Con una ricostruzione in modo
+                # `local` quelle unità sono arbitrarie: a Ilici una valeva
+                # circa due metri.
+                "area_units": "the model's own frame",
                 "seconds": reso.get("seconds"),
                 "outputs": uscite,
                 "masks": maschere_fuori,
@@ -339,6 +359,12 @@ def start(job: Job, *, mesh: bytes, cameras: bytes, document: Dict[str, Any],
                     "no camera for " + ", ".join(reso["without_camera"])
                     + ": those photographs are not part of the reconstruction, "
                       "so what they show could not be placed on the model")
+            if any(m.get("reduced") for m in maschere_fuori):
+                job.result["warnings"].append(
+                    f"the masks drawn by the model are reduced to a long side "
+                    f"of {MASK_MAX_SIDE} px, and each one carries the size of "
+                    f"the photograph it comes from: enlarge before measuring "
+                    f"on them")
             if not unit:
                 job.result["warnings"].append(
                     "this projection says which photographs it used but not "
