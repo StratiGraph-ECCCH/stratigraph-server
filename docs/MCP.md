@@ -69,18 +69,21 @@ The **resources** are read with `resources/read`:
 
 The same declaration of the phrasebook is public on `GET /v1/node`, under
 `phrasebook`: the version (`0.1.0`), the number of common phrases (276), the
-number of phrases this node keeps of its own, and each family with its status:
+number of phrases this node keeps of its own, how many reports from the field
+it has kept on them (`feedback`, see *Feedback on the phrasebook* below), and
+each family with its status:
 
 ```json
-{"version": "0.1.0", "phrases": 276, "local_phrases": 0,
+{"version": "0.1.0", "digest": "…", "phrases": 276, "local_phrases": 0, "feedback": 0,
  "languages": ["el-CY", "en", "es", "he", "it", "pl", "ro"],
  "families": [
    {"id": "F01", "name": "Opening and managing records", "status": "available",
     "reason": "", "tools": ["create_unit", "open_unit", "next_unit_number", "delete_unit"]},
-   {"id": "F05", "name": "Finds", "status": "unavailable",
-    "reason": "Finds wait for the datamodel: …", "tools": []},
+   {"id": "F05", "name": "Finds", "status": "available",
+    "reason": "", "tools": ["record_find"]},
    {"id": "F12", "name": "Geophysics and remote sensing", "status": "not_a_tool",
-    "reason": "Geophysics and remote sensing are diary entries …", "tools": []}]}
+    "reason": "Geophysics and remote sensing are diary entries …", "tools": []}],
+ "error": ""}
 ```
 
 ## The field tools
@@ -88,8 +91,9 @@ number of phrases this node keeps of its own, and each family with its status:
 `tools/list` returns the field tools beside the generic ones. Every tool
 declares its fields with their types, and its closed values: the kinds of unit,
 the stratigraphic relations, the quantities, and the terms of the vocabularies
-(colour, consistency, state of conservation, reliability) taken from
-stratigraph-templates. A term is accepted by its label in any language of the
+(colour, consistency, state of conservation, reliability, the material of a
+find, the class and part of what is counted in a bag, the analysis planned for
+a sample) taken from stratigraph-templates. A term is accepted by its label in any language of the
 vocabulary, by a synonym, or by the concept's IRI.
 
 Every tool takes `room`, and optionally `lang` (the language of the readback
@@ -245,11 +249,10 @@ proposal.
 
 ### Families that are not tools
 
-Finds (F05, `record_find`) and samples (F06, `record_sample`) are declared and
-answer with the reason they wait: the datamodel does not yet have a record
-sheet for a find nor a node type for a sample. The field diary (F09) and
-geophysics (F12) are dictated text and requests for analysis, and are not
-tools.
+Finds (F05, `record_find`) and samples (F06, `record_sample`) are tools like
+the others since the phrasebook of 15 December 2026: they are told in *Finds,
+samples and bags*, below. The field diary (F09) and geophysics (F12) are
+dictated text and requests for analysis, and are not tools.
 
 ## From proposal to confirmation
 
@@ -375,11 +378,13 @@ time.
 ```
 POST /v1/rooms/{room}/recordings/{ref}/address      (a role in that room)
 {"engine": "arc-asr-offline", "seconds": 300}
-→ {"url": "…", "signed_by": "store" | "node", "expires_in": 300,
+→ {"ref": "sha256:…", "url": "…", "signed_by": "store" | "node",
+   "engine": "arc-asr-offline", "expires_in": 300,
    "expires_at": "2026-12-15T10:05:00Z", "max_seconds": 3600}
 ```
 
-The address lasts minutes, is good for one object, and the release is written
+The address lasts minutes — five when `seconds` is not given, and never less
+than thirty seconds nor more than an hour (`max_seconds`) — is good for one object, and the release is written
 down: who asked, for which engine, when, until when. Where the bytes sit on an
 object store the address is **signed by the store**, and the audio never passes
 through the node — an hour of recording should not travel through a server to
@@ -496,14 +501,16 @@ to know that it was to be done, and was done.
 
 ```
 GET /v1/rooms/{room}/recordings        (a role in that room)
-→ {"room": "…", "recordings": [{"ref": "sha256:…", "mode": "diary",
-     "by": "0000-…", "at": "…", "duration_seconds": 420,
+→ {"room": "…", "recordings": [{"ref": "sha256:…", "graph_id": "…", "name": "…",
+     "mode": "diary", "by": "0000-…", "at": "…", "duration_seconds": 420,
+     "media_type": "audio/…", "size": …, "held": true,
      "units": [{"id": "US1", "node_type": "US", "name": "US 1"}],
      "transcripts": [{"engine": "arc-asr-offline", "version": 1, "checksum": "…"}],
      "addresses_released": 2}]}
 ```
 
-What a person may see in that room, and nothing else. It is the diary's list
+`held` says whether this node holds the bytes of the recording. What a person
+may see in that room, and nothing else. It is the diary's list
 for the field app, and the list a reviewing tool can open: pick a recording,
 ask for its address, read it.
 
