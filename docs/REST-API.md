@@ -1348,9 +1348,41 @@ as well would ask for two things from a caller who has one.
 
 Replaying a signed envelope is not defended against, and the reason is worth
 saying: sending the same question twice returns the same answer about a
-possession the sender already knew. Nothing moves and nothing is learnt. On the
-day a signed envelope orders a transfer, that day needs a number that does not
-repeat, and it belongs there rather than here.
+possession the sender already knew. Nothing moves and nothing is learnt. The
+delivery doors below do not need one either: a delivery orders nothing, it
+carries content that verifies itself.
+
+### The delivery: bytes, then corpus, then the graph (24 Dec 2026)
+
+`POST /v1/rooms/{room_id}/sync?peer=<name>` delivers a room to a peer now
+(trigger policy 2, by hand; for whoever manages the room, or an operator). It
+asks the peer what it holds, sends the difference **smallest file first**, then
+the corpus section of those files, then the room's graph — and asks again, so
+`plan_after.to_send` is what the peer says is still missing, not what this
+node believes it sent. Run again after a failure, it resumes from the
+difference: there is no register of transfers to consult.
+
+The peer receives on three doors signed like `/v1/sync/ask`:
+
+* `POST /v1/sync/bytes` — the signed envelope in the `X-EM-Envelope` header
+  (base64 of its JSON) names the room, the digest and the size; the body is
+  the bytes, stored only if they hash to that digest. A digest already held
+  answers `stored: false` and touches nothing.
+* `POST /v1/sync/corpus` — the corpus section with rights and provenance,
+  merged like `POST /v1/corpus/merge`. The original attributor is kept
+  (measured: `tests/test_il_merge_non_riattribuisce.py`).
+* `POST /v1/sync/room` — the room's em.json container. **Refused (409) while it
+  cites bytes this node lacks** that the sender did not declare `absent` (the
+  *nowhere* family): bytes first is enforced here. A new room is born with its
+  title, containers, owner and members; an existing one is merged node by node
+  with the library's CRDT and keeps its own owner and roles. A room with
+  somebody connected is not merged (409, try again).
+
+`GET`/`PUT /v1/admin/sync/auto` (operators) is policy 1: `{"enabled": true,
+"peer": "cnr", "rooms": ["scavo-2026"], "every": 300}` knocks every `every`
+seconds and delivers when the peer answers; `"enabled": false` switches it off
+from the next round. Off by default. The policy file says what to do, never
+what was done.
 
 Where the other node lives is a separate register from who it is
 (`GET`/`PUT`/`DELETE /v1/admin/peers/{name}`). Trust says *who*: a name and a
@@ -1459,6 +1491,12 @@ is the complete one. The node console's own routes are told in
 | `PUT /v1/admin/peers/{name}` | Where a trusted node lives (operators) *(node)* | yes |
 | `DELETE /v1/admin/peers/{name}` | Forget where a node lives (operators) *(node)* | yes |
 | `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | yes |
+| `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | yes |
+| `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | yes |
+| `POST /v1/sync/room` | A trusted node delivers a room's graph, after its bytes *(node)* | yes |
+| `POST /v1/rooms/{room_id}/sync` | Deliver this room to a peer now: bytes, corpus, graph *(assets)* | yes |
+| `GET /v1/admin/sync/auto` | The automatic delivery: on or off, to whom, which rooms (operators) *(node)* | yes |
+| `PUT /v1/admin/sync/auto` | Switch the automatic delivery on or off (operators) *(node)* | yes |
 | `GET /v1/rooms/{room_id}/asset-home/{ref}` | Where a file lives, which rooms cite it, and what you may do *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-home/{ref}` | Make this room the file's only home (no bytes travel) *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/uploads` | Start a resumable upload of a large file *(assets)* | yes |

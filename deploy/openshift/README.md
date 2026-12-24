@@ -239,6 +239,7 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_BULK_ROOMS` | `app/trash.py:29` | `20` (*absent only*) |
 | `EM_BULK_BYTES` | `app/trash.py:30` | 5 GiB (*absent only*) |
 | `EM_TRASH_SWEEP` | `app/main.py:156` | `1` (on) |
+| `EM_SYNC_AUTO_LOOP` | `app/main.py:185` | `1` (the driver's automatic round runs, and does nothing until an operator switches it on with `PUT /v1/admin/sync/auto`; `0` = no round at all) |
 | `EM_PHOTOGRAMMETRY_HISTORY` | `app/photogrammetry.py:48` | `50` (*absent only*) |
 | `EM_PROJECTION_MASK_MAX_SIDE` | `app/projection.py:81` | `1600` px (the long side of the masks the model draws; `0` = the photograph's own size) |
 | `EM_PROJECTION_DEADLINE` | `app/projection.py:72` | `1800` s (a projection is seconds with Embree and minutes without) |

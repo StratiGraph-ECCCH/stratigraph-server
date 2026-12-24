@@ -275,11 +275,29 @@ you have?». The algebra that turns the two answers into four families —
 talking about bytes that are gone) and *both* — is `app/reconcile.py`, and it
 is a pure function, so it is tested without lighting two nodes.
 
-What is still missing is the **second half**: the call that one node makes to
-the other, which needs the trust decision of D3 below and must reuse the signed,
-trust-listed mechanism of `app/transfer.py` rather than invent a second one. And one property has **not** been measured and should not
-be assumed: whether the corpus merge preserves the original attributor or
-re-attributes to the caller (see 2.5).
+**Since 24 December 2026 the second half exists too** (`app/delivery.py`).
+Three receiving doors, signed with the same envelope as `/v1/sync/ask` and
+beside it on the public router — `POST /v1/sync/bytes` (the body is the bytes,
+accepted only if they ARE the digest the signed envelope names),
+`POST /v1/sync/corpus` (the corpus section, merged like `/v1/corpus/merge`) and
+`POST /v1/sync/room` (the room's graph, which the door **refuses** while it
+cites bytes the receiver lacks and the sender has not declared absent: the
+order is enforced, not hoped for). One sending route per room,
+`POST /v1/rooms/{id}/sync?peer=…` (trigger policy 2, by hand), and the
+automatic round (policy 1) switched by an operator with
+`PUT /v1/admin/sync/auto`. No register of transfers: the driver asks, sends
+the difference, and asks again.
+
+For this pair D1 is decided **documents**: shipping operations needs a cursor
+per peer, which is the register this design refuses. The graph is merged node
+by node with `s3dgraphy.crdt.merge_payloads` on the section dictionaries, so
+the editorial stamps of whoever did the work travel and win or lose on their
+own clocks; the delivering node's name is written nowhere.
+
+The property that had not been measured **was measured** on 24 December 2026
+(`tests/test_il_merge_non_riattribuisce.py`): the corpus merge **preserves the
+original attributor** — `attributed_by` and `created_by` arrive as the field
+node wrote them, and the caller of the merge appears nowhere in the section.
 
 This matches what was said in the meeting — that if rights and metadata must
 travel too, the transfer goes **through the services, not storage to storage**.

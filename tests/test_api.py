@@ -342,6 +342,10 @@ def test_the_openapi_schema_is_served():
                       #: diverso dalla fiducia (19 dic 2026, `app/peers.py`)
                       ("PUT", "/v1/admin/peers/{name}"),
                       ("DELETE", "/v1/admin/peers/{name}"),
+                      #: l'interruttore dell'automatismo del guidatore — una
+                      #: politica dell'operatore, non un dato (24 dic 2026,
+                      #: `app/delivery.py`)
+                      ("PUT", "/v1/admin/sync/auto"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

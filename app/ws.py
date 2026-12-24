@@ -1309,6 +1309,33 @@ async def keep_study_access(room, *, visibility: Optional[str] = None,
         room.snapshot(SNAPSHOT_STORE, gc=False)
 
 
+async def merge_from_peer(room, document: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Fold a room's graph delivered by a trusted node into this one, and KEEP it
+    — here, because this module is the one that saves a room (`test_write_paths`).
+
+    Returns the merge report, or **None when somebody is connected**: people in a
+    room receive operations, not documents, and a document changed under their
+    feet would be a copy diverging in silence. The driver tries again on its next
+    round (`app/delivery.py`). Checked again under the lock, because a person may
+    have entered between the caller's look and this one.
+
+    NOT through `apply_from_connector`, on purpose: that path makes the CALLER the
+    author of every operation, which is right for a job a person started and
+    wrong here — the work arriving was done by the people whose stamps it
+    carries, and re-stamping it with the node that delivered it is exactly the
+    falsified provenance the delivery must not produce.
+    """
+    from . import delivery
+    async with room.lock:
+        if room.sockets:
+            return None
+        report = delivery.merge_document(room.document, document)
+        if delivery.document_changed(report):
+            room.touch()
+            room.snapshot(SNAPSHOT_STORE, gc=False)
+    return report
+
+
 async def _send(websocket: WebSocket, payload: Dict[str, Any]) -> bool:
     """Manda, e **dice se ci è riuscito**.
 

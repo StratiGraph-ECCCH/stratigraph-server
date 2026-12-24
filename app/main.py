@@ -70,6 +70,7 @@ from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
 from . import peers as peers_module
 from . import reconcile as reconcile_module
+from . import delivery as delivery_module
 from . import numbers as numbers_module
 from . import transfer as transfer_module
 from .access import Acl, Group, Role, may_assign, parse_role
@@ -178,11 +179,18 @@ async def _lifespan(_app: FastAPI):
     sweeper = None
     if os.environ.get("EM_TRASH_SWEEP", "1") != "0":
         sweeper = asyncio.get_running_loop().create_task(_trash_sweeper())
+    # the driver's automatic round (policy 1): always running, and doing
+    # nothing until an operator switches it on (`PUT /v1/admin/sync/auto`)
+    auto_sync = None
+    if os.environ.get("EM_SYNC_AUTO_LOOP", "1") != "0":
+        auto_sync = asyncio.get_running_loop().create_task(_auto_sync_loop())
     try:
         yield
     finally:
         if sweeper is not None:
             sweeper.cancel()
+        if auto_sync is not None:
+            auto_sync.cancel()
 
 
 def apply_accredited_list() -> Optional[Dict[str, int]]:
@@ -4598,6 +4606,23 @@ async def list_rooms(request: Request) -> List[RoomOut]:
     return out
 
 
+def _refuse_a_second_live_copy(primary: str, room_id: str) -> None:
+    """409 when `primary` is already the live graph of another room.
+
+    One question, asked in one place by both doors that bring a room into
+    being — `POST /v1/rooms` and the delivery from a peer (`POST /v1/sync/room`):
+    «one room, one live graph» does not become negotiable because the room
+    arrived from another node."""
+    taken = rooms().room_already_on(primary, except_room=room_id)
+    if taken:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"the graph {primary!r} is already the live copy of the room "
+                    f"{taken!r} — one room, one live graph. Enter {taken!r} to "
+                    f"work on it, or create a room of your own with its own "
+                    f"container."))
+
+
 @v1.post("/rooms", summary="Create a room", response_model=RoomOut, status_code=201, tags=["rooms"])
 async def create_room(body: RoomRefIn, request: Request) -> RoomOut:
     """Declare a room. It exists from here: empty, listable, nobody connected.
@@ -4641,15 +4666,7 @@ async def create_room(body: RoomRefIn, request: Request) -> RoomOut:
     # the whole remedy. (`primary_ref` is what becomes the live document; a second
     # reference the session does not edit is not a second table.)
     refs = [str(r) for r in (body.container_refs or [room_id]) if str(r)]
-    primary = refs[0] if refs else room_id
-    taken = rooms().room_already_on(primary, except_room=room_id)
-    if taken:
-        raise HTTPException(
-            status_code=409,
-            detail=(f"the graph {primary!r} is already the live copy of the room "
-                    f"{taken!r} — one room, one live graph. Enter {taken!r} to "
-                    f"work on it, or create a room of your own with its own "
-                    f"container."))
+    _refuse_a_second_live_copy(refs[0] if refs else room_id, room_id)
 
     born = _born_with(body, room_id)
     descriptor = rooms().create(room_id, title=body.title,
@@ -6828,9 +6845,12 @@ async def sync_ask(body: Dict[str, Any]) -> HeldOut:
 
     **Niente difesa dal replay, e si dice perché.** Rimandare due volte la
     stessa busta ottiene due volte la stessa risposta su un possesso che il
-    mittente conosceva già: non si muove niente, non si scopre niente. Il
-    giorno in cui una busta firmata ordinerà un trasferimento, quel giorno
-    servirà un numero che non si ripete — e andrà scritto lì, dove serve.
+    mittente conosceva già: non si muove niente, non si scopre niente. Le
+    porte di consegna arrivate il 24 dic 2026 (`/v1/sync/bytes`, `…/corpus`,
+    `…/room`) non ne hanno bisogno nemmeno loro, e `app/delivery.py` dice
+    perché: una consegna non ordina niente, porta un contenuto che si verifica
+    da sé (i byte sono il digest firmato; corpus e grafo si fondono in modo
+    idempotente e commutativo).
     """
     good, why, payload = transfer_module.opened(body, reconcile_module.ASK)
     if not good:
@@ -6844,6 +6864,384 @@ async def sync_ask(body: Dict[str, Any]) -> HeldOut:
     return HeldOut(held=sorted(r for r, yes in answer.items() if yes),
                    missing=sorted(r for r, yes in answer.items() if not yes),
                    asked=len(answer))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# THE DRIVER — one node delivers to the other what it lacks (24 Dec 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# The reasons are in `app/delivery.py`: bytes → corpus → room, in that order and
+# enforced by the room door; no register of transfers, because the state IS the
+# difference between two inventories and is asked again when needed; the graph
+# travels as a document and merges node by node with the library's CRDT.
+#
+# Three receiving doors, signed like `/v1/sync/ask` and beside it; one sending
+# route per room (trigger policy 2, by hand); and the automatic round (policy 1),
+# switched on and off by an operator.
+
+
+#: The process log, and NOT a file of deliveries: a log line is something a
+#: person reads afterwards, never something the driver consults to decide.
+_sync_log = logging.getLogger("stratigraph.sync")
+
+
+def _envelope_from_header(request: Request) -> Dict[str, Any]:
+    import base64
+    import json as _json
+    raw = request.headers.get(delivery_module.ENVELOPE_HEADER) or ""
+    try:
+        return _json.loads(base64.b64decode(raw, validate=True).decode("utf-8"))
+    except Exception:          # noqa: BLE001
+        raise HTTPException(status_code=400, detail=(
+            f"the bytes come with their signed envelope in {delivery_module.ENVELOPE_HEADER} "
+            "(base64 of the JSON): it is missing or does not read")) from None
+
+
+def _one_segment(room_id: str) -> str:
+    room_id = str(room_id or "").strip()
+    if not room_id or any(c in room_id for c in "/\\ "):
+        raise HTTPException(status_code=400, detail="a room id is one path segment, no spaces")
+    return room_id
+
+
+@v1_public.post("/sync/bytes", summary="A trusted node delivers the bytes of one asset",
+                tags=["node"],
+                responses={403: {"description": "not signed by a node on the trust list"},
+                           422: {"description": "the bytes are not the digest the envelope names"}})
+async def sync_bytes(request: Request) -> Dict[str, Any]:
+    """I byte di un file, consegnati da un pari. Il primo gradino dei tre.
+
+    La busta firmata (nell'intestazione `X-EM-Envelope`) nomina il digest, la
+    dimensione e la stanza; il corpo sono i byte. **Si accettano solo se sono
+    esattamente quel digest**: l'indirizzamento per contenuto fa sì che una
+    busta rubata non possa portare byte diversi da quelli che nomina.
+
+    **Idempotente**: un digest che questo nodo tiene già risponde
+    `stored: false` e non tocca lo store — consegnare due volte non è un
+    errore e non duplica niente. La casa del file (`asset_homes`) è la stanza
+    nominata nella busta, come per un caricamento: senza una persona, perché
+    a portarlo è stato un nodo, e una lettura concessa a «chi l'ha portato»
+    non si concede a un nome di nodo.
+    """
+    from . import uploads
+    envelope = _envelope_from_header(request)
+    good, why, payload = transfer_module.opened(envelope, delivery_module.BYTES)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    ref = str(payload.get("ref") or "")
+    if not asset_ref_valid(ref):
+        raise HTTPException(status_code=400, detail=f"not an asset reference: {ref!r}")
+    room_id = _one_segment(payload.get("room"))
+    size = int(payload.get("size") or 0)
+    media_type = str(payload.get("media_type") or "application/octet-stream")
+    if ASSET_STORE.head(ref) is not None:
+        _record_home(ref, room_id, None)
+        return {"ref": ref, "stored": False, "already": True}
+    temp = uploads.SESSIONS.temp_file()
+    hasher = hashlib.sha256()
+    try:
+        got, over = await uploads.receive_stream(request.stream(), temp, hasher=hasher,
+                                                 limit=size or None)
+        digest = hasher.hexdigest()
+        if over or got != size or f"sha256:{digest}" != ref:
+            raise HTTPException(status_code=422, detail=(
+                f"the {got} bytes received are sha256:{digest}, and the envelope names "
+                f"{ref} of {size} bytes — nothing was stored; send them again"))
+        info = await _store_file(temp, digest, got, media_type)
+    finally:
+        temp.unlink(missing_ok=True)
+    _record_home(ref, room_id, None)
+    _sync_log.info("bytes from %s: %s (%d) for %s", payload.get("from"), ref, got, room_id)
+    return {"ref": info["ref"], "stored": True, "size": got}
+
+
+@v1_public.post("/sync/corpus", summary="A trusted node delivers the corpus section of its assets",
+                tags=["node"],
+                responses={403: {"description": "not signed by a node on the trust list"}})
+async def sync_corpus(body: Dict[str, Any]) -> Dict[str, Any]:
+    """La sezione di corpus — diritti e provenienza — dei file appena arrivati.
+
+    Fusa con la stessa fusione di `POST /v1/corpus/merge` (additiva, per UUID,
+    idempotente). **L'attributore resta quello originale**: misurato il 24 dic
+    2026 (`tests/test_il_merge_non_riattribuisce.py`), la fusione non scrive il
+    nome di chi chiama dentro la provenienza — e qui chi chiama non è nemmeno
+    una persona, è un nodo, quindi non c'è nessun nome da scrivere.
+    """
+    good, why, payload = transfer_module.opened(body, delivery_module.CORPUS)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    section = payload.get("section")
+    if not isinstance(section, dict) or "nodes" not in section:
+        raise HTTPException(status_code=400, detail="expected a corpus section with `nodes`")
+    from starlette.concurrency import run_in_threadpool
+    report, version = await run_in_threadpool(lambda: RESIDENT.merge(section, author=None))
+    _sync_log.info("corpus from %s: %d nodes", payload.get("from"),
+                   len(section.get("nodes") or []))
+    return {"report": report, "version": version}
+
+
+@v1_public.post("/sync/room", summary="A trusted node delivers a room's graph, after its bytes",
+                tags=["node"],
+                responses={403: {"description": "not signed by a node on the trust list"},
+                           409: {"description": "the graph cites bytes this node does not hold, "
+                                                "or somebody is in the room"}})
+async def sync_room(body: Dict[str, Any]) -> Dict[str, Any]:
+    """Il grafo di una stanza — l'ultimo gradino, e la porta che fa rispettare l'ordine.
+
+    **Rifiuta un documento che cita byte che qui non ci sono**, salvo quelli
+    che chi manda dichiara assenti anche da sé (`absent`, i «nowhere»): una
+    stanza che parla di file spariti si accetta e si dice, una stanza a cui
+    mancano byte che l'altro nodo HA è una consegna fatta nell'ordine sbagliato.
+
+    Una stanza che qui non c'è nasce col titolo e i contenitori di là, e il
+    documento si scrive com'è. Una che c'è si fonde nodo per nodo
+    (`delivery.merge_document`). Le persone: il proprietario e i membri
+    arrivano **solo a riempire** — un ACL che qui ha già un proprietario non
+    cambia proprietario, e un ruolo dato qui non si tocca, perché chi decide
+    chi entra in una stanza di questo nodo è chi la gestisce qui. I gruppi non
+    viaggiano: un gruppo è di un nodo, e i pacchetti di persone (`transfer.py`)
+    sono la strada per portarlo.
+
+    **Una stanza con qualcuno dentro non si fonde** (409, «riprova»): chi è
+    collegato riceve operazioni, non documenti, e un documento cambiato sotto
+    i suoi piedi sarebbe una copia che diverge in silenzio. L'automatismo
+    riprova al giro dopo; nessuno deve ricordarsi niente.
+    """
+    good, why, payload = transfer_module.opened(body, delivery_module.ROOM)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    room_id = _one_segment(payload.get("room"))
+    document = payload.get("document")
+    if not isinstance(document, dict) or not isinstance(document.get("graphs"), dict):
+        raise HTTPException(status_code=400, detail="expected the room's em.json container")
+    missing = delivery_module.cited_and_missing(_digests_in(document), ASSET_STORE.head,
+                                                payload.get("absent") or [])
+    if missing:
+        raise HTTPException(status_code=409, detail=(
+            f"the graph cites {len(missing)} digest(s) this node does not hold and the "
+            f"sender did not declare absent (first: {missing[0]}): bytes first, then the "
+            "graph — deliver the bytes and send the room again"))
+    registry = rooms()
+    descriptor = registry.descriptor(room_id)
+    if descriptor.trashed_at:
+        raise HTTPException(status_code=409, detail=(
+            f"the room {room_id!r} is in this node's trash: restore it here first"))
+    created = False
+    if descriptor.implicit:
+        refs = [str(r) for r in (payload.get("container_refs") or [room_id]) if str(r)]
+        _refuse_a_second_live_copy(refs[0] if refs else room_id, room_id)
+        descriptor = registry.create(room_id, title=str(payload.get("title") or room_id),
+                                     container_refs=refs or None,
+                                     created_by=payload.get("created_by"))
+        created = True
+
+    acl = load_acl(room_id)
+    told = payload.get("acl") or {}
+    acl_changed = False
+    if not acl.owner and told.get("owner"):
+        acl.owner = str(told["owner"])
+        acl_changed = True
+    for orcid, role in (told.get("members") or {}).items():
+        key = str(orcid)
+        if key and key != acl.owner and key not in acl.members:
+            try:
+                acl.members[key] = parse_role(str(role))
+                acl_changed = True
+            except Exception:      # noqa: BLE001 — a role this node does not know
+                continue
+    if acl_changed:
+        save_acl(room_id, acl)
+
+    primary = descriptor.primary_ref
+    live = registry.peek(room_id)
+    if live is not None and live.sockets:
+        raise HTTPException(status_code=409, detail=(
+            f"{len(live.sockets)} connection(s) are in the room {room_id!r}: a graph is not "
+            "merged under people's feet. Try again when the room is empty"))
+    if registry.store.get(primary) is None and (live is None or not live.unsaved):
+        registry.store.put(primary, document)
+        if live is not None:
+            registry.forget(room_id)
+        report: Dict[str, Any] = {"written": True,
+                                  "added_graphs": sorted(document.get("graphs") or {})}
+    else:
+        merged = await _ws.merge_from_peer(await registry.get(room_id), document)
+        if merged is None:
+            raise HTTPException(status_code=409, detail=(
+                f"somebody entered the room {room_id!r} meanwhile: try again"))
+        report = {**merged, "written": False}
+    _sync_log.info("room from %s: %s (created=%s)", payload.get("from"), room_id, created)
+    return {"room_id": room_id, "created": created, "acl_filled": acl_changed,
+            "absent": len(payload.get("absent") or []), "report": report}
+
+
+# ── the sending side ─────────────────────────────────────────────────────────
+
+class _LocalSource:
+    """The driver's source on THIS node: the stores the room lives in."""
+
+    def __init__(self, room_id: str, document: Dict[str, Any]):
+        self.room_id = room_id
+        self.document = document
+
+    def inventory(self) -> List[Dict[str, Any]]:
+        return reconcile_module.inventory(_digests_in(self.document), ASSET_STORE.head)
+
+    def read(self, ref: str) -> Optional[bytes]:
+        return ASSET_STORE.get(ref)
+
+    def corpus_slice(self, refs: List[str]) -> Dict[str, Any]:
+        from .corpus import slice_for
+        return slice_for(RESIDENT.read(), refs)
+
+    def room_record(self) -> Dict[str, Any]:
+        descriptor = rooms().descriptor(self.room_id)
+        acl = load_acl(self.room_id)
+        return {"room": self.room_id, "title": descriptor.title,
+                "container_refs": list(descriptor.container_refs),
+                "created_by": descriptor.created_by,
+                "acl": {"owner": acl.owner,
+                        "members": {k: v.value for k, v in acl.members.items()}},
+                "document": self.document}
+
+
+async def _drive_room(room_id: str, peer: str) -> Dict[str, Any]:
+    import copy as _copy
+    from starlette.concurrency import run_in_threadpool
+    room = await rooms().find(room_id)
+    if room is None:
+        raise HTTPException(status_code=404, detail=f"no room {room_id!r} on this node")
+    async with room.lock:
+        document = _copy.deepcopy(room.document)
+    transport = peers_module.Transport(peer, sender=node_name())
+    return await run_in_threadpool(
+        delivery_module.drive, _LocalSource(room_id, document), transport, room_id=room_id)
+
+
+class SyncRunOut(BaseModel):
+    room_id: str
+    peer: str
+    peer_reached: bool = False
+    done: bool = False
+    why: str = ""
+    plan_before: Dict[str, Any] = Field(default_factory=dict)
+    sent: List[str] = Field(default_factory=list)
+    already_there: List[str] = Field(default_factory=list)
+    failed: List[Dict[str, Any]] = Field(default_factory=list)
+    bytes_sent: int = 0
+    corpus: Dict[str, Any] = Field(default_factory=dict)
+    room: Dict[str, Any] = Field(default_factory=dict)
+    plan_after: Dict[str, Any] = Field(default_factory=dict)
+    nowhere: List[str] = Field(default_factory=list)
+    seconds: Dict[str, float] = Field(default_factory=dict)
+
+
+@v1.post("/rooms/{room_id}/sync", summary="Deliver this room to a peer now: bytes, corpus, graph",
+         response_model=SyncRunOut, tags=["assets"],
+         responses={403: {"description": "neither a manager of this room nor an operator"},
+                    404: {"description": "no such room"}})
+async def room_sync_now(room_id: str, request: Request,
+                        peer: str = Query(description="the name of a trusted node with an address")
+                        ) -> SyncRunOut:
+    """La politica 2: **a mano**, una stanza alla volta.
+
+    Bussa, manda la differenza nell'ordine byte → corpus → grafo, e bussa di
+    nuovo: `plan_after.to_send` dice che cosa è rimasto, chiesto al pari e non
+    dedotto da quello che si è mandato. Rilanciato dopo un guasto riparte dalla
+    differenza, perché non c'è nessun registro che se la ricordi.
+
+    **Porta: chi gestisce la stanza, o un operatore del nodo.** Mandare una
+    stanza a un altro nodo è decidere dove vivono i suoi dati, che è più che
+    leggerla; e il pari si sceglie fra quelli scritti dall'operatore, mai per
+    indirizzo.
+    """
+    _acl, _room, role, _who = await _acting_role(room_id, request)
+    if not (role is not None and role.can_manage):
+        try:
+            _require_operator(request)
+        except HTTPException:
+            raise HTTPException(status_code=403, detail=(
+                "sending a room to another node is for whoever manages the room, or an "
+                "operator of this node")) from None
+    report = await _drive_room(room_id, peer)
+    return SyncRunOut(peer=peer, **report)
+
+
+class AutoSyncIn(BaseModel):
+    enabled: bool
+    peer: str = ""
+    rooms: List[str] = Field(default_factory=list)
+    every: int = delivery_module.AUTO_EVERY
+
+
+class AutoSyncOut(BaseModel):
+    enabled: bool = False
+    peer: str = ""
+    rooms: List[str] = Field(default_factory=list)
+    every: int = delivery_module.AUTO_EVERY
+    set_by: Optional[str] = None
+    set_at: str = ""
+
+
+@v1.get("/admin/sync/auto", summary="The automatic delivery: on or off, to whom, which rooms (operators)",
+        response_model=AutoSyncOut, tags=["node"])
+def get_auto_sync(request: Request) -> AutoSyncOut:
+    _require_operator(request)
+    return AutoSyncOut(**delivery_module.auto_policy())
+
+
+@v1.put("/admin/sync/auto", summary="Switch the automatic delivery on or off (operators)",
+        response_model=AutoSyncOut, tags=["node"])
+def put_auto_sync(body: AutoSyncIn, request: Request) -> AutoSyncOut:
+    """La politica 1: **automatico quando il pari risponde, e spegnibile.**
+
+    Acceso, il nodo bussa al pari ogni `every` secondi e, se risponde,
+    consegna le stanze nominate. Un pari muto costa un tentativo per giro e
+    nient'altro. Spegnerlo è `enabled: false` — una riga, nessuna
+    disinstallazione, valida dal giro successivo — perché chi scava con poca
+    connessione deve poterlo fermare senza chiedere a nessuno.
+    """
+    from .rooms import now_iso
+    caller = _require_operator(request)
+    if body.enabled and not peers_module.address_of(body.peer):
+        raise HTTPException(status_code=409, detail=(
+            f"«{body.peer}» is not a trusted node with an address on this node: "
+            "trust its key, write its address, then switch this on"))
+    return AutoSyncOut(**delivery_module.set_auto_policy(
+        enabled=body.enabled, peer=body.peer, rooms=body.rooms, every=body.every,
+        by=caller, at=now_iso()))
+
+
+async def _auto_sync_round() -> List[Dict[str, Any]]:
+    """Un giro dell'automatismo. Niente da ricordare fra un giro e l'altro."""
+    policy = delivery_module.auto_policy()
+    if not policy["enabled"] or not policy["peer"]:
+        return []
+    out = []
+    for room_id in policy["rooms"]:
+        try:
+            report = await _drive_room(room_id, policy["peer"])
+        except HTTPException as exc:
+            report = {"room_id": room_id, "why": str(exc.detail)}
+        except Exception as exc:          # noqa: BLE001 — un giro non abbatte il nodo
+            report = {"room_id": room_id, "why": f"{type(exc).__name__}: {exc}"}
+        out.append(report)
+        if not report.get("peer_reached", True) and report.get("why"):
+            break                         # il pari non risponde: il resto aspetta il giro dopo
+    return out
+
+
+async def _auto_sync_loop() -> None:
+    log = logging.getLogger("stratigraph.sync")
+    while True:
+        every = delivery_module.auto_policy()["every"]
+        await asyncio.sleep(every)
+        try:
+            for r in await _auto_sync_round():
+                log.info("auto-sync %s: done=%s sent=%s why=%s", r.get("room_id"),
+                         r.get("done"), len(r.get("sent") or []), r.get("why", ""))
+        except Exception as exc:          # noqa: BLE001
+            log.warning("auto-sync round failed: %s", exc)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

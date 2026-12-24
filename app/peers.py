@@ -220,16 +220,40 @@ def ask(name: str, refs: List[str], *, sender: str,
     processo perché un operatore che corregge una radice si aspetta che valga
     subito, e non dopo un riavvio che nessuno gli ha detto di fare.
     """
-    import ssl
-    import urllib.error
-    import urllib.request
+    from . import reconcile
 
-    from . import reconcile, transfer
+    where, context, why = _channel(name)
+    if why:
+        return {}, why
+    size = chunk or reconcile.MAX_REFS
+    want = [str(r) for r in refs if r]
+    out: Dict[str, bool] = {}
+    for start in range(0, max(len(want), 1), size):
+        page = want[start:start + size]
+        envelope = transfer.sealed(reconcile.ASK, sender, refs=page)
+        told, why = _post(where, "/v1/sync/ask", context,
+                          json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
+                          {"Content-Type": "application/json"}, timeout)
+        if why:
+            return {}, why
+        for ref in told.get("held") or []:
+            out[str(ref)] = True
+        for ref in told.get("missing") or []:
+            out.setdefault(str(ref), False)
+    return out, ""
+
+
+
+def _channel(name: str) -> Tuple[str, Any, str]:
+    """`(indirizzo, contesto_tls, perché_no)` per un pari. Il contesto si
+    costruisce a ogni chiamata e con la radice DICHIARATA per questo pari:
+    un operatore che corregge una radice si aspetta che valga subito."""
+    import ssl
 
     where = address_of(name)
     if not where:
-        return {}, (f"«{name}» has no address on this node, or is no longer trusted: "
-                    "add its public key and then its address")
+        return "", None, (f"«{name}» has no address on this node, or is no longer trusted: "
+                          "add its public key and then its address")
     radice = ca_of(name)
     context = None
     if where.startswith("https://"):
@@ -238,38 +262,92 @@ def ask(name: str, refs: List[str], *, sender: str,
             try:
                 context.load_verify_locations(cadata=radice)
             except Exception as exc:      # noqa: BLE001
-                return {}, f"the certificate authority declared for «{name}» will not load: {exc}"
-    size = chunk or reconcile.MAX_REFS
-    want = [str(r) for r in refs if r]
-    out: Dict[str, bool] = {}
-    for start in range(0, max(len(want), 1), size):
-        page = want[start:start + size]
-        envelope = transfer.sealed(reconcile.ASK, sender, refs=page)
-        body = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
-        request = urllib.request.Request(
-            f"{where}/v1/sync/ask", data=body, method="POST",
-            headers={"Content-Type": "application/json"})
+                return "", None, f"the certificate authority declared for «{name}» will not load: {exc}"
+    return where, context, ""
+
+
+def _post(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],
+          timeout: int) -> Tuple[Dict[str, Any], str]:
+    """Una richiesta a un pari. `(risposta, perché_no)`, e il perché è una frase."""
+    import ssl
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(f"{where}{path}", data=body, method="POST",
+                                     headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as answer:
+            return json.loads(answer.read().decode("utf-8") or "{}"), ""
+    except urllib.error.HTTPError as exc:          # ha risposto, e ha detto di no
+        detail = ""
         try:
-            with urllib.request.urlopen(request, timeout=timeout, context=context) as answer:
-                told = json.loads(answer.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:          # ha risposto, e ha detto di no
+            detail = str(json.loads(exc.read().decode("utf-8")).get("detail") or "")
+        except Exception:                          # noqa: BLE001
             detail = ""
-            try:
-                detail = str(json.loads(exc.read().decode("utf-8")).get("detail") or "")
-            except Exception:                          # noqa: BLE001
-                detail = ""
-            return {}, f"{where} answered {exc.code}" + (f": {detail}" if detail else "")
-        except ssl.SSLCertVerificationError as exc:    # la radice, detta per nome
-            return {}, (f"{where} answered, and its certificate was refused ({exc.verify_message or exc}). "
-                        f"A field node signs with its own certificate authority: declare the peer's "
-                        f"root certificate together with its address, and this node will trust that one.")
-        except Exception as exc:                       # noqa: BLE001 — non ha risposto
-            return {}, f"{where} did not answer: {exc}"
-        for ref in told.get("held") or []:
-            out[str(ref)] = True
-        for ref in told.get("missing") or []:
-            out.setdefault(str(ref), False)
-    return out, ""
+        return {}, f"{where} answered {exc.code}" + (f": {detail}" if detail else "")
+    except ssl.SSLCertVerificationError as exc:    # la radice, detta per nome
+        return {}, (f"{where} answered, and its certificate was refused ({exc.verify_message or exc}). "
+                    f"A field node signs with its own certificate authority: declare the peer's "
+                    f"root certificate together with its address, and this node will trust that one.")
+    except Exception as exc:                       # noqa: BLE001 — non ha risposto
+        return {}, f"{where} did not answer: {exc}"
+
+
+# ── consegnare (il guidatore, 24 dic 2026: `app/delivery.py`) ────────────────
+
+#: Quanto si aspetta la consegna di un file: un minuto, più due secondi per
+#: megabyte — su una linea da campo a 4 Mbit/s un file da 30 MB ne vuole una
+#: sessantina, e un tempo fisso o fa cadere i grandi o aspetta troppo i piccoli.
+def _bytes_timeout(size: int) -> int:
+    return 60 + 2 * (int(size or 0) // 1_000_000)
+
+
+class Transport:
+    """Il trasporto del guidatore verso UN pari: le quattro chiamate, firmate.
+
+    Ognuna torna `(risposta, perché_no)` come `ask`: chi guida non deve
+    dedurre niente da un silenzio."""
+
+    def __init__(self, name: str, *, sender: str, timeout: int = TIMEOUT):
+        self.name = name
+        self.sender = sender
+        self.timeout = timeout
+
+    def ask(self, refs: List[str]) -> Tuple[Dict[str, bool], str]:
+        return ask(self.name, refs, sender=self.sender, timeout=self.timeout)
+
+    def _json(self, path: str, fmt: str, timeout: int, **fields: Any) -> Tuple[Dict[str, Any], str]:
+        where, context, why = _channel(self.name)
+        if why:
+            return {}, why
+        envelope = transfer.sealed(fmt, self.sender, **fields)
+        return _post(where, path, context,
+                     json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
+                     {"Content-Type": "application/json"}, timeout)
+
+    def send_bytes(self, *, room_id: str, ref: str, size: int, media_type: str,
+                   data: bytes) -> Tuple[Dict[str, Any], str]:
+        import base64
+
+        from . import delivery
+        where, context, why = _channel(self.name)
+        if why:
+            return {}, why
+        envelope = transfer.sealed(delivery.BYTES, self.sender, room=room_id, ref=ref,
+                                   size=int(size), media_type=media_type or "")
+        header = base64.b64encode(json.dumps(envelope, ensure_ascii=False)
+                                  .encode("utf-8")).decode("ascii")
+        return _post(where, "/v1/sync/bytes", context, data,
+                     {"Content-Type": "application/octet-stream",
+                      delivery.ENVELOPE_HEADER: header}, _bytes_timeout(size))
+
+    def send_corpus(self, section: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
+        from . import delivery
+        return self._json("/v1/sync/corpus", delivery.CORPUS, 120, section=section)
+
+    def send_room(self, record: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
+        from . import delivery
+        return self._json("/v1/sync/room", delivery.ROOM, 120, **record)
 
 
 def describe() -> Dict[str, Any]:
