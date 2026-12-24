@@ -18,9 +18,11 @@ So one narrow thing: **an opaque snapshot, on demand.**
 ## The shape
 
 ```
-PUT  /v1/rooms/{room}/blend-backup?label=…&filename=…     the bytes, raw
+PUT  /v1/rooms/{room}/blend-backup?label=…&filename=…&kind=…   the bytes, raw
 GET  /v1/rooms/{room}/blend-backups                       the ones YOU kept
 GET  /v1/rooms/{room}/blend-backup/{sha256}               the exact bytes back
+GET  /v1/rooms/{room}/blend-packages                      the room's scene packages
+GET  /v1/rooms/{room}/blend-package/{sha256}              one package, byte for byte
 ```
 
 * **opaque.** Stored in its own namespace (`blend-backups/<sha256>` — see
@@ -50,7 +52,7 @@ taken.
 
 ```json
 {"sha256": "715ed187…", "size": 10517, "label": "prima del taglio",
- "filename": "scavo.blend", "orcid": "0000-0002-…", "created_at": "…Z",
+ "filename": "scavo.blend", "kind": "backup", "orcid": "0000-0002-…", "created_at": "…Z",
  "last_seen": "…Z", "seen": 2,
  "dtc": {"kind": "backup", "act": "archive_working_file",
          "about": "sha256:715ed187…", "by": "0000-0002-…", "at": "…Z",
@@ -71,6 +73,20 @@ feature refuses to make — a citable asset — and would make the asset gate an
 questions about a file nobody may read. The note keeps the DTC vocabulary so it
 can become a real act the day s3Dgraphy has an activity for archiving a working
 file.
+
+### Scene packages, for the others
+
+`kind=package` keeps a different thing through the same door: the scene as a
+**starter package** for a computer that has no copy of it yet — the working
+file with its asset libraries packed in. Keeping one takes the same role as a
+backup (editor and above); reading it is not reserved to its author. Anybody
+with a role in the room lists the packages (`GET …/blend-packages`, newest
+first) and takes one back byte for byte (`GET …/blend-package/{sha256}`). It
+stays opaque — a room attachment, never a node of the graph, never a
+publishable asset — and its note says `"kind": "scene_package"`,
+`"act": "archive_scene_package"`. Packages do not appear among your backups,
+nor backups among the packages. Without `kind` a snapshot is a backup; any
+other value is a `400`.
 
 ## Configuration
 
