@@ -75,7 +75,7 @@ where you hold a role, and no other. Each one has its doors:
 - **EMStudio** opens the room in the program installed on your computer. If
   nothing opens within two seconds, the page offers to install EMStudio;
 - **In the browser** opens EMStudio in a new tab, with nothing to install;
-- **On the phone** shows a QR code: frame it with the phone's camera and
+- **StratiField** shows a QR code: frame it with the phone's camera and
   StratiField opens in that room;
 - **EMtools** copies the room's link for Blender: in Blender, EMtools → *Open
   room from link…*, and paste. Beside it, the way to install Blender and EMtools
@@ -105,15 +105,21 @@ addresses, not these.
 
 Click a room's name, or *People and sharing*, and the room opens on the right:
 
+- **Since you last looked** — what has changed in the room in the last hour,
+  day or week, unit by unit;
+- **Open in…** — the tools this room opens in, on your computer or in the
+  browser;
 - **People and roles** — who works in it, with which role;
 - **Invitations** — the links that bring somebody in;
 - **Who sees the study** — restricted or public, and the embargo;
-- **Lifecycle** — archive, hand over, delete (for whoever governs the room).
+- **Lifecycle** — archive, hand over, put in the trash (for whoever governs
+  the room).
 
 ![A room opened on the right, on People and roles, as its owner sees it](img/room-people-and-sharing.png)
 
-A reader or an editor sees the first three as they are, with a sentence saying
-who can change them.
+A reader or an editor sees all of these except *Lifecycle*; *People and
+roles*, *Invitations* and *Who sees the study* appear as they are, with a
+sentence saying who can change them.
 
 ## Putting a file into a room
 
@@ -219,13 +225,18 @@ nobody writes in it any more, and it can be brought back at the next season with
 
 ### Deleting
 
-Only the **owner** deletes a room, from *Delete the room*, typing the room's id
-to confirm. It cannot be undone: the room goes with its em.json and every
-revision, its history, its members and its invitations. The files stay on the
-node, and the node manager decides about those no other room uses. Nobody may be
-inside the room at that moment.
+Only the **owner** deletes a room, from *Lifecycle* → *Into the trash…*, typing
+the room's id to confirm. Nobody may be inside the room at that moment.
 
-If the room may ever be needed again, archive it instead.
+The room does not vanish at once: it goes into the **trash**. There it no longer
+opens and leaves the lists, but it stays whole, and for 30 days (the usual
+setting of a node) its owner or the node manager can take it back exactly as it
+was. After that the node deletes it for good, with its em.json and every
+revision, its history, its members and its invitations. The files stay on the
+node, and the node manager decides about those no other room uses.
+
+If the room may ever be needed again, archive it instead: the trash is a margin
+for a mistake, not a place to keep a room.
 
 ## Good habits
 
