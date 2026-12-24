@@ -101,8 +101,11 @@ IIIF manifests for its images.
 * **IIIF** — an image in the bucket is served by Cantaloupe, addressed by that
   same digest, so there is no second copy of the pixels and no thumbnail
   pipeline;
-* **stateless** — no session, no upload directory. The durable truth is the
-  object store, never this process's disk;
+* **no session, and nothing durable in the process** — the room documents live
+  in Postgres or in a declared folder (`EM_SNAPSHOT_DIR`), the files in the
+  object store, and a resumable upload waits in a declared folder until it is
+  complete (`EM_UPLOAD_DIR`). With none of these configured everything lives in
+  memory, and `/v1/health` says so;
 * **what a room can say about itself** (2026-09-25) — four read-only views over
   the room's own graph, for the surface that opens when somebody sits down:
   `/v1/rooms/{id}/who` (who is *seated* and, separately, who *wrote recently* —
@@ -111,9 +114,10 @@ IIIF manifests for its images.
   epoch, author, validation — **and the holes**), `/v1/rooms/{id}/operators`
   (authorship as a directory, with verified identities). Counted on the graph at
   every request, no index: measured at 0.2–2.0 ms on the largest room this node
-  holds. There is deliberately **no** "what changed since I last looked": that
-  would need an operation log that survives a restart, and this one does not —
-  see the room's own `tests/test_il_registro_della_stanza.py`;
+  holds. "What changed since I last looked" has its own view since the room's
+  operation log survives a restart (`app/oplog.py`):
+  `/v1/rooms/{id}/changes?since=…` counts what changed after an instant, and
+  `/v1/rooms/{id}/ops` replays the operations after a cursor;
 * **`/health` knocks** — every other field of the health payload describes the
   configuration; `reachability` is the only one that has touched something. The
   knock happens at start-up and on `POST /v1/health/reach`, never on `/health`
@@ -193,6 +197,8 @@ which reads as an empty study.
 | **Cantaloupe** | IIIF Image API server | serves images straight out of the bucket, by digest. Zoom, crops and thumbnails become requests, not files |
 | **Keycloak** | OIDC identity provider | one realm, every service. Our services **validate** tokens; none of them logs anybody in |
 | **CouchDB** | document database | the Catalog's deploy index, beside Heriverse's own documents. Only the index — never the studies |
+| **PostgreSQL** | relational database | the house of the room documents when configured, one row per revision (`EM_DOCUMENTS_*`); in the dev stack also Keycloak's |
+| **NodeODM** | photogrammetric engine | turns a cluster of photographs into a model for a room (`POST /v1/photogrammetry`); a separate, unmodified container — see [`DEPLOYMENT.md`](DEPLOYMENT.md) |
 
 ---
 
@@ -243,7 +249,7 @@ merging, versioning, projections — because the algebra needs no coordinator.
 *This is not a degraded mode; it is the base case, and the other two add reach
 rather than capability.*
 
-**2 · Local FCN** (*Fedora Commons Node* — a working group's own node). The same
+**2 · Local FCN** (*Field Computing Node* — a working group's own node). The same
 services on a machine the team controls: rooms for co-editing, a bucket for the
 assets, a catalogue for what is finished. Nothing leaves the institution unless
 somebody publishes it.
