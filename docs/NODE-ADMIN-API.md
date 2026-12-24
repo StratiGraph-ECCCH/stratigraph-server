@@ -14,10 +14,11 @@ the tag **node**.*
 The node console (`/em/home/` on the dev stack) is a web page; everything it shows and
 everything it changes goes through the routes on this page. They all live under
 `/v1/admin/`, and **every one of them but one wants the operator capability**: the
-realm role `em-operator`, or an ORCID iD in `EM_OPERATORS`
-(`docs/USER-MANAGEMENT.md`; on OpenShift, `deploy/openshift/README.md`).
-Owning a room does not give it, and no route can grant it — not even to the
-person asking.
+realm role `em-operator`, an ORCID iD in `EM_OPERATORS`
+(`docs/USER-MANAGEMENT.md`; on OpenShift, `deploy/openshift/README.md`), or the
+profile `super` in the node's register of people, which only another operator
+can give (see below). Owning a room does not give it, and nobody can grant it
+to themselves.
 
 Below, `$TOKEN` is a token of the dev stack's `dev` user, an operator through
 `EM_OPERATORS`; `$VIEWER` is a token of `viewer`, an ordinary person. Both come
@@ -56,8 +57,9 @@ who had just created a room and owned it: same `403`.
 
 `GET /v1/admin/node-kind` says what the node was declared to be
 (`EM_NODE_KIND`) and what that kind of node still lacks. The checks are advice,
-in Italian and English, at three levels (`bad`, `warn`, `info`); the one rule
-behind them is that an institutional node refuses test people.
+in Italian and English, at three levels (`bad`, `warn`, `info`); the two rules
+behind them are both about an institutional node: it refuses test people, and
+it gives no field passwords.
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" $NODE/v1/admin/node-kind
@@ -155,8 +157,11 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 A password shorter than eight characters is a `400`
 (`"a password of at least 8 characters"`); a person with no account on the
 node is a `404`; an iD never verified is a `409` that says what to do first;
-and when the server cannot reach Keycloak's admin API the answer is `503` and
-names `dev-stack/offline-password.sh`.
+when the server cannot reach Keycloak's admin API the answer is `503` and
+names `dev-stack/offline-password.sh`; and an error from Keycloak itself is a
+`502`. On a node declared `institutional` none of this is reached: the route
+answers `409`, because an institutional node gives no field passwords — its
+people sign in with ORCID, and the field password belongs to the field node.
 
 **Taking someone off.** `DELETE /v1/admin/people/{orcid}` takes the person out
 of the register, of every room where they hold a role of their own, of every
@@ -209,7 +214,8 @@ On a room that still has somebody who can manage it, the node does not step in:
 `GET /v1/admin/log?limit=N` (1 to 1000, default 100) is the node's log, oldest
 first: people added, changed and taken off, passwords set (never the
 password), trust given and withdrawn, packages exported and imported, rooms
-rescued. The last two lines after the rescue above:
+rescued, and what the list of accredited people changed when the node started
+(`accredited-list`). The last two lines after the rescue above:
 
 ```json
 [
@@ -449,6 +455,9 @@ they are listed here so the console's whole API is on one page.
 | `GET /v1/admin/assets/orphans` | Assets a room's deletion left with no room |
 | `GET, HEAD /v1/admin/assets/{ref}` | Download any asset, through no room |
 | `GET /v1/admin/health` | The node's services, and how they are doing |
+| `POST /v1/admin/sync/held` | Of these digests, which ones this node holds — the question a peer asks before it sends (at most 2000 at a time) |
+| `GET /v1/admin/peers` · `PUT, DELETE /v1/admin/peers/{name}` | Where a trusted node lives: its address, and if needed its root certificate, for a node already on the trust list |
+| `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise) |
 
 ## Where to read more
 
