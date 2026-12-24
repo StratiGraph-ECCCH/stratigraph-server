@@ -7169,9 +7169,11 @@ async def room_sync_now(room_id: str, request: Request,
 
 class AutoSyncIn(BaseModel):
     enabled: bool
-    peer: str = ""
-    rooms: List[str] = Field(default_factory=list)
-    every: int = delivery_module.AUTO_EVERY
+    #: omitted: the ones already written stay. Switching off is `{"enabled":
+    #: false}` and nothing else, and switching on again finds the same rooms
+    peer: Optional[str] = None
+    rooms: Optional[List[str]] = None
+    every: Optional[int] = None
 
 
 class AutoSyncOut(BaseModel):
@@ -7203,12 +7205,16 @@ def put_auto_sync(body: AutoSyncIn, request: Request) -> AutoSyncOut:
     """
     from .rooms import now_iso
     caller = _require_operator(request)
-    if body.enabled and not peers_module.address_of(body.peer):
+    before = delivery_module.auto_policy()
+    peer = before["peer"] if body.peer is None else body.peer
+    if body.enabled and not peers_module.address_of(peer):
         raise HTTPException(status_code=409, detail=(
-            f"«{body.peer}» is not a trusted node with an address on this node: "
+            f"«{peer}» is not a trusted node with an address on this node: "
             "trust its key, write its address, then switch this on"))
     return AutoSyncOut(**delivery_module.set_auto_policy(
-        enabled=body.enabled, peer=body.peer, rooms=body.rooms, every=body.every,
+        enabled=body.enabled, peer=peer,
+        rooms=before["rooms"] if body.rooms is None else body.rooms,
+        every=before["every"] if body.every is None else body.every,
         by=caller, at=now_iso()))
 
 

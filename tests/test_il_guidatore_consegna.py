@@ -352,9 +352,12 @@ def test_l_automatismo_e_spento_finche_qualcuno_non_lo_accende(ricevente, monkey
     acceso = client.put("/v1/admin/sync/auto", json={"enabled": True, "peer": "nodo-mittente",
                                                       "rooms": [STANZA], "every": 60})
     assert acceso.status_code == 200 and acceso.json()["enabled"] is True
-    spento = client.put("/v1/admin/sync/auto", json={"enabled": False, "peer": "nodo-mittente",
-                                                      "rooms": [STANZA]})
+    spento = client.put("/v1/admin/sync/auto", json={"enabled": False})
     assert spento.json()["enabled"] is False
+    assert spento.json()["rooms"] == [STANZA] and spento.json()["peer"] == "nodo-mittente", \
+        "spegnere non dimentica a chi e che cosa: riaccendere ritrova le stesse stanze"
+    assert client.put("/v1/admin/sync/auto", json={"enabled": True}).json()["enabled"] is True
+    client.put("/v1/admin/sync/auto", json={"enabled": False})
     assert asyncio.run(main_module._auto_sync_round()) == []
 
 
