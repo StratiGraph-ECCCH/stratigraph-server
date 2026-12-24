@@ -14,6 +14,12 @@ not be measured, it says so.
 > is missing is not the algebra. It is the **delivery**: nothing on one node
 > today knows that another node exists, or which of its changes that other node
 > has not yet seen.
+>
+> **Update, December 2026.** The delivery now exists, for documents rather than
+> operations: a register of where trusted peers live (`/v1/admin/peers`), the
+> inventory and reconciliation of what each side holds, and the sending and
+> receiving routes. §2.4 tells it; the census below keeps its September wording
+> where it is still useful as the record of what was missing.
 
 ---
 
@@ -118,6 +124,11 @@ that matters for synchronisation:
 So the awareness surface exists, and it is wired to the path that field↔cloud
 synchronisation will *not* use. That is a gap in §2, not a solved item.
 
+Since 17 October 2026 the HTTP batch route carries it out of the process:
+`POST /v1/rooms/{id}/ops` answers with `conflicts`, one entry per field where a
+value that had a clock lost, with `winner`, `loser` and `loser_value`. The
+WebSocket relay still answers `applied` and a `reason` only.
+
 ### 1.5 Coverage, counted
 
 The 32 CRDT tests, classified by name (each counted once):
@@ -143,9 +154,11 @@ originally stated, and they are corrected here rather than repeated.
 
 **Correct as stated, and narrower than it sounds.**
 
-There is no peer concept anywhere in the server: no node registry, no
-per-peer cursor, no outbound client that speaks our own protocol. The server's
-only outbound calls are health probes, identity (JWKS) and the image server.
+In September there was no peer concept anywhere in the server: no node
+registry, no per-peer cursor, no outbound client that speaks our own protocol,
+and the only outbound calls were health probes, identity (JWKS) and the image
+server. Since December there is a register of peers and an outbound driver
+(§2.4); the per-peer cursor is still absent, by choice.
 
 What **does** exist, and should not be rebuilt:
 
@@ -170,14 +183,14 @@ So the missing piece is **neither an endpoint nor a format**. It is three things
 ### 2.2 The op-log ceiling — real, but it does not fail silently
 
 **Partly false as originally stated.** The retention limit is real
-(`oplog.py:119`, `KEEP_OPS = 10000`, overridable by environment). Pruning keeps
+(`oplog.py:147`, `KEEP_OPS = 10000`, overridable by environment as `EM_OPLOG_KEEP`). Pruning keeps
 the last 10 000 lines and writes a log line saying how many it dropped; the
 compaction marker is deliberately rescued from the pruned region so that a
 safety check cannot disappear along with the history that justified it.
 
 Crucially, **a client whose cursor has fallen off the back of the log is
 refused, with an explanation**, and handed the whole document instead
-(`ws.py:174`, reason `incomplete`): *"this room's log only reaches back to X and
+(`ws.py:268`, reason `incomplete`): *"this room's log only reaches back to X and
 your cursor is Y: a partial replay would leave you believing you are caught up."*
 That is the correct behaviour and it is already there.
 
@@ -211,7 +224,7 @@ scales differently.
 Compaction (`crdt.py:918`) discards tombstones and field clocks older than a
 given instant. Its precondition is the entire safety argument: that instant must
 be one **every participant has passed**. The server computes it as the minimum
-delivery watermark across *connected* members (`rooms.py:543`) — and an absent
+delivery watermark across *connected* members (`rooms.py:869`) — and an absent
 node is not a connected member. The code says so itself: *"an absent client can
 come back with an old op-log, which this cannot know about. That is the declared
 limit of GC at this stage."*
@@ -230,7 +243,7 @@ after somebody had established that they are not. That is not lost work; it is a
 false assertion inside an archaeological record.
 
 There is a guard, and it is good — but it is **on the wrong door**. It protects
-the WebSocket rejoin path (`ws.py:195`, reason `unsafe`: *"your cursor is older
+the WebSocket rejoin path (`ws.py:258`, reason `unsafe`: *"your cursor is older
 than this room's compaction point"*). It does **not** protect `POST /ops`, which
 applies each operation with no comparison against the compaction point. An
 offline node delivering three weeks of work through the batch endpoint would
@@ -253,12 +266,12 @@ the document**, not replay its history.
 **digest**: an operation cites `sha256:…`, the object store is indexed by the
 same `sha256:…`, and there is no identifier to keep aligned between them,
 because the name of the content *is* the content. The asset route
-(`main.py:883`) reads the embargo from the graph on every request and never
+(`main.py:1893`) reads the embargo from the graph on every request and never
 caches it.
 
 Rights are not stranded either. Every asset's provenance and licence live in a
 **DTC corpus**, and there is already an additive, per-UUID, idempotent endpoint
-for folding one node's corpus into another's (`main.py:1569`).
+for folding one node's corpus into another's (`main.py:3136`).
 
 So moving one asset with its rights from field to cloud is, today, three calls
 that all exist: upload the bytes, merge the corpus section, deliver the
@@ -315,7 +328,7 @@ carries the same tuple and a test compares the two, so the node that writes the
 note and the room that stamps it cannot disagree on who wrote it (before, with the
 ORCID only in `orcid_id`, they did). The client's own
 `author` field is **dropped before anything else**, on both the WebSocket and
-the HTTP path (`ws.py:651`). The comment is explicit: *"an author nobody verified
+the HTTP path (`ws.py:802` and `ws.py:1245`). The comment is explicit: *"an author nobody verified
 is not an author."*
 
 This is the right rule, and it has two consequences for synchronisation:
