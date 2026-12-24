@@ -3,7 +3,7 @@
 StratiGraph Server · for whoever looks after a node and for anyone who wants to
 know who may do what in a study. The rules on this page are the ones the server
 enforces (`app/access.py`, `app/operators.py`, `app/people.py`), and the node
-console (`/admin`) is where a node manager applies them.
+console (`/home/`) is where a node manager applies them.
 
 ## Two questions, asked separately
 
@@ -85,15 +85,16 @@ once. The node attests only what was verified.
 
 | Profile | What it may do |
 |----|----|
-| **Super-administrator** | Looks after the node. Adds people by ORCID, chooses their profile, sets and resets their local password, revokes their access. Sees the list of every room on the node, archives and deletes rooms. Looks after the storage: the bucket, the orphan files, the quotas, the health of the services. |
+| **Super-administrator** | Looks after the node. Adds people by ORCID, chooses their profile, sets and resets their local password, revokes their access. Sees the list of every room on the node, archives and deletes rooms. Looks after the storage: the bucket, the orphan files, the trash, the health of the services. |
 | **Node editor** | Creates rooms, and becomes the owner of each room created. Creates groups, and manages each group created. Otherwise works like a user. |
 | **User** | The starting profile. Enters the rooms where somebody gave them a role, or where an invitation link brought them. |
 
 The super-administrator is what the server calls the node **operator**. The
 capability comes from the deployment — the realm role `em-operator`, or the
-allow-list `EM_OPERATORS` — and from nowhere else: there is no endpoint that
-grants it, and nobody can give it to themselves. An empty configuration means
-that nobody is an operator.
+allow-list `EM_OPERATORS` — or from the node's register of people, where
+another super-administrator gives the profile in the console. Nobody can give
+it to themselves. An empty configuration and an empty register mean that nobody
+is an operator.
 
 Creating rooms and groups needs the node editor profile or super-administrator.
 A node can keep the older behaviour, where anybody signed in creates, with
@@ -196,6 +197,13 @@ owner archive; so does the super-administrator, across the node.
 must repeat the id of the room, and it is refused while somebody is connected to
 the room, since their session would write the document back the moment they
 leave.
+
+Deleting happens in two gestures. The first puts the room in the **trash**:
+nobody works in it, and for thirty days the owner or the super-administrator
+can bring it back. The second, asked explicitly of a room already in the trash,
+deletes it for good; if nobody asks, the node empties the trash by itself when
+the thirty days are over — the only deletion it ever makes on its own. Deleting
+more than twenty rooms in an hour asks for an explicit confirmation.
 
 What a deletion removes:
 
