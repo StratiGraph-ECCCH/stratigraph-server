@@ -70,7 +70,7 @@ now points one way (module → shell) and `boot()` runs after they have register
 ### The rules a module lives by
 
 * **read-mostly.** An action is allowed, but it is gated by the same capability
-  and confirmed by name — `Storage`'s archive asks for the room's id back,
+  and confirmed by name — `Rooms`' archive asks for the room's id back,
   because on a page listing other people's workspaces one click is not consent.
 * **no colours.** Every colour comes from the tokens in `console.css`. A module
   that wrote a hex value would be a second palette.
@@ -83,9 +83,15 @@ now points one way (module → shell) and `boot()` runs after they have register
 
 | module | endpoint | what it answers |
 | --- | --- | --- |
-| `users-rooms.js` | `GET /v1/admin/rooms` | every room on the node, `implicit` ones included, with members, roles and invitation links |
-| `storage.js` | `GET /v1/admin/storage` | the three stores by name, per-room assets, missing containers, orphan digests, archive/restore |
-| `health.js` | `GET /v1/admin/health` | per-service state with latency, what the bucket holds, and the versions in view |
+| `home.js` | `GET /v1/rooms`, `GET /v1/whoami` | the rooms you have a role in, and creating one — the one panel a person who is not an operator sees |
+| `rooms.js` | `GET /v1/admin/rooms` | every room on the node, `implicit` ones included, with members, roles, invitation links and the lifecycle: archive, trash, a new owner |
+| `people.js` | `GET /v1/admin/people` | who the node knows, their profile and field password, and the node's log |
+| `groups.js` | `GET /v1/groups` | the teams, and the rooms where each holds a role |
+| `permissions.js` | `GET /v1/admin/people`, `GET /v1/admin/rooms`, `GET /v1/groups` | who holds which role in which room, read only |
+| `transfers.js` | `GET /v1/admin/node-key`, `GET /v1/admin/trusted-nodes` | the node's key, the trust list, and the signed packages of people |
+| `storage.js` | `GET /v1/admin/storage`, `GET /v1/admin/assets` | the stores by name, the space of each room, missing containers, orphan digests, and the files one by one |
+| `trash.js` | `GET /v1/admin/trash` | the rooms and files in the trash, until when, and taking them back |
+| `health.js` | `GET /v1/admin/health`, `GET /v1/admin/node-kind` | per-service state with latency, what the bucket holds, the versions in view, and what the node's kind still lacks |
 
 ### Declared, and deliberately not built
 
@@ -106,8 +112,9 @@ each endpoint answers 404.
 
 ## Node Health, in particular
 
-`GET /v1/admin/health` probes StratiGraph Server itself, the S3 store (`s3`), Keycloak, IIIF and
-StratiGraph Catalog, and reports **four states**:
+`GET /v1/admin/health` probes StratiGraph Server itself, the S3 store (`s3`), Keycloak, IIIF,
+StratiGraph Catalog, StratiField (`stratigraph-chatbot`) and the photogrammetric
+engine (`nodeodm`), and reports **five states**:
 
 | state | means |
 | --- | --- |
@@ -115,6 +122,7 @@ StratiGraph Catalog, and reports **four states**:
 | `degraded` | answered, but not usefully — a realm that publishes **no signing keys** verifies no token, and `ok` would send the operator looking in the wrong place |
 | `unreachable` | did not answer inside the deadline |
 | `not configured` | nobody asked for it here. **Not a failure** — a node with no Catalog is not a broken node, and painting it red teaches an operator to ignore the colour that matters |
+| `off by choice` | the deployment switched it off on purpose (today the photogrammetric engine, `NODEODM_ENABLED`): not dialled, and the row says how to switch it on |
 
 Two things it gets right on purpose, both because the naive version was measured
 first:
@@ -133,7 +141,7 @@ first:
   ends at its own socket timeout — worst case one abandoned thread per
   unreachable service per page load, which is declared here rather than hidden.
 
-The probes are sequential: five services × 2.5 s is a 12.5 s worst case that
+The probes are sequential: seven services × 2.5 s is a 17.5 s worst case that
 nobody sees, because a service that is *down* answers in milliseconds
 (connection refused), and a pool of pools is a way to make the health endpoint
 the thing that falls over.
