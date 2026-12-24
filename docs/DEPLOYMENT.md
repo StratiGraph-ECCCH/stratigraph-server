@@ -22,7 +22,7 @@ decides it.
 |---|---|---|
 | `personal` | one person's computer (also `EM_NODE_PROFILE=personal`) | the quietest defaults; nothing to manage |
 | `field` | the Field Computing Node, often offline | warns while the trust list is empty (the team cannot arrive) and while test people are on |
-| `institutional` | an institution's node, public name, ORCID sign-in | **refuses test people** whatever else says so |
+| `institutional` | an institution's node, public name, ORCID sign-in | **refuses test people** whatever else says so, and gives no field passwords (nor offers one at its entrance) |
 | *(unset)* | `node` | works, and the console asks for the kind to be declared |
 
 Where each road sets it:
@@ -31,9 +31,10 @@ Where each road sets it:
   `field`);
 * **on a host** — an Ansible variable, written into the service's environment by
   the playbook;
-* **in a cluster** — the kustomize overlay patches it
-  (`deploy/openshift/overlays/*/kustomization.yaml`, the path
-  `/data/EM_NODE_KIND`).
+* **in a cluster** — the base ConfigMap declares `institutional`
+  (`deploy/openshift/base/configmap.yaml`), and an overlay that needs another
+  kind patches it (`deploy/openshift/overlays/*/kustomization.yaml`, the path
+  `/data/EM_NODE_KIND`, as `overlays/portatile` does with `field`).
 
 The kind shows in `/v1/node`, `/v1/health`, the console's bar and its *Node
 health* panel; `GET /v1/admin/node-kind` lists what this node still lacks for
@@ -60,9 +61,10 @@ machine that gives macOS a Docker. One node, one set of containers:
 | `em-dev-caddy` | The front door: https on port 8443, with the node's own certificate. |
 | `em-dev-keycloak` | Who you are: sign-in with ORCID or with the node's password. |
 | `em-dev-server` | The rooms: the live graphs, the relay of every change, the console. |
-| `em-dev-chatbot` | StratiField, the field assistant for the phone — the container keeps the old nickname for now. |
+| `em-dev-stratifield` | StratiField, the field assistant for the phone. |
 | `em-dev-catalog` | The catalogue of published studies. |
 | `em-dev-cantaloupe`, `em-dev-rustfs`, `em-dev-postgres` | Images (IIIF), the file store (the bucket), the database. |
+| `em-dev-nodeodm` | The photogrammetric engine, on by default since 23 December 2026 (see *The photogrammetric engine* below). |
 
 Once started, the containers come back by themselves until you switch them off.
 To see what is on:
@@ -256,7 +258,7 @@ secrets, and a node that offers no external service needs none.
 ## The photogrammetric engine — a separate container, and its licence
 
 A node can reconstruct a model from a cluster of photographs
-(`POST /v1/rooms/{id}/photogrammetry`). The engine is **NodeODM**, run as a
+(`POST /v1/photogrammetry`, which names the room in its body as `room_id`). The engine is **NodeODM**, run as a
 container of its own. In the dev stack (`dev-stack/`, which both the field
 Mac and the institutional Pi run) it is **on by default since 23 December
 2026**: `./fcn-up.sh` pulls and starts it with the rest of the node. It costs
@@ -656,3 +658,143 @@ Two things follow, and the second is the one to remember:
   our reference implementation of the contract.
 * **Backups and monitoring.** Named, not solved: the bucket is the study data,
   `em_data` is the room documents, CouchDB holds documents for two systems.
+
+## Environment variables, in one place
+
+Every variable StratiGraph Server reads, with the default the code falls back
+to when it is absent, grouped by what it is about. Where this page already
+explains one, the row points there. The variables of the sibling services
+(StratiField, the Catalog, Keycloak, NodeODM itself) are not here: they belong
+to those services.
+
+One habit is worth keeping: **set a variable only when you mean to change it.**
+For many of these an empty value is not the same as an absent one — the default
+applies only when the variable is missing, and an empty number stops the server
+at start-up. This is why the cluster's ConfigMap lists only the keys a
+deployment has to fill.
+
+### The node itself
+
+| variable | default | what it decides |
+|---|---|---|
+| `EM_NODE_KIND` | unset (`node`) | the kind of node — see *The one setting that is the same everywhere* at the top |
+| `EM_NODE_PROFILE` | unset | the older spelling of `personal`; still read for the kind and for the personal file store |
+| `EM_NODE_NAME` | empty (then the host and port of `EM_PUBLIC_BASE`) | the name this node signs with and shows to other nodes and on its pages |
+| `EM_PUBLIC_BASE` | empty | the node's public address, from which handoff links and recording addresses are built; empty means the node has no public name and says so |
+| `EM_SERVER_PUBLIC_URL` | empty | the older spelling of `EM_PUBLIC_BASE`, read only when that one is empty |
+| `EM_SERVER_HOST` / `EM_SERVER_PORT` | `127.0.0.1` / `8000` | where the server listens when started directly with `python -m app.main`; a container's own command decides otherwise |
+| `EM_CORS_ORIGINS` | `*` | the browser origins allowed to call the API, comma-separated |
+| `EM_NODE_KEY_FILE` | `node-key.pem` beside the people register | the file of the node's signing key, used for people packages and transfers between nodes |
+| `EM_PERSONAL_ROOT` | unset | on a personal node, the folder whose files the rooms cite by reference instead of copying |
+
+### Sign-in
+
+| variable | default | what it decides |
+|---|---|---|
+| `OIDC_ISSUER` | empty | the realm whose tokens the server accepts; with neither issuer nor audience the server runs as `dev-no-auth` (see *After a deploy*), and with only one of the two it refuses to start |
+| `TOKEN_ENDPOINT` | empty | Heriverse's spelling: when `OIDC_ISSUER` is empty, the issuer is derived from this token address |
+| `OIDC_JWKS_URI` | the issuer plus `/protocol/openid-connect/certs` | where the server fetches the realm's signing keys — the internal address (see [`URL-TOPOLOGY.md`](URL-TOPOLOGY.md)) |
+| `OIDC_AUDIENCE` | empty (then `CLIENT_ID_em`, then `CLIENT_ID_emserver`) | the audience a token must carry |
+| `OIDC_REQUIRED_SCOPE` | empty | a scope every token must also carry |
+| `EM_SERVER_ALLOW_ANON` | off | `1` declares that running without sign-in is intended; it changes only what the log says, and is ignored once the realm is configured |
+| `EM_CONSOLE_CLIENT_ID` | `em-console` | the public client the console and the web pages sign in with |
+| `EM_CONSOLE_REDIRECT_URI` | empty | the return address the pages announce for sign-in |
+| `EM_CONSOLE_SCOPE` | `openid profile email` | the scopes the pages ask for |
+| `EM_NATIVE_CLIENT_ID` | empty | the public client a desktop application (EM Tools in Blender) signs in with; empty means the realm has none |
+| `EM_ORCID_IDP_ALIAS` | `orcid` | the name of the realm's ORCID identity provider |
+| `EM_ORCID_IDP_PROBE` | on | `0` stops the server from checking, for `/v1/auth-config`, whether that provider has a client |
+| `EM_KC_ADMIN_URL`, `EM_KC_REALM`, `EM_KC_ADMIN_CLIENT_ID` / `_SECRET`, `EM_KC_ADMIN_USER` / `_PASSWORD` | empty | the node's own Keycloak administrator — see *Keycloak's admin credentials* |
+
+### People and roles
+
+| variable | default | what it decides |
+|---|---|---|
+| `EM_OPERATORS` | empty (nobody) | the ORCIDs that are operators of this node, comma-separated |
+| `EM_OPERATOR_ROLE` | `em-operator` | the realm role that also makes an operator |
+| `EM_CREATOR_ROLE` | `em-creator` | the realm role that makes a creator, who may open rooms |
+| `EM_CREATE_POLICY` | `editors` | who may create rooms and groups: `editors` (creators only) or `anyone` |
+| `EM_ALLOW_TEST_PEOPLE` | off | lets the test people in; an institutional node refuses them anyway |
+| `EM_ACCREDITED_FILE` | unset | the list of accredited people, applied to profiles and teams at every start |
+| `EM_CORPUS_CURATORS`, `EM_CORPUS_OPEN` | empty / unset | who reads the whole DTC corpus — see *Variables worth knowing* |
+
+### Where the node keeps its state
+
+| variable | default | what it decides |
+|---|---|---|
+| `EM_SNAPSHOT_DIR` | unset (memory) | the folder of the room documents, and the fallback for every register below; without it, and without the database, everything dies with the process |
+| `EM_DOCUMENTS_DSN` | empty | the documents' Postgres database as one connection string; when set it is preferred to the folder |
+| `EM_DOCUMENTS_HOST`, `EM_DOCUMENTS_PORT`, `EM_DOCUMENTS_DB`, `EM_DOCUMENTS_USER`, `EM_DOCUMENTS_PASSWORD` | empty, port `5432` | the same database, piece by piece; a half-filled set refuses to start |
+| `EM_ROOM_DIR` | `EM_SNAPSHOT_DIR` | the register of rooms |
+| `EM_ACL_DIR` | `EM_SNAPSHOT_DIR` | who may do what in each room, and the groups |
+| `EM_PEOPLE_DIR`, `EM_INVITE_DIR`, `EM_NUMBERS_DIR`, `EM_PROPOSALS_DIR`, `EM_PROJECTIONS_DIR`, `EM_USAGE_DIR` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` | people, invitations, reserved numbers, proposals, the index of projections, the count of model calls |
+| `EM_UPLOAD_DIR` | `uploads-in-progress` under `EM_SNAPSHOT_DIR`, else the system's temporary folder | where resumable uploads wait until they are complete |
+| `EM_ASSET_HOMES_DIR` | `asset-homes` under `EM_SNAPSHOT_DIR` | which room is the home of each file |
+| `EM_BACKUP_BUCKET` | the asset bucket | the bucket of the Blender safety copies, when the node has an object store |
+| `EM_BACKUP_DIR` | `blend-backups` under `EM_SNAPSHOT_DIR` | the folder of those copies, when it has none |
+| `EM_BACKUP_REGISTER_DIR` | `blend-backup-register` under `EM_SNAPSHOT_DIR` | the register of those copies |
+| `EM_CORPUS_DIR`, `EM_VOCABULARIES_DIR` | see *Variables worth knowing* | the resident corpus without an object store; the vocabulary folder |
+| `EM_PHRASEBOOK_DIR` | unset | the folder of this node's own `phrases.csv` for the field tools |
+
+### Files
+
+| variable | default | what it decides |
+|---|---|---|
+| `EM_ASSET_S3_ENDPOINT`, `EM_ASSET_S3_ACCESS_KEY`, `EM_ASSET_S3_SECRET_KEY`, `EM_ASSET_S3_BUCKET` | empty | the object store (RustFS or any S3-compatible store): all four or none, and a half-filled set refuses to start |
+| `EM_ASSET_S3_SECURE` | from the endpoint (`http://` means off) | whether the store is spoken to over TLS |
+| `EM_ASSET_DIR` | unset (memory) | a folder for the files when there is no object store; right for one instance only |
+| `EM_ASSET_S3_CONSOLE_URL` | empty | see *Variables worth knowing* |
+| `EM_ASSET_LIST_CAP` | `50000` | how many stored files the operators' list of files reads before it says it stopped |
+
+### Rooms
+
+| variable | default | what it decides |
+|---|---|---|
+| `OPS_BATCH_MAX` | `1000` | the most operations one `POST /v1/rooms/{id}/ops` may carry; above it the answer is 413 |
+| `EM_OPLOG_KEEP` | `10000` | how many operations a room's lasting log keeps |
+| `EM_OPLOG_SLACK` | `1000` | how far the log may grow past that before it is pruned |
+| `EM_SAVE_AFTER_OPS` | `64` | after how many operations a room is written to disk |
+| `EM_SAVE_AFTER_QUIET_SECONDS` | `2.0` | …or after how many seconds of quiet |
+| `EM_PRESENCE_BEAT_SECONDS` | `10` | how often a silent client says it is still there |
+| `EM_PRESENCE_QUIET_AFTER_SECONDS` | `30` | after how much silence a person shows as quiet |
+| `EM_TRASH_DAYS` | `30` | the days a room or a file stays in the trash — see *Cleaning up rooms* |
+| `EM_TRASH_SWEEP` | on | `0` switches off the automatic emptying (a round every six hours, the first five minutes after start) |
+| `EM_BULK_ROOMS` / `EM_BULK_BYTES` | `20` / 5 GiB | the threshold of *operations in bulk* — see *Cleaning up rooms* |
+| `EM_SYNC_AUTO_LOOP` | on | `0` removes the automatic delivery to peers altogether; with it on, the round still waits for an operator (`PUT /v1/admin/sync/auto`) |
+
+### The node's neighbours, and its health page
+
+| variable | default | what it decides |
+|---|---|---|
+| `EM_IIIF_PUBLIC` / `EM_IIIF_INTERNAL` | empty / the public one | the image server, as written into manifests and as dialled — see [`URL-TOPOLOGY.md`](URL-TOPOLOGY.md), which also lists the older spellings |
+| `EM_CATALOG_INTERNAL` / `EM_CATALOG_PUBLIC` | empty | the catalogue, as probed and as offered to a browser |
+| `EM_STRATIFIELD_INTERNAL` / `EM_FIELD_ASSISTANT_URL` | empty | StratiField, the same two ways (`EM_CHATBOT_INTERNAL` is still read as the older name) |
+| `EM_EMSTUDIO_INTERNAL` / `EM_EMSTUDIO_WEB_URL` | empty | EMStudio in the browser, the same two ways |
+| `EM_KEYCLOAK_CONSOLE_URL`, `EM_NODEODM_CONSOLE_URL` | empty | the browser links the *Node health* panel offers for those services |
+| `EM_TOOLS_EMSTUDIO_DOWNLOAD`, `EM_TOOLS_EMSTUDIO_MANUAL` | `https://extendedmatrix.org/download`, `https://docs.extendedmatrix.org` | where `/v1/node` sends people to install EMStudio and read its manual — a node with no route out can point at a local mirror |
+| `EM_TOOLS_BLENDER_DOWNLOAD`, `EM_TOOLS_BLENDER_MANUAL` | `https://blender.extendedmatrix.org`, the EM Tools installation page | the same for EM Tools in Blender |
+| `EM_HEALTH_DEADLINE` | `2.5` s | how long the health page waits for one service |
+| `EM_HEALTH_TIMEOUT` | `2.0` s | the connection timeout inside that wait |
+| `EM_HEALTH_COUNT_CAP` | `5000` | how many objects the storage check counts before it says «at least» |
+
+### Photogrammetry and projection
+
+| variable | default | what it decides |
+|---|---|---|
+| `NODEODM_URL` | empty | where the engine is; empty means this node has none, and `POST /v1/photogrammetry` answers 503 |
+| `NODEODM_TOKEN` | empty | the engine's token, if it asks for one |
+| `NODEODM_ENABLED` | unset | `false` shows the engine as switched off by choice rather than unreachable — see *The photogrammetric engine* |
+| `NODEODM_START_HINT` | empty | the sentence the health page shows to say how to switch the engine on |
+| `EM_ODM_MAX_CONCURRENCY` | `2` | the processes the engine is asked to use for one reconstruction; `0` leaves it to the engine |
+| `EM_PHOTOGRAMMETRY_DEADLINE` | `14400` s (four hours) | how long one reconstruction may run |
+| `EM_PHOTOGRAMMETRY_HISTORY` | `50` | how many finished jobs (reconstructions and projections) the node remembers |
+| `EM_PROJECTION_DEADLINE` | `1800` s | how long one projection of traces onto a model may run |
+| `EM_PROJECTION_MASK_MAX_SIDE` | `1600` | the long side of a mask redrawn from the model; `0` redraws at full resolution |
+
+### Models
+
+| variable | default | what it decides |
+|---|---|---|
+| `EM_MODELS_FILE` | unset (no models) | the list of models this node offers — see *A model on the node* |
+| `EM_MODEL_TIMEOUT` | `60` s | how long the node waits for a model's answer |
+| `EM_EXTERNAL_DAILY_MAX` | `0` (no limit) | how many calls to external services the node makes in a day; they are counted either way |
+| `EM_MODEL_KEY_<PROVIDER>` | empty | the key of an external provider, one variable per provider; a node's secret, never in the list
