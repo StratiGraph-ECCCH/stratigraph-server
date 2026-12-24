@@ -107,6 +107,10 @@ happen. Someone who is not a member of the room gets `403` (`{"detail": "not a
 member of this room"}`), and a room that does not exist is a `404` and is not
 created by being asked about.
 
+`?graph_id=<id>` narrows the answer to one graph of the container, for a phone
+that does not need the whole study; a graph the room does not have is a `404`,
+and the answer's `graph_id` names the graph served (`null` when it is all of it).
+
 **2 · Write.** The phone sends its operations in batches. A refusal is not an
 error: an operation that is older than what the room already holds, or that was
 already applied, comes back inside `refused` with a `200`, because sending it
@@ -165,7 +169,8 @@ asks for the operations that reached the room after its cursor, in the order
 they *arrived at the server*. Each one has the shape of an operation frame of
 the socket (`graph_id` and `op`), so a client needs one reader for both doors.
 The `cursor` of the answer becomes the new one; `has_more` says there is another
-page (`limit`, at most the `ops_batch_max` that `/v1/health` announces).
+page (`limit`, 500 by default and at most the `ops_batch_max` that
+`/v1/health` announces; asking for more is a `413`).
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
@@ -238,8 +243,8 @@ the written time for its own re-join; that is noted, and not changed here.)
 `granted: false`, a reason and a sentence — and **no new cursor**, because the
 only way to get a new cursor is to read the document again. The reasons are
 `no_cursor` (a first look), `no_durable_log` (this node keeps no log on disk),
-`unknown_cursor` (malformed, from another room, or from a log that has since
-been rebuilt), `incomplete` (the log no longer reaches back that far, `pruned`,
+`unknown_cursor` (malformed, from another room, from a log that has since
+been rebuilt, or ahead of anything this log has issued), `incomplete` (the log no longer reaches back that far, `pruned`,
 or never did, `began`) and `unsafe` (after the cursor, an operation arrived that is older than a
 clean-up in which the room had already thrown some bookkeeping away). The remedy is always the same:
 read the document again, then re-apply the phone's own unconfirmed work on top.
@@ -307,6 +312,9 @@ curl -s -H "Authorization: Bearer $TOKEN" \
       "last_at": "2026-10-17T08:21:57.299Z"
     }
   ],
+  "detail": false,
+  "names_are_current": false,
+  "people": {},
   "oldest": "2026-10-17T08:21:57.299Z",
   "newest": "2026-10-17T08:21:57.299Z",
   "complete": true,
@@ -487,6 +495,14 @@ else is `403`; and if, while the room was in the trash, another room took its
 graph, the answer is `409` (not run here). The node's view of the whole trash,
 rooms and files, is `GET /v1/admin/trash`, in `docs/NODE-ADMIN-API.md`.
 
+To remove a room for good before the node does, the same `DELETE` carries
+`"for_good": true` beside the confirmation, and only on a room already in the
+trash: deleting for real is always the second of two gestures, and asked of a
+room that is not in the trash it is a `409`. The room's files stay on the node
+even then, as orphans if no other room holds them. Whoever removes more than
+twenty rooms in an hour is asked to confirm with `?bulk=true` (`409` until
+they do).
+
 ## Depositing an object with its story
 
 Decision of E.D., 27 November 2026. Until today putting a file into a room's
@@ -537,7 +553,8 @@ and the answer, really run on 27 November 2026:
           "attribution": {"attributor": "0000-0003-1415-9265", "at": "2026-09-14",
                           "changed": {"author": "declared", "license": "declared"}},
           "acquisition": {"acquisition_id": "65aef688-…", "created": true,
-                          "count": 1, "missing": [], "warnings": []}}}
+                          "count": 1, "missing": [], "warnings": []}},
+ "warnings": []}
 ```
 
 `acts` is what the register did, act by act, passed through rather than
@@ -954,6 +971,11 @@ GET /v1/models
            validated: it counts as external, so it is signalled."}]}
 ```
 
+Abridged: every entry also carries `size_class`, `note` and `denied` (why a
+decision keeps its family from ever being sovereign), the answer carries `file`
+(filled for operators only), and every problem is said in Italian (`it`) as
+well as in English.
+
 `sovereign` is **derived and never written by hand**: not external, and
 validated with its runtime. The address a model answers at, and the file the
 list was read from, are shown to operators only. The keys of external services
@@ -1003,6 +1025,7 @@ POST /v1/ask
 {"answer": "a layer of brown earth with brick inclusions",
  "answered_by": {"id": "mistral-small:24b", "runs_at": "node",
                  "sovereign": true, "provider": "ollama"},
+ "caveat": null,
  "role": "translation", "call_ref": "2026-11-30:9f2c1ab4de775031",
  "seconds": 1.84, "tokens": {"in": 23, "out": 11}}
 ```
@@ -1037,7 +1060,14 @@ GET /v1/ask/usage
 ```
 
 Everybody reads their own. An operator may ask for `everybody=true`, which is
-the question «how much is this node asking, and how much of it leaves».
+the question «how much is this node asking, and how much of it leaves». The
+count is one day at a time: today, or the `day` asked for.
+
+A use that does not pass through the node — a stream of speech sent straight to
+a transcription engine, which is not question and answer — is put in the same
+count with `POST /v1/ask/usage` (`model`, `role`, `seconds`, and a `room` if
+there is one). The model must be on this node's list and listed for that role,
+and its standing is read from the list, never taken from the client.
 
 **What is refused, and why.** A role the node knows nothing about is a 400
 that lists the roles. A role with no model is a 503 saying so. A model named
@@ -1074,7 +1104,8 @@ yet. It answers **409** with what the person must be told:
               go on",
   "warning": {"external": true, "model": "claude-sonnet",
               "provider": "anthropic", "room": "saggio-iii",
-              "embargo_holders": ["Daniel Tejerina"]}}}
+              "embargo_holders": ["Daniel Tejerina"],
+              "sentence": "…the same words as `message`…"}}}
 ```
 
 This is **not a refusal**: a yes is one field away, and repeating the question
@@ -1272,7 +1303,8 @@ whether this node holds the bytes, how large they are and what they are.
     {"room_id": "scavo-2026", "cited": 412, "here": 404, "absent": 8,
      "bytes_here": 18233491022,
      "assets": [{"ref": "sha256:…", "here": true, "size": 4194304,
-                 "media_type": "image/jpeg"}, …]}
+                 "media_type": "image/jpeg"}, …],
+     "taken_at": "…"}
 
 The door is the room's, at any role — the same as `GET …/document`, because
 these digests are the ones the document already cites, and a caller who can
@@ -1312,7 +1344,7 @@ holds, and returns the four families with the cost of the work.
 
     {"room_id": "scavo-2026", "peer": "cnr", "peer_reached": true, "cited": 412,
      "to_send": ["sha256:…"], "to_ask": [], "nowhere": ["sha256:…"],
-     "both": [...], "bytes_to_send": 4183448576}
+     "both": [...], "bytes_to_send": 4183448576, "why": "", "taken_at": "…"}
 
 Looking before moving is the point. A synchronisation that simply starts is
 judged by what it leaves behind, while a plan can be read when it still costs
@@ -1376,11 +1408,12 @@ The peer receives on three doors signed like `/v1/sync/ask`:
   *nowhere* family): bytes first is enforced here. A new room is born with its
   title, containers, owner and members; an existing one is merged node by node
   with the library's CRDT and keeps its own owner and roles. A room with
-  somebody connected is not merged (409, try again).
+  somebody connected is not merged (409, try again), and a room that is in
+  this node's trash is refused (409) until it is restored here.
 
 `GET`/`PUT /v1/admin/sync/auto` (operators) is policy 1: `{"enabled": true,
 "peer": "cnr", "rooms": ["scavo-2026"], "every": 300}` knocks every `every`
-seconds and delivers when the peer answers; `"enabled": false` switches it off
+seconds (never fewer than 30) and delivers when the peer answers; `"enabled": false` switches it off
 from the next round. Off by default. The policy file says what to do, never
 what was done.
 
@@ -1442,6 +1475,7 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/proposals/{proposal_id}` | Confirm a proposal, or throw it away *(rooms)* | yes |
 | `PUT /v1/rooms/{room_id}/mcp` | Let an assistant write in this room without a confirmation *(rooms)* | yes |
 | `GET /v1/whoami` | Who this token says you are *(meta)* | yes |
+| `GET /v1/people` | The names this node can put to an iD *(node)* | yes |
 | `POST /v1/health/reach` | Knock now on every dependency, and refresh the health *(meta)* | yes |
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |
 | `GET /open` | The web half of an «Open in…» link (an HTML page) *(rooms)* | — |
@@ -1490,10 +1524,10 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |
 | `PUT /v1/admin/peers/{name}` | Where a trusted node lives (operators) *(node)* | yes |
 | `DELETE /v1/admin/peers/{name}` | Forget where a node lives (operators) *(node)* | yes |
-| `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | yes |
-| `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | yes |
-| `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | yes |
-| `POST /v1/sync/room` | A trusted node delivers a room's graph, after its bytes *(node)* | yes |
+| `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | — (a signed envelope) |
+| `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | — (a signed envelope) |
+| `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | — (a signed envelope) |
+| `POST /v1/sync/room` | A trusted node delivers a room's graph, after its bytes *(node)* | — (a signed envelope) |
 | `POST /v1/rooms/{room_id}/sync` | Deliver this room to a peer now: bytes, corpus, graph *(assets)* | yes |
 | `GET /v1/admin/sync/auto` | The automatic delivery: on or off, to whom, which rooms (operators) *(node)* | yes |
 | `PUT /v1/admin/sync/auto` | Switch the automatic delivery on or off (operators) *(node)* | yes |
