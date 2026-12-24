@@ -34,8 +34,9 @@ prepared before leaving — is in
 
 ## Building and running a node
 
-You install a node, look after it, or write a tool that talks to it. Every page
-below shows requests that were really run against a node, with what came back;
+You install a node, look after it, or write a tool that talks to it. The
+reference pages below show requests that were really run against a node, with
+what came back;
 the clickable reference of every route is `/docs` on any node.
 
 **Running a node.** Start from the map of the pieces, then from how a node is
@@ -43,10 +44,15 @@ switched on — on your computer, or the whole system on a host. For the day a
 new node opens — who the first operator is, who may create rooms, what an
 invited colleague sees before they have one — read
 [the first day of an institutional node](FIRST-DAY.md). The console is where a
-node manager spends their days.
+node manager spends their days. Beside them: how every address of a node has an
+inside and an outside form (URL topology); who may do what, seen from the
+console and from EMStudio (user management); what keeps a field node and the
+cloud in step today (field ↔ cloud synchronisation); and, in Italian, what the
+two Heriverse images still need before they can be published.
 
 **Building a client.** The REST door of a room, the field tools an assistant
-calls on the node's MCP surface, the node's own API, the vocabularies, the snapshots of a Blender file, and the specification of the two
+calls on the node's MCP surface, the provisional fake of ARC's speech services,
+the node's own API, the vocabularies, the snapshots of a Blender file, and the specification of the two
 reading routes.
 
 ```{toctree}
