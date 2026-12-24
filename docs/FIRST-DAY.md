@@ -46,7 +46,7 @@ Three settings decide the first day, and none of them is in the console:
 
 | setting | on this node | what it means on day one |
 |---|---|---|
-| `EM_NODE_KIND` | `institutional` | the node refuses test people whatever else says so |
+| `EM_NODE_KIND` | `institutional` | the node refuses test people whatever else says so, and gives no field passwords: its people sign in with ORCID |
 | `EM_OPERATORS` | `0000-0002-1825-0097` | Giulia is an operator because the deployment says so; the alternative is the realm role `em-operator` |
 | `EM_CREATE_POLICY` | `editors` (the default) | a person starts as a *user*: creating a room needs the node editor profile (`creator`) or an operator (`super`) |
 
@@ -252,7 +252,11 @@ who has never been here:
 ```
 
 That account is what lets the person through the realm's door the first time
-they sign in with ORCID. A field password comes only after that sign-in:
+they sign in with ORCID — and on an institutional node ORCID is the only way
+in. Since 19 December 2026 such a node gives no field passwords at all: the
+console shows no password panel, and the route says where that password
+belongs (the sentence is copied from the server's code, not re-run for this
+page):
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $GIULIA" -H "Content-Type: application/json" \
@@ -260,8 +264,13 @@ curl -s -X POST -H "Authorization: Bearer $GIULIA" -H "Content-Type: application
 ```
 
 ```json
-{"detail": "0000-0003-6666-6668 never signed in with ORCID on this node. The node attests only an iD ORCID verified once: the person signs in online with ORCID first, then the password can be given."}
+{"detail": "this node declares itself institutional, and an institutional node gives no field passwords: people sign in with ORCID here. The field password belongs to the field node, which gives it to the people who leave for the campaign (People, on that node). If this node really is a field node, declare it: EM_NODE_KIND=field."}
 ```
+
+On a field node the same request, for an iD that never signed in with ORCID
+there, answers instead: *«0000-0003-6666-6668 never signed in with ORCID on this
+node. The node attests only an iD ORCID verified once: the person signs in
+online with ORCID first, then the password can be given.»*
 
 and an iD typed wrong is caught by its check digit before anything is made:
 
