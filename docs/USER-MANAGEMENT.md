@@ -6,7 +6,7 @@ else is a face on that decision:
 | face | who it is for | where it lives | scope |
 |---|---|---|---|
 | **Members panel** | the person who owns a room | EMStudio, in the tool | *my room* |
-| **Node console** | whoever looks after the server | StratiGraph Server, at `/admin` | *every room* |
+| **Node console** | whoever looks after the server | StratiGraph Server, at `/home/` (`/admin` redirects there) | *every room* |
 
 Both call the same endpoints. If a rule changes in `app/access.py`, both change
 with it, because neither of them holds a copy.
@@ -33,8 +33,9 @@ it is older than this document (`app/corpus.py`, `s3dgraphy.rights`).
 4. **Getting in**: the link is the invitation, the ORCID is the identity, the ACL
    is the role. A link opens a door; it does not answer for you.
 5. **Two capabilities, not one**: a room's `owner`/`admin` manages that room; a
-   node **operator** is named by the deployment (realm role or `EM_OPERATORS`) and
-   **cannot be self-granted** — there is no endpoint that grants it.
+   node **operator** is named by the deployment (realm role or `EM_OPERATORS`), or
+   given the `super` profile in the console by another operator, and
+   **cannot be self-granted** — no endpoint lets anybody give it to themselves.
 
 How these five sentences meet on the day a node opens — the first operator's
 account, who may create a room, what an invited colleague is told before they
@@ -140,17 +141,30 @@ memory (never in web storage) and the console then asks the node
 
 * **not an operator** → the page says so, names the capability, and states that
   owning a room does not grant it. That is the fail-closed half;
-* **operator** → three modules in the left nav:
-  * **Users & Rooms** — every room on the node, including the ones nobody ever
-    declared (`implicit`), with members, roles, and the invitation links;
-  * **Storage** — the three stores by name, per-room asset counts, containers that
-    are missing, orphan digests, and *archive / restore*;
-  * **Node Health** — every service this node depends on (itself, the S3 store, Keycloak,
-    IIIF, StratiGraph Catalog) as `ok` · `degraded` · `unreachable` · `not configured`,
-    with latency, what the bucket is holding, and the versions in view.
+* **operator** → the modules in the left nav (a person who is not an operator
+  still sees the first):
+  * **Your rooms** — the rooms you have a role in, and the box to create one;
+  * **Rooms** — every room on the node, including the ones nobody ever
+    declared (`implicit`), with members, roles, the invitation links, and the
+    room's lifecycle: archive, trash, a new owner for a room nobody can manage;
+  * **People** — who the node knows, their profile, their field password, and
+    the node's log;
+  * **Groups** and **Permissions** — the teams, and who holds which role in
+    which room;
+  * **Transfers** — the node's key, the trust list, and the signed packages of
+    people;
+  * **Memory and bucket** — the stores by name, the space of each room,
+    containers that are missing, orphan digests, and the files one by one;
+  * **Trash** — the rooms and files waiting thirty days before the node empties
+    them;
+  * **Node health** — every service this node depends on (itself, the S3 store,
+    Keycloak, IIIF, StratiGraph Catalog, StratiField, the photogrammetric engine)
+    as `ok` · `degraded` · `unreachable` · `not configured` · `off by choice`,
+    with latency, what the bucket is holding, the versions in view, and what the
+    node's kind still lacks.
 
 The console is a shell plus modules, and adding one does not touch the shell:
-the pattern, the four states, and the four panels declared-but-not-built are in
+the pattern, the five states, and the four panels declared-but-not-built are in
 **[NODE-CONSOLE.md](NODE-CONSOLE.md)**.
 
 A room also holds something that is *not* part of the study and is governed
@@ -191,9 +205,12 @@ an admin can write into an ACL, and an ACL cannot make anybody an operator.
 
 **Archiving is a mark, never a deletion.** The console asks for confirmation and
 the API asks for the room's name back (`confirm_room_id`) — on a page listing
-other people's workspaces, one click is not consent. There is no delete endpoint;
-`GET /v1/admin/storage` is the report that says what is dangling, and what to do
-about it is a person's decision.
+other people's workspaces, one click is not consent. Deleting is a different act,
+in two gestures: `DELETE /v1/rooms/{id}` puts a room in the trash, where it stays
+thirty days and can be brought back (`POST /v1/rooms/{id}/restore`); the same
+call with `for_good` removes it, and otherwise the node empties the trash by
+itself when the thirty days are over. `GET /v1/admin/storage` is the report that
+says what is dangling, and what to do about it is a person's decision.
 
 ## HOWTO · e · measure it instead of trusting it
 
@@ -231,6 +248,7 @@ cd EMStudio/frontend && node scripts/check-members.mjs # the panel, headless
 | `GET · PUT · DELETE /v1/rooms/{id}/members[/{orcid}]` | the roster and the grants |
 | `GET · POST /v1/rooms/{id}/invites` · `DELETE …/{token_id}` | links |
 | `POST /v1/rooms/{id}/archive` | mark it archived (or restore) |
+| `DELETE /v1/rooms/{id}` · `POST /v1/rooms/{id}/restore` | put it in the trash, delete it for good, take it back (the owner, or an operator) |
 | `POST /v1/join` | accept an invitation (needs an identity) |
 
 **Operator scope** — gated by the node capability:
@@ -242,6 +260,10 @@ cd EMStudio/frontend && node scripts/check-members.mjs # the panel, headless
 | `GET /v1/admin/storage` | stores, per-room assets, missing containers, orphans |
 | `POST /v1/admin/rooms/{id}/archive` | lifecycle, with `confirm_room_id` |
 
+The rest of the operator scope — people and their profiles, field passwords, the
+node's key and trust list, packages of people, the trash, the files one by one,
+the log — is in [The node's own API](NODE-ADMIN-API.md).
+
 **Per-asset (DTC), unchanged and not part of this work**: `POST /v1/corpus/append`
 declares who made a file and under what licence — the **attributor is the token**,
 and the file's author is not locked out of their own embargoed asset whichever room
@@ -250,13 +272,16 @@ the **room**. Two gates, two questions.
 
 ## What is deliberately not here
 
-* **No delete.** Not for a room, not for an orphan asset. Archive reports and
-  marks; removing somebody's workspace or their bytes is a decision with a name,
-  and it does not belong at the end of a garbage collector.
+* **No delete at once.** A room or a file goes to the trash first, stays there
+  thirty days, and only then does the node empty it; removing it for good before
+  then is a second, explicit gesture by a person. Archive reports and marks;
+  removing somebody's workspace or their bytes is a decision with a name, and it
+  does not belong at the end of a garbage collector.
 * **Multi-container editing in one session.** `container_refs` is a list and the
   record carries it; the live document comes from the **primary** reference. Two
   containers open at once is a follow-up, declared rather than half-built.
 * **A login of the console's own.** It uses the node's realm, because a second way
   to authenticate is a second thing to get wrong.
-* **Groups in the two faces.** `access.Groups` exists and the ACL resolves group
-  grants; neither face edits groups yet (`/v1/groups` does).
+* **Groups in the Members panel.** `access.Groups` exists and the ACL resolves
+  group grants; the node console edits groups (*Groups*, through `/v1/groups`),
+  the Members panel in EMStudio not yet.
