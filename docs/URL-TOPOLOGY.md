@@ -58,10 +58,16 @@ Corollary for the next parameter: if it does not have a strong reason to exist
 | **IIIF image service** | `EM_IIIF_INTERNAL` — StratiGraph Server → Cantaloupe, to read `info.json` | `EM_IIIF_PUBLIC` — written into every manifest and every image URL a client renders |
 | **Identity** | `OIDC_JWKS_URI` — StratiGraph Server → Keycloak, to fetch the signing keys | `OIDC_ISSUER` — what the TOKEN says, i.e. the address the user's browser got it from |
 | **Object store** | `EM_ASSET_S3_ENDPOINT` — StratiGraph Server → the S3 store (RustFS) | `/assets/*` on the public host, for clients that fetch an asset by digest |
-| **The room API** | (none: nobody dials StratiGraph Server from inside) | `/em/*` on the public host — the base EMStudio and EMtools are configured with |
+| **The room API** | the sibling services, by service name (`http://stratigraph-server:8000`; the Catalog's own variable for it is `EM_CATALOG_NODE_INTERNAL`) | `/em/*` on the public host — the base EMStudio and EMtools are configured with; `EM_PUBLIC_BASE` is the form the server writes into handoff links and recording addresses |
+| **Catalogue** | `EM_CATALOG_INTERNAL` — StratiGraph Server → the Catalog, to know it is alive | `EM_CATALOG_PUBLIC` — where the node's pages send a browser |
+| **StratiField** | `EM_STRATIFIELD_INTERNAL` — the same probe | `EM_FIELD_ASSISTANT_URL` — the field assistant's address for a browser and in handoff links |
+| **EMStudio on the web** | `EM_EMSTUDIO_INTERNAL` — the same probe | `EM_EMSTUDIO_WEB_URL` — where "open in the browser" points |
+| **Photogrammetric engine** | `NODEODM_URL` — StratiGraph Server → NodeODM, to run reconstructions | none: the engine is not offered to browsers (`EM_NODEODM_CONSOLE_URL` is only a link on the health panel) |
 
 Older spellings are still read, in this order, so nothing breaks on upgrade:
-`EM_IIIF_PUBLIC` → `EM_IIIF_BASE`, and `EM_IIIF_INTERNAL` → `EM_IIIF_INTERNAL_BASE`.
+`EM_IIIF_PUBLIC` → `EM_IIIF_BASE`, `EM_IIIF_INTERNAL` → `EM_IIIF_INTERNAL_BASE`,
+`EM_STRATIFIELD_INTERNAL` → `EM_CHATBOT_INTERNAL`, `EM_CATALOG_PUBLIC` →
+`EM_CATALOG_PUBLIC_URL`, and `EM_PUBLIC_BASE` → `EM_SERVER_PUBLIC_URL`.
 One setting with two names and a precedence — never two settings that will one
 day disagree.
 
@@ -69,9 +75,9 @@ day disagree.
 
 ## How each deployment fills them in
 
-**dev-stack** (`stratigraph-server/dev-stack/docker-compose.dev.yml`): the "public" form
-is `http://localhost:<port>` because the browser really is on the same machine;
-the internal form is the compose service name. That difference is exactly why
+**dev-stack** (`stratigraph-server/dev-stack/docker-compose.dev.yml`): the public form
+is the node's front door, `https://em.localhost:8443/…` (or the address given to
+`./fcn-up.sh`), through Caddy; the internal form is the compose service name. That difference is exactly why
 the dev stack catches these bugs — a stack where both forms were the same string
 would prove nothing.
 
@@ -80,7 +86,7 @@ reverse-proxies by path, so every public form is `https://<server_name>/<route>`
 and every internal form is a service name:
 
 ```
-https://<host>/em/*      → StratiGraph Server:8000     (handle_path: the app's own prefix)
+https://<host>/em/*      → stratigraph-server:8000     (handle_path: the app's own prefix)
 https://<host>/iiif/*    → cantaloupe:8182    (handle: the IIIF version is IN the path)
 https://<host>/assets/*  → rustfs:9000
 https://<host>/auth/*    → keycloak:8080
