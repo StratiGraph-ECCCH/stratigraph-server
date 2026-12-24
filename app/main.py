@@ -42,7 +42,7 @@ import logging
 import hashlib
 import os
 import pathlib
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Body, FastAPI, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -3574,8 +3574,10 @@ class PhotogrammetryIn(BaseModel):
     #: with photographs on it. All three are real records, so all three are read.
     cluster: str
     #: what is being reconstructed — usually the stratigraphic unit. The model is
-    #: linked to it so the assembly does not have to guess.
-    subject: Optional[str] = None
+    #: linked to it so the assembly does not have to guess. A LIST is accepted
+    #: (23 Dec 2026): a series shot over several units makes ONE model, linked
+    #: to each of them.
+    subject: Optional[Union[str, List[str]]] = None
     #: `local` (scaled and oriented in a site frame — honestly NOT
     #: georeferenced) or `absolute` (registered against control points).
     mode: str = "local"
@@ -3630,10 +3632,17 @@ async def start_photogrammetry(request: Request,
     graph — the bytes are in the room's store, behind the same gate every other
     asset is behind.
 
-    Refused before a job id is handed out: an unknown mode, `absolute` without
-    control points or without a CRS, control points in `local` mode, a cluster
-    this node cannot fully stage. Refused after, and reported on the job: the
-    engine being down, a run that fails, an archive with no model in it.
+    Refused before a job id is handed out (400): an unknown mode, `absolute`
+    without control points, with fewer than three points seen on the photographs
+    or without a CRS, control points in `local` mode — s3Dgraphy's own refusals,
+    asked with a stand-in model before the engine is called. 404: a cluster this
+    node cannot fully stage, a subject that is not in the room. Refused after,
+    and reported on the job: the engine being down, a run that fails, an archive
+    with no model in it.
+
+    The placement declares its four components (scale, levelling, orientation,
+    position): `arbitrary` in `local` mode — bare ODM measures none of them —
+    and `control` in `absolute`. The job's `result.placement` says the same.
     """
     from . import photogrammetry as pg
 

@@ -274,15 +274,15 @@ def test_a_control_point_that_controls_nothing_is_400(engine, room):
     assert "world coordinate" in answer.json()["detail"]
 
 
-def test_absolute_without_control_points_fails_the_job_not_the_request(engine, room):
-    """s3Dgraphy's refusal, surfaced on the job — the engine is never called."""
+def test_absolute_without_control_points_is_refused_before_a_job_id(engine, room):
+    """s3Dgraphy's refusal, asked BEFORE the 202 (26 Dec 2026). Until then it
+    was a job that ran the engine and failed at the end; now the engine is
+    really never called."""
     answer = client.post("/v1/photogrammetry",
                          json={"room_id": room.room_id, "cluster": "acq.march",
                                "mode": "absolute"})
-    assert answer.status_code == 202
-    done = _await(answer.json()["job_id"])
-    assert done["status"] == "failed"
-    assert "needs ground control points" in done["error"]
+    assert answer.status_code == 400
+    assert "needs ground control points" in answer.json()["detail"]
     # and nothing was written
     assert not any(n["node_type"] == "registration_transform"
                    for n in room.document["graphs"]["main"]["nodes"])

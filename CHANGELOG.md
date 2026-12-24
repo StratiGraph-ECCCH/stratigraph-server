@@ -6,6 +6,20 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Aggiunto
 
+- **La ricostruzione dichiara gli stati della collocazione** (24 dic 2026,
+  MICRO del 26 dic, s3dgraphy dev235). `POST /v1/photogrammetry` dichiara le
+  quattro componenti della collocazione: in modo `local` scala, orizzontamento,
+  orientamento e posizione `arbitrary` (ODM senza punti non ne misura nessuna),
+  in `absolute` `control`; il lavoro lo ripete in `result.placement`.
+  `subject` accetta una lista di US: un modello, un `has_linked_resource` per
+  ciascuna (`result.subjects`); una US che non è nella stanza è `404` prima del
+  lavoro. I rifiuti di s3Dgraphy su modo e marker (`absolute` senza punti, con
+  meno di tre punti visti, senza CRS; punti in `local`; modo sconosciuto) sono
+  `400` **prima del 202**: prima il motore girava e il lavoro falliva alla fine.
+  Le viste della stanza (`roomview`, le registrazioni) non mostrano più nodi e
+  archi tolti (lapidi del CRDT); `changes_since(detail=True)` le legge ancora
+  per i nomi.
+
 - **Il deposito di pyArchInit: tre punti** (14 dic 2026, decisioni di E.D. sulle
   segnalazioni di Enzo Cocca). (1) Un autore senza ORCID (`who.author` senza
   `who.author_orcid`) è tenuto per nome, e la risposta di `POST …/objects` porta

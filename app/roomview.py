@@ -122,14 +122,37 @@ def sections(document: Dict[str, Any]) -> List[Dict[str, Any]]:
     return list((document.get("graphs") or {}).values())
 
 
-def nodes(document: Dict[str, Any]) -> List[Dict[str, Any]]:
+# LE LAPIDI NON SONO NELLA VISTA (handoff del 23 dic 2026, 08:16). Un arco tolto
+# resta nel documento con `attributes.removed` — il CRDT ne ha bisogno, perché
+# senza la lapide la fusione con una copia vecchia lo farebbe risorgere — e una
+# vista che legge `section["edges"]` nudo lo mostra «in piedi». La prova in
+# Chrome l'ha visto dopo un ritiro di una foto. Il filtro è quello di s3Dgraphy
+# (`live_nodes`, `live_edges`), non una seconda regola scritta qui.
+#
+# `include_removed=True` resta per chi le lapidi le vuole davvero: i nomi di
+# `changes_since(detail=True)`, che racconta anche di ciò che non c'è più.
+
+def _live_section(section: Dict[str, Any], what: str) -> List[Dict[str, Any]]:
+    from s3dgraphy.crdt import live_edges, live_nodes
+    return (live_nodes if what == "nodes" else live_edges)(section)
+
+
+def nodes(document: Dict[str, Any], *,
+          include_removed: bool = False) -> List[Dict[str, Any]]:
+    if include_removed:
+        return [n for section in sections(document)
+                for n in (section.get("nodes") or [])]
     return [n for section in sections(document)
-            for n in (section.get("nodes") or [])]
+            for n in _live_section(section, "nodes")]
 
 
-def edges(document: Dict[str, Any]) -> List[Dict[str, Any]]:
+def edges(document: Dict[str, Any], *,
+          include_removed: bool = False) -> List[Dict[str, Any]]:
+    if include_removed:
+        return [e for section in sections(document)
+                for e in (section.get("edges") or [])]
     return [e for section in sections(document)
-            for e in (section.get("edges") or [])]
+            for e in _live_section(section, "edges")]
 
 
 def is_unit(node: Dict[str, Any]) -> bool:
@@ -677,7 +700,7 @@ def _indice_del_documento(document: Dict[str, Any]) -> Tuple[Dict[str, Dict[str,
     una cancellata un nome non ce l'ha più e resta il suo id.
     """
     chi: Dict[str, Dict[str, Any]] = {}
-    for nodo in nodes(document):
+    for nodo in nodes(document, include_removed=True):
         ident = str(nodo.get("id") or "")
         if ident:
             chi[ident] = {"name": nodo.get("name") or None,
@@ -689,7 +712,7 @@ def _indice_del_documento(document: Dict[str, Any]) -> Tuple[Dict[str, Dict[str,
                           #: documento non lo conosce più e il nome è `None`.
                           "removed": bool(_data(nodo).get("removed"))}
     di_chi: Dict[str, str] = {}
-    for arco in edges(document):
+    for arco in edges(document, include_removed=True):
         if str(arco.get("edge_type") or "") != "has_property":
             continue
         sorgente, bersaglio = arco.get("source"), arco.get("target")

@@ -252,8 +252,12 @@ def list_for(document: Dict[str, Any], head: Any = None) -> List[Dict[str, Any]]
     for graph_id, section in sections.items():
         if not isinstance(section, dict):
             continue
-        nodes = [n for n in (section.get("nodes") or []) if isinstance(n, dict)]
-        edges = [e for e in (section.get("edges") or []) if isinstance(e, dict)]
+        # solo ciò che è in piedi: una registrazione ritirata, o l'arco che la
+        # legava a un'unità e che qualcuno ha tolto, non si elenca (le lapidi
+        # restano nel documento per la fusione, non per la vista)
+        from s3dgraphy.crdt import live_edges, live_nodes
+        nodes = [n for n in live_nodes(section) if isinstance(n, dict)]
+        edges = [e for e in live_edges(section) if isinstance(e, dict)]
         by_id = {str(n.get("id") or n.get("node_id") or ""): n for n in nodes}
         # le trascrizioni, indicizzate per l'audio di cui parlano
         versions: Dict[str, List[Dict[str, Any]]] = {}

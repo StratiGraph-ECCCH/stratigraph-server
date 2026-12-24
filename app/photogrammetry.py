@@ -195,8 +195,78 @@ def _live(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str
 
 # ── running it ───────────────────────────────────────────────────────────────
 
+# ── gli stati della collocazione (MICRO del 26 dic 2026, s3Dgraphy dev235) ────
+#
+# Una collocazione ha quattro componenti — scala, orizzontamento, orientamento,
+# posizione — e ognuna dice da dove viene. Che cosa sa QUESTO motore lo sa il
+# server, non la libreria: ODM senza punti di controllo non ha niente da cui
+# prendere nessuna delle quattro (la scala di Ilici valeva due metri per unità,
+# misurato su due paline), quindi le dichiara tutte `arbitrary`. Con i punti di
+# controllo tutte e quattro vengono da lì: `control`. Prima di oggi il modo
+# locale non dichiarava niente, e «non dichiarato» si legge «non so» — vero, ma
+# meno di quanto sappiamo.
+
+def placement_origins(mode: str) -> Dict[str, str]:
+    """Le origini che una ricostruzione di ODM dichiara, nel suo modo."""
+    from s3dgraphy.photogrammetry.delta import PLACEMENT_COMPONENTS
+
+    origin = "control" if mode == "absolute" else "arbitrary"
+    return {component: origin for component in PLACEMENT_COMPONENTS}
+
+
+def subjects_of(subject: Any) -> List[str]:
+    """`subject` come elenco: una stringa, una lista, o niente.
+
+    Una serie per più US produce UN modello legato a tutte (E.D., 23 dic 2026).
+    L'ordine resta quello di chi chiama, i doppioni cadono.
+    """
+    if subject is None:
+        return []
+    raw = [subject] if isinstance(subject, str) else list(subject)
+    out: List[str] = []
+    for item in raw:
+        text = str(item or "").strip()
+        if text and text not in out:
+            out.append(text)
+    return out
+
+
+def _check_subjects(document: Dict[str, Any], subjects: List[str]) -> None:
+    """Un modello legato a un'unità che nella stanza non c'è (o è stata tolta)
+    è un arco verso il niente: si rifiuta prima del 202, e si dice quale."""
+    if not subjects:
+        return
+    nodes, _edges = _live(document)
+    present = {str(n.get("id")) for n in nodes if n.get("id")}
+    missing = [s for s in subjects if s not in present]
+    if missing:
+        raise StagingError(
+            f"subject {', '.join(repr(m) for m in missing)} is not in this room: "
+            f"the model would be linked to nothing")
+
+
+def preflight(*, mode: str, gcps: Any, author: Optional[str]) -> None:
+    """I rifiuti di s3Dgraphy, chiesti PRIMA di dare un numero di lavoro.
+
+    Un modo sconosciuto, `absolute` senza punti, con meno di tre punti visti
+    sulle foto (`solvable`), o senza CRS: la libreria li rifiutava già, ma solo
+    a corsa finita — ore di motore per sentirsi dire che i marker non bastavano.
+    La domanda è la stessa che si farà alla fine, con un modello finto: nessuna
+    seconda regola scritta qui. Solleva `ValueError` con le parole della libreria.
+    """
+    import s3dgraphy.api as em
+
+    trial = em.build_photogrammetry_delta(
+        input_resources=["preflight"],
+        output_model=em.produced_model("sha256:" + "0" * 64),
+        gcp_set=gcps, author=author, mode=mode,
+        origins=placement_origins(mode) if mode in ("local", "absolute") else None)
+    if not trial.get("ok"):
+        raise ValueError(trial.get("message") or "refused by s3Dgraphy")
+
+
 def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
-          subject_id: Optional[str], gcps_payload: Optional[Dict[str, Any]],
+          subject_id: Any, gcps_payload: Optional[Dict[str, Any]],
           fetch: Callable[[str], Optional[bytes]],
           publish: Callable[[bytes, str], Dict[str, Any]],
           apply_delta: Callable[[Job, Dict[str, Any]], None],
@@ -221,6 +291,10 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
                           crs=gcps_payload.get("crs"),
                           name=str(gcps_payload.get("name")
                                    or "Ground control points"))
+    # i marker, e il modo, verificati prima del 202 (raises ValueError)
+    preflight(mode=job.mode, gcps=gcps, author=job.author)
+    subjects = subjects_of(subject_id)
+    _check_subjects(document, subjects)
     job.status = "staging"
     images, resource_ids, acquisition_id = stage_cluster(
         document, cluster_ref, fetch=fetch)
@@ -311,7 +385,9 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
                 name=f"{cluster_ref} · {ENGINE_NAME} model"),
             transform=transform, gcp_set=gcps,
             author=job.author, mode=job.mode,
-            acquisition=acquisition_id or None, subject=subject_id,
+            acquisition=acquisition_id or None,
+            subject=(subjects[0] if subjects else None),
+            origins=placement_origins(job.mode),
             tool={"name": ENGINE_NAME, "version": versione,
                   "task_uuid": task.uuid,
                   "options": {**DEFAULT_OPTIONS, **(options or {})}},
@@ -325,6 +401,16 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
             job.status, job.error = "failed", run.get("message")
             job.finished_at = time.time()
             return
+        # LE ALTRE US (23 dic 2026): la libreria lega il modello a un soggetto;
+        # una serie per più US ne lega uno per ciascuna, con lo stesso arco e la
+        # stessa forma di identificativo, così un nuovo tentativo converge.
+        model_id = run.get("model_id")
+        delta_edges = (run.get("delta") or {}).setdefault("edges", [])
+        for extra in subjects[1:]:
+            delta_edges.append({
+                "id": f"{extra}__has_linked_resource__{model_id}",
+                "source": extra, "target": model_id,
+                "edge_type": "has_linked_resource"})
 
         job.detail = run.get("message") or ""
         job.result = {k: run.get(k) for k in
@@ -339,6 +425,9 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
         # su due paline. Chi apre quel modello legge metri e sbaglia, a meno
         # che il lavoro non dica che metri non sono.
         job.result["metric"] = gcps is not None
+        # …e le quattro componenti, come le dice il grafo
+        job.result["placement"] = placement_origins(job.mode)
+        job.result["subjects"] = subjects
         try:
             # AFTER the result is on the job: the applier adds to it, and an
             # assignment afterwards would drop what it wrote (measured).
@@ -436,7 +525,8 @@ def photogrammetry_descriptor(handler=None, *, version: Optional[str] = None):
             Slot("cluster", "string", True,
                  "the acquisition (or the resources) the photographs arrived as"),
             Slot("subject", "string", False,
-                 "what is being reconstructed — a stratigraphic unit, usually"),
+                 "what is being reconstructed — a stratigraphic unit, or a "
+                 "list of them: one model, linked to each"),
             Slot("mode", "string", False,
                  "'local' (scaled, site frame) or 'absolute' (registered by GCPs)"),
             Slot("gcps", "object", False,
