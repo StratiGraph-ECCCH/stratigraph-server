@@ -91,6 +91,14 @@ def quick_health(monkeypatch):
         "verdict": "ok", "deadline_s": 0.1, "checks": [], "versions": {}})
 
 
+def _letture(client) -> dict:
+    """`room_reads` di `/v1/health`, senza la riga del giro all'accensione
+    (MICRO-DTC7), che qui non parte."""
+    said = dict(client.get("/v1/health").json()["room_reads"])
+    said.pop("sweep", None)
+    return said
+
+
 def _node(monkeypatch, store, rooms_store=None):
     """A node over `store`: two rooms, `scavo` and `pozzo`, three files. A new
     registry is a node that has just started."""
@@ -179,7 +187,7 @@ def test_una_stanza_rotta_all_avvio_si_dice_alla_prima_lettura(
     assert len(errori) == 1, "una riga per guasto, non a ogni file"
     assert "pozzo" in errori[0].getMessage() and "Pozzo romano" in errori[0].getMessage()
 
-    salute = client.get("/v1/health").json()["room_reads"]
+    salute = _letture(client)
     assert salute == {"state": "degraded", "unreadable": 1, "held_files": 0}
 
     whoever(ANNA)
@@ -222,7 +230,7 @@ def test_due_stanze_rotte_sono_due_guasti(client, su_disco, whoever, caplog,
     assert client.get("/v1/rooms/scavo/asset/" + su_disco["plain"],
                       headers=HEAD).status_code == 503
     assert sorted(r.getMessage().split("'")[1] for r in _errori(caplog)) == ["pozzo", "scavo"]
-    assert client.get("/v1/health").json()["room_reads"] == {
+    assert _letture(client) == {
         "state": "degraded", "unreadable": 2, "held_files": 0}
     open_ = client.get("/v1/admin/health", headers=HEAD).json()["room_faults"]["open"]
     assert sorted(f["room"] for f in open_) == ["pozzo", "scavo"]
@@ -239,8 +247,7 @@ def test_il_guasto_che_rientra_si_chiude_e_resta_nella_storia(
     served = client.get(f"/v1/rooms/scavo/asset/{su_disco['plain']}", headers=HEAD)
     assert served.status_code == 200 and served.content == FREE
     assert any("reads again" in r.getMessage() for r in caplog.records)
-    assert client.get("/v1/health").json()["room_reads"] == {"state": "ok", "unreadable": 0,
-                                                              "held_files": 0}
+    assert _letture(client) == {"state": "ok", "unreadable": 0, "held_files": 0}
     report = client.get("/v1/admin/health", headers=HEAD).json()
     assert report["verdict"] == "ok"
     assert report["room_faults"]["open"] == []

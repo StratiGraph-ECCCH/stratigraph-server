@@ -193,9 +193,21 @@ async def _lifespan(_app: FastAPI):
     if os.environ.get("EM_SCORTA_LOOP", "1") != "0":
         from . import scorta as _scorta
         scorta_task = asyncio.get_running_loop().create_task(_scorta.loop())
+    # LE STANZE ROTTE SI SCOPRONO ALL'ACCENSIONE (MICRO-DTC7, punto 1): un giro
+    # in sottofondo legge il documento di ogni stanza con la lettura del
+    # cancello e apre i guasti di DTC6. Non ritarda l'avvio, non apre copie di
+    # lavoro, una stanza alla volta; `EM_ROOM_SWEEP=0` lo spegne
+    from . import room_sweep as _room_sweep
+    sweep_task = None
+    if _room_sweep.enabled():
+        sweep_task = asyncio.get_running_loop().create_task(_room_sweep.run(rooms()))
+    else:
+        _room_sweep.SWEEP._set(state="off")
     try:
         yield
     finally:
+        if sweep_task is not None:
+            sweep_task.cancel()
         if scorta_task is not None:
             scorta_task.cancel()
         if sweeper is not None:
@@ -1169,8 +1181,10 @@ def _room_reads_health() -> Dict[str, Any]:
     count = _room_faults().count()
     # MICRO-RIP2: and how many files a repair keeps closed — a number, no names
     held = len(_repair_book().held())
+    from .room_sweep import SWEEP
+    # MICRO-DTC7: and where the start-up round is — numbers, never names
     return {"state": "degraded" if count or held else "ok", "unreadable": count,
-            "held_files": held}
+            "held_files": held, "sweep": SWEEP.said()}
 
 
 def _conversations_health() -> Dict[str, Any]:

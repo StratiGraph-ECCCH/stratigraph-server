@@ -40,6 +40,10 @@ if _CHECKOUT is not None and _CHECKOUT.is_dir() and str(_CHECKOUT) not in sys.pa
 # faceva. Le prove della scorta la chiamano a mano, in cartelle loro.
 os.environ.setdefault("EM_SCORTA_LOOP", "0")
 os.environ.setdefault("EM_SCORTA_AUTO", "0")
+# …e nemmeno il giro delle stanze all'accensione (MICRO-DTC7): un test che apre
+# il `lifespan` aprirebbe guasti di stanze altrui mentre misura i suoi. Le prove
+# del giro lo chiamano a mano (`tests/test_il_giro_all_accensione.py`).
+os.environ.setdefault("EM_ROOM_SWEEP", "0")
 
 
 # ══════════════════════════════════════════════════════════════════════════
