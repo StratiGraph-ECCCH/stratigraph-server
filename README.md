@@ -299,6 +299,11 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/admin/health` | The node's services, and how they are doing (operators) *(node)* | yes |
 | `POST /v1/admin/rooms/{room_id}/archive` | Archive any room of the node (operators) *(node)* | yes |
 | `POST /v1/admin/rooms/{room_id}/restore-revision` | Bring back an earlier revision of a room that does not read (operators) *(node)* | yes |
+| `GET /v1/rooms/{room_id}/repair` | Diagnose a room: its faults, the revisions that read, what a repair would save and lose *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/repair/preview` | Preview a repair of a room with a method and choices (writes nothing) *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/repair/apply` | Apply a previewed repair: a new revision, confirmed by a person *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/repair/release` | Open again files a repair kept closed (a person decides) *(rooms)* | yes |
+| `GET /v1/admin/repairs` | The repairs of this node's rooms, and the files they keep closed (operators) *(node)* | yes |
 
 ### Versioning
 

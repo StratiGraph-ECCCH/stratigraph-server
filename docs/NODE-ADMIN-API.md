@@ -509,6 +509,120 @@ repairing its data: the file is here, try again later. … — Questo nodo sta
 riparando i suoi dati: il file c'è, riprova più tardi.»* It does not include the
 name of the broken room.
 
+## Repairing a room
+
+The repairer is s3Dgraphy's (`s3dgraphy.repair`, from MICRO-RIP1): it reads an
+em.json from its bytes, names every fault with a stable code, and returns a
+**new** document, what it did, what it lost, and the remnants it kept as they
+were. The node adds what only the node knows: where the room lives, its earlier
+revisions, the working copy open in memory, the log of its operations, and the
+person who confirms. Nothing starts by itself and nothing is deleted.
+
+When the s3Dgraphy pinned for the node predates the repairer, the routes below
+answer `501` with a sentence saying so, and the DTC6 `restore-revision` and the
+backup remain the ways back. `GET /v1/admin/repairs` and `GET /v1/admin/health`
+(`repair_available`) say which case applies.
+
+**Who.** The node's operator, and whoever **manages** the room (its admins, its
+owner), read from the room's grants and never from its document, because the
+document is what may not read. Everybody else gets `403`, and so does a room
+manager asking for `/v1/admin/repairs`.
+
+**The diagnosis writes nothing.** `GET /v1/rooms/{room_id}/repair` answers:
+
+* `current`: the revision, the sha256, the size, whether the gate reads it, and
+  the error in one sentence;
+* `findings`: the repairer's diagnosis of the current bytes (`code`,
+  `severity`, `message`, `where`, `cure`, `choices`, `key`);
+* `fault`: the DTC6 fault of the room, if one is open; `needs_repair`;
+* `earlier_revisions`: newest first, each with `reads` (Postgres only, since a
+  directory keeps no history), and `reference_revision`, the newest one that reads;
+* `live`: the working copy in memory, if one is open (members, unsaved
+  operations);
+* `methods`: the three ways back, each with `available` or `why_not`, `saved`
+  (nodes and edges per graph), `lost`, `remnants`, `actions`, `pending`,
+  `notes`, the files it would keep closed (`held`), its `sha256` and size:
+  * `live`: keep the working copy in memory, when it reads and the repairer
+    finds nothing in it that loses data. It is the most recent state there is;
+  * `replay`: the last revision that reads, with the operations the room's log
+    recorded after it applied again through the library. It is **used only when
+    safe**: the log reaches back to that revision and has no unreadable line,
+    every operation applies or is refused by the library without an error, the
+    result reads, and it holds every node and edge the damaged document still
+    holds. A record the log does not explain came by another path (a merge, an
+    import, a hand), and a replay would lose it, so `why_not` names it. Layout
+    positions never travel in the log; the notes say so;
+  * `repair`: the repairer on the current bytes, with the last revision that
+    reads passed as its `reference` (what came after a cut is taken from it,
+    each piece marked);
+* `recommended` (the first available of `live`, `replay`, `repair`),
+  `proposal` (the recommended one, or `?method=`), and `basis`;
+* `held` and `repairs`: the files this room's past repairs keep closed, and its
+  last repairs.
+
+`POST /v1/rooms/{room_id}/repair/preview` with `{"method": "repair",
+"choices": {"<fault key or code>": "<choice>"}}` gives the same answer for that
+method and those choices of the repairer. It also writes nothing.
+
+**The gesture.** `POST /v1/rooms/{room_id}/repair/apply`:
+
+```json
+{"confirm_room_id": "scavo", "method": "repair",
+ "basis": {"revision": 7, "sha256": "…", "live": null, "at": "2026-12-25T21:48:44Z"},
+ "sha256": "<proposal.sha256, or the chosen method's sha256>"}
+```
+
+`basis` is the preview's, as it came. If the room changed meanwhile (another
+revision, an operation in the working copy, somebody who opened it), the answer
+is `409`: preview again. A `sha256` that is not the proposal the node computes
+now is also `409`, and so is a method that is not available. Without the room
+named again, or without `basis` and `sha256`, the answer is `400`. Then:
+
+* the repaired document is written as a **new revision**. In Postgres the
+  damaged revision stays in `documents`. A directory first copies the damaged
+  bytes aside, to `<snapshots>/damaged/<room>.<instant>.em.json.damaged`;
+* the working copy in memory is **retired**. It no longer saves, whether at an
+  operation, at a `request_save`, at the deferred save, or when the last person
+  leaves. The people in the room receive a `room_repaired` frame and are closed
+  out with code `4409`. Opening the room again gives the repaired document.
+  The repair is a compaction point of the room, so a client coming back with a
+  history from before it is not replayed (`replay.reason: unsafe`) and takes
+  the snapshot;
+* the record goes into the node's book of repairs: `id`, `room`, `at`, `by`,
+  `as` (operator, admin, owner), `method`, `from` and `to` (revision and
+  sha256), `reference_revision`, `damaged_copy`, `actions`, `lost`, `notes`,
+  `held`, `retired_members`, `reads`. The book is `<EM_ROOM_DIR or
+  EM_SNAPSHOT_DIR>/repairs/book.json`, or memory when the node has neither.
+
+**The embargo.** While a room does not read, the DTC6 caution applies. After a
+repair, when what the repair lost carried rights (an embargo, a licence, an
+author, the chain from a derivative to its source), the files whose rights are
+no longer what an earlier state that reads said stay **closed for everybody**
+(`503`, the same sentence as DTC6, never the room's name) until a person
+decides. These are:
+
+* each file whose rights record was set aside;
+* every file of a graph where a rights node was set aside without saying which
+  file it spoke for;
+* every file whose rights differ from the damaged document (when the gate reads
+  it), from the working copy, or from the last revision that reads;
+* with no earlier state at all, every file the repaired document names.
+
+`GET /v1/health` counts them (`room_reads.held_files`, no names);
+`GET /v1/admin/health` lists them (`held_files`) and turns `verdict` to
+`degraded`; `GET /v1/admin/repairs` lists them with every repair and every
+decision. `POST /v1/rooms/{room_id}/repair/release` with
+`{"confirm_room_id": "scavo", "digests": ["sha256:…"], "note": "why"}` (no
+`digests` means all of the room's) opens them again. Who, when and why stay
+in the book (`releases`).
+
+**The console.** On **Node Health** every DTC6 fault has a *Diagnose and
+repair* button (the fault's `what_to_do` names the route too), and any room can
+be diagnosed by its id. The panel shows the diagnosis, the three ways with what
+each saves, loses and keeps closed, and the button for each available way,
+gated by typing the room's name. A section lists the files kept closed, each
+with *Open again*. The texts are in English and Italian.
+
 ## The rest of the console's routes
 
 These were already described in `docs/REST-API.md` and `docs/NODE-CONSOLE.md`;

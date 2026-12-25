@@ -1426,7 +1426,13 @@ brought it, its declared authors, or anybody once a licence is declared). So:
   try again later»* (and the same in Italian), with `Retry-After`. The
   operator gets the room's name at the first failed read (see «A room that does
   not read» in `docs/NODE-ADMIN-API.md`), and `GET /v1/health` reports
-  `room_reads` as `degraded`, with a count and no names.
+  `room_reads` as `degraded`, with a count and no names. The repair of the
+  room (`GET /v1/rooms/{room_id}/repair`, then `…/repair/preview` and
+  `…/repair/apply`, for the operator and the room's managers) is described in
+  «Repairing a room» in `docs/NODE-ADMIN-API.md`. A file whose rights a repair
+  lost answers the same 503 until a person opens it again
+  (`POST /v1/rooms/{room_id}/repair/release`); the operator lists them at
+  `GET /v1/admin/repairs`.
 
 The room's route needs a role in the room (403 otherwise) and lists what its
 graph cites plus what was brought into it (`asset_homes`), each file still
