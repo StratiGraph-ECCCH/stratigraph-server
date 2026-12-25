@@ -330,12 +330,29 @@ def _main(argv: List[str]) -> int:
     p.add_argument("--kind", choices=["acl", "homes", "both"], default="both")
     args = p.parse_args(argv)
     env = dict(os.environ)
+    # THE COMMAND LINE NEVER MOVES ANYTHING BY IMPORTING (MICRO-DTC7, measured
+    # in the rehearsal on a copy of the dev node's files): `asset_homes` and
+    # `ws` build their archives when they are imported, and with
+    # `EM_PERMISSIONS_STORE=postgres` that build IS the move. `migrate
+    # --dry-run` then copied the 8 146 homes before saying what it «would»
+    # copy. The archives this command reads are built below, explicitly: the
+    # process's own default is pinned to the files first.
+    os.environ[ENV] = FILES
     from . import documents as docs
     dsn = docs.dsn_from_env(env)
     if not dsn:
         print("EM_DOCUMENTS_* is not set: there is no database to move into.")
         return 2
     pool = docs.open_pool(dsn)
+    try:
+        return _run(args, env, pool)
+    finally:
+        # closed by us, not by the interpreter at shutdown (where psycopg_pool
+        # can no longer join its threads, and says so after the last line)
+        pool.close()
+
+
+def _run(args: Any, env: Dict[str, str], pool: Any) -> int:
     kinds = ["acl", "homes"] if args.kind == "both" else [args.kind]
     code = 0
     for kind in kinds:

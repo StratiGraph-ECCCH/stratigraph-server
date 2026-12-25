@@ -290,3 +290,35 @@ def test_a_refused_move_leaves_the_process_on_the_files_and_says_so(
     assert "move into Postgres was refused" in access.describe(store)
     assert PostgresAclStore(permissions_pg).ids() == []
     ps.FELL_BACK.clear()
+
+
+def test_the_command_line_dry_run_writes_nothing_even_with_postgres_chosen(
+        tmp_path, documents_dsn, permissions_pg):
+    """MICRO-DTC7, measured in the rehearsal: with `EM_PERMISSIONS_STORE=postgres`
+    the import of `asset_homes` built its archive — which IS the move — and
+    `migrate --dry-run` copied every home before saying what it would copy."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    _files_with_records(tmp_path)
+    repo = Path(__file__).resolve().parent.parent
+    env = {k: v for k, v in os.environ.items() if not k.startswith("EM_")}
+    checkout = repo.parent / "s3Dgraphy" / "src"
+    env.update({"EM_DOCUMENTS_DSN": documents_dsn,
+                "EM_SNAPSHOT_DIR": str(tmp_path / "snap"),
+                "EM_PERMISSIONS_STORE": "postgres",
+                "PYTHONPATH": os.pathsep.join(
+                    [str(checkout)] if checkout.is_dir() else [])})
+    done = subprocess.run([sys.executable, "-m", "app.permissions_store", "migrate",
+                           "--dry-run"], cwd=repo, env=env, capture_output=True,
+                          text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    said = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    assert [(s["kind"], s["records"], s["copied"], s["skipped"]) for s in said] == [
+        ("acl", 2, 0, None), ("homes", 2, 0, None)]
+    with permissions_pg.connection() as conn:
+        assert conn.execute("SELECT count(*) FROM room_acl").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM asset_home").fetchone()[0] == 0
+    assert "PythonFinalizationError" not in done.stderr, "the pool is closed by us"
