@@ -289,3 +289,12 @@ def permissions_pg(_permissions_pool):
         conn.execute("TRUNCATE room_acl, asset_home")
         conn.commit()
     return _permissions_pool
+
+
+# `digest_rights` (MICRO-DTC3) si costruisce al primo uso dall'ambiente: con
+# `EM_DOCUMENTS_*` sarebbe il Postgres vivo. Ogni prova ne ha una in memoria.
+@_pytest.fixture(autouse=True)
+def _una_fotografia_dei_diritti_sua(monkeypatch):
+    from app import digest_rights as _dr
+    monkeypatch.setattr(_dr, "PHOTO", _dr.InMemoryDigestRights())
+    yield

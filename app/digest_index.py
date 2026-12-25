@@ -101,6 +101,9 @@ class DigestIndex:
     def forget(self, room_id: str) -> None:
         with self._lock:
             self._by_room.pop(room_id, None)
+        # the room is gone (`DELETE /v1/rooms/{id}`): so is its photograph
+        from . import digest_rights
+        digest_rights.forget(room_id)
 
     def stats(self) -> Dict[str, Any]:
         with self._lock:
@@ -146,6 +149,11 @@ class DigestIndex:
                 return None
             with self._lock:
                 self._by_room[room_id] = (instance, revision, built)
+            # …and written down, with the revision it was read from
+            # (`digest_rights.py`, MICRO-DTC3): a photograph, never asked by
+            # the gate, and never a condition of this answer.
+            from . import digest_rights
+            digest_rights.photograph(room_id, revision, instance, built)
             return built
 
 

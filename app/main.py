@@ -594,6 +594,10 @@ class Health(BaseModel):
     #: the bytes came in through, and who brought them. It takes part in the
     #: gate, so it moved with the ACLs (MICRO-DTC3).
     asset_homes_store: str = "memory"
+    #: …and where the PHOTOGRAPH of the digest index is written
+    #: (`digest_rights.py`): what the graph says about each file, per room and
+    #: revision. A photograph: the gate never reads it.
+    digest_rights_store: str = "memory"
     #: and where the RESIDENT DTC CORPUS lives — the documentation the asset gate
     #: reads a licence and an embargo out of. An operator who reads "memory" knows
     #: the rights they declared die with the process.
@@ -1125,6 +1129,7 @@ def health() -> Health:
         asset_store=asset_describe(ASSET_STORE),
         acl_store=acl_describe(ACL_STORE),
         asset_homes_store=_homes_said(),
+        digest_rights_store=_rights_photo_said(),
         corpus_store=corpus_describe(CORPUS_STORE),
         room_store=room_describe(rooms().rooms_store),
         invite_store=invite_describe(INVITE_STORE),
@@ -1248,6 +1253,11 @@ def _homes_now() -> Any:
 def _homes_said() -> str:
     from . import asset_homes
     return asset_homes.describe(asset_homes.ASSET_HOMES)
+
+
+def _rights_photo_said() -> str:
+    from . import digest_rights
+    return digest_rights.describe(digest_rights.photo())
 
 
 def _probe_for(store: Any):
