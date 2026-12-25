@@ -151,13 +151,21 @@ def read_facts(raw: bytes) -> Dict[str, Any]:
 
 class _Index:
     """The interface. An entry is
-    `{digest, stamp_sha256, covers, members, raw, deposits: [{room, by, at, via}]}`,
+    `{digest, stamp_sha256, covers, members, raw,
+      deposits: [{room, by, at, via, origin_via}]}`,
     deposits oldest first; `stamps()` returns entries ordered by their FIRST
-    deposit, oldest first — the order `dtcstamp.sidecar_layout` reads."""
+    deposit, oldest first — the order `dtcstamp.sidecar_layout` reads.
+
+    `via` is the road the deposit came HERE by; `origin_via` the road it first
+    entered by, on whichever node (MICRO-DTC7): `upload`, `migration`, … — kept
+    as it is at every passage, and `None` when it is not known (a deposit
+    written before the column existed, or one from a node that does not send
+    it). Never inferred."""
 
     def put(self, digest: str, stamp_sha256: str, raw: bytes, *, covers: str,
             members: Sequence[str], room: str, by: str, via: str,
-            at: Optional[str] = None) -> Tuple[bool, bool]:  # pragma: no cover
+            at: Optional[str] = None,
+            origin_via: Optional[str] = None) -> Tuple[bool, bool]:  # pragma: no cover
         raise NotImplementedError
 
     def stamps(self, digest: str) -> List[Dict[str, Any]]:  # pragma: no cover
@@ -187,6 +195,12 @@ class _Index:
                     None)
 
 
+def _with_origin(deposit: Dict[str, Any]) -> Dict[str, Any]:
+    """A deposit as it reads: one written before `origin_via` existed has it
+    `None` — not known, and not inferred from `via` (MICRO-DTC7)."""
+    return {**deposit, "origin_via": deposit.get("origin_via") or None}
+
+
 def _ordered(entries: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out = []
     for e in entries:
@@ -206,9 +220,10 @@ class InMemoryStampIndex(_Index):
         self._lock = threading.RLock()
 
     def put(self, digest, stamp_sha256, raw, *, covers, members, room, by, via,
-            at=None):
+            at=None, origin_via=None):
         key = (digest, stamp_sha256)
-        deposit = {"room": room, "by": by or "", "at": at or _now(), "via": via}
+        deposit = {"room": room, "by": by or "", "at": at or _now(), "via": via,
+                   "origin_via": origin_via or None}
         with self._lock:
             entry = self._stamps.get(key)
             new_stamp = entry is None
@@ -289,8 +304,9 @@ class DirectoryStampIndex(_Index):
             return default
 
     def put(self, digest, stamp_sha256, raw, *, covers, members, room, by, via,
-            at=None):
-        deposit = {"room": room, "by": by or "", "at": at or _now(), "via": via}
+            at=None, origin_via=None):
+        deposit = {"room": room, "by": by or "", "at": at or _now(), "via": via,
+                   "origin_via": origin_via or None}
         folder = self._dir(digest)
         with self._lock:
             body = folder / f"{stamp_sha256}.stamp"
@@ -325,7 +341,8 @@ class DirectoryStampIndex(_Index):
         return {"digest": digest, "stamp_sha256": stamp_sha256,
                 "covers": meta.get("covers") or ARTIFACT,
                 "members": list(meta.get("members") or []),
-                "raw": raw, "deposits": list(meta.get("deposits") or [])}
+                "raw": raw, "deposits": [_with_origin(d) for d in meta.get("deposits") or []
+                                         if isinstance(d, dict)]}
 
     def stamps(self, digest):
         folder = self._dir(digest)
@@ -392,9 +409,13 @@ CREATE TABLE IF NOT EXISTS dtc_stamp_deposit (
     deposited_by  text NOT NULL,
     deposited_at  timestamptz NOT NULL DEFAULT now(),
     via           text NOT NULL,
+    origin_via    text,
     PRIMARY KEY (digest, stamp_sha256, room_id, deposited_by),
     FOREIGN KEY (digest, stamp_sha256) REFERENCES dtc_stamp
 );
+-- MICRO-DTC7 · the road a deposit FIRST came by. Added to a table that
+-- already exists without touching a row: NULL is «not known», never invented.
+ALTER TABLE dtc_stamp_deposit ADD COLUMN IF NOT EXISTS origin_via text;
 
 CREATE TABLE IF NOT EXISTS dtc_description (
     digest      text NOT NULL,
@@ -425,7 +446,7 @@ class PostgresStampIndex(_Index):
         return self._pool
 
     def put(self, digest, stamp_sha256, raw, *, covers, members, room, by, via,
-            at=None):
+            at=None, origin_via=None):
         import psycopg  # type: ignore
 
         with self._pool.connection() as conn:
@@ -445,15 +466,15 @@ class PostgresStampIndex(_Index):
             if at:
                 cur = conn.execute(
                     "INSERT INTO dtc_stamp_deposit (digest, stamp_sha256, room_id, "
-                    "deposited_by, deposited_at, via) VALUES (%s,%s,%s,%s,%s,%s) "
-                    "ON CONFLICT DO NOTHING",
-                    (digest, stamp_sha256, room, by or "", at, via))
+                    "deposited_by, deposited_at, via, origin_via) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                    (digest, stamp_sha256, room, by or "", at, via, origin_via or None))
             else:
                 cur = conn.execute(
                     "INSERT INTO dtc_stamp_deposit (digest, stamp_sha256, room_id, "
-                    "deposited_by, via) VALUES (%s,%s,%s,%s,%s) "
+                    "deposited_by, via, origin_via) VALUES (%s,%s,%s,%s,%s,%s) "
                     "ON CONFLICT DO NOTHING",
-                    (digest, stamp_sha256, room, by or "", via))
+                    (digest, stamp_sha256, room, by or "", via, origin_via or None))
             new_deposit = cur.rowcount == 1
             conn.commit()
         return new_stamp, new_deposit
@@ -467,7 +488,7 @@ class PostgresStampIndex(_Index):
             out = []
             for digest, sha, covers, raw, members in rows:
                 deps = conn.execute(
-                    "SELECT room_id, deposited_by, deposited_at, via "
+                    "SELECT room_id, deposited_by, deposited_at, via, origin_via "
                     "FROM dtc_stamp_deposit WHERE digest = %s AND stamp_sha256 = %s "
                     "ORDER BY deposited_at", (digest, sha)).fetchall()
                 out.append({
@@ -479,7 +500,8 @@ class PostgresStampIndex(_Index):
                     "deposits": [{"room": r, "by": b,
                                   "at": a.astimezone(timezone.utc).replace(microsecond=0)
                                   .isoformat().replace("+00:00", "Z"),
-                                  "via": v} for r, b, a, v in deps]})
+                                  "via": v, "origin_via": o or None}
+                                 for r, b, a, v, o in deps]})
             conn.rollback()
         return _ordered(out)
 
@@ -569,10 +591,26 @@ def index() -> _Index:
 
 # ── the two verbs ────────────────────────────────────────────────────────────
 
+#: `dissolve`'s default for `origin_via`: a deposit made ON this node first
+#: came by the road it came here by
+SAME_ROAD = object()
+
+
+def origin_of(via: str) -> Optional[str]:
+    """The origin of a deposit whose road is `via`, when only `via` is known:
+    the road itself for a local one, «not known» for one that came from a peer
+    (`sync:<node>`) — the peer's own origin is not guessed (MICRO-DTC7)."""
+    return None if str(via or "").startswith("sync:") else (via or None)
+
+
 def dissolve(raw: bytes, *, room: str, who: Optional[str], via: str,
-             expect: Optional[str] = None, at: Optional[str] = None
-             ) -> Dict[str, Any]:
+             expect: Optional[str] = None, at: Optional[str] = None,
+             origin_via: Any = SAME_ROAD) -> Dict[str, Any]:
     """A stamp's bytes into the index, as they are.
+
+    `origin_via` (MICRO-DTC7): the road the deposit FIRST came by. Left out, it
+    is `origin_of(via)` — the road itself for a local deposit; a delivery from
+    a peer passes what the peer said, or `None` («not known»).
 
     `expect` is the digest the caller's path names: a stamp is filed against
     the object it names, never the one a URL names. Returns
@@ -592,7 +630,8 @@ def dissolve(raw: bytes, *, room: str, who: Optional[str], via: str,
     stamp_sha = sha256_of(raw)
     created, deposited = index().put(
         facts["digest"], stamp_sha, raw, covers=facts["covers"],
-        members=facts["members"], room=room, by=who or "", via=via, at=at)
+        members=facts["members"], room=room, by=who or "", via=via, at=at,
+        origin_via=(origin_of(via) if origin_via is SAME_ROAD else (origin_via or None)))
     try:                                   # the derived index of the files hears it
         from . import files_index
         files_index.touch(files_index.STAMPS, facts["digest"])

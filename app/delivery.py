@@ -266,8 +266,11 @@ def stamp_record(entry: Dict[str, Any]) -> Dict[str, Any]:
             "stamp_sha256": entry["stamp_sha256"],
             "covers": entry.get("covers") or "artifact",
             "raw": base64.b64encode(bytes(entry["raw"])).decode("ascii"),
+            # `origin_via` (MICRO-DTC7): the road the deposit FIRST came by,
+            # passed on as it is — `None` when this node does not know it
             "deposits": [{"room": d.get("room") or "", "by": d.get("by") or "",
-                          "at": d.get("at") or "", "via": d.get("via") or ""}
+                          "at": d.get("at") or "", "via": d.get("via") or "",
+                          "origin_via": d.get("origin_via") or None}
                          for d in entry.get("deposits") or []]}
 
 
@@ -304,6 +307,8 @@ def receive_stamps(records: Any, words: Any, *, sender: str,
     che non sono il digest della busta. Ogni deposito d'origine diventa un
     deposito qui (stessa stanza, stessa persona, stesso momento), con la strada
     `sync:<nodo>`. Un timbro senza depositi prende la stanza della busta.
+    La strada d'origine (`origin_via`, MICRO-DTC7) si conserva com'è arrivata;
+    un pari che non la manda (un nodo di prima) dà «non nota», mai inventata.
     → `{stamps, created, deposits_added, words_added}`.
     """
     import base64
@@ -344,7 +349,8 @@ def receive_stamps(records: Any, words: Any, *, sender: str,
         for d in deposits or [{"room": room, "by": "", "at": None}]:
             got = stamp_index.dissolve(raw, room=str(d.get("room") or room or ""),
                                        who=str(d.get("by") or ""), via=via,
-                                       expect=digest, at=(str(d.get("at") or "") or None))
+                                       expect=digest, at=(str(d.get("at") or "") or None),
+                                       origin_via=(str(d.get("origin_via") or "") or None))
             created = created or bool(got["created"])
             out["deposits_added"] += int(bool(got["deposited"]))
         out["created"] += int(created)

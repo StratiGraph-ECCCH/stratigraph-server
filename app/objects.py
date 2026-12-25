@@ -120,7 +120,8 @@ class ObjectStory(BaseModel):
     #: one most recently deposited. A place, not a verdict — read `stamps`.
     stamp_ref: Optional[str] = None
     #: EVERY stamp this node keeps for these bytes, oldest deposit first:
-    #: `{stamp_ref, covers, deposits: [{room, by, at, via}], address}`
+    #: `{stamp_ref, covers, deposits: [{room, by, at, via, origin_via}], address}`
+    #: (`origin_via`: the road a deposit FIRST came by, null when not known)
     stamps: List[Dict[str, Any]] = Field(default_factory=list)
     #: whether they say the same thing (`dtcstamp.compare_stamps`); null with
     #: fewer than two. Two that disagree both stay: nothing chooses.

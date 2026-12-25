@@ -248,9 +248,13 @@ def test_a_stamp_from_a_peer_keeps_its_deposits_on_the_three_archives(index):
     assert got == {"stamps": 1, "created": 1, "deposits_added": 2, "words_added": 1}
     (back,) = si.rehydrate(REF)
     assert back["raw"] == raw
+    # a peer that does not send `origin_via` (a node from before MICRO-DTC7):
+    # the origin is «not known», never guessed from its `via`
     assert back["deposits"] == [
-        {"room": "scavo", "by": "anna", "at": "2026-12-20T10:00:00Z", "via": "sync:campo"},
-        {"room": "altra", "by": "carla", "at": "2026-12-21T09:30:00Z", "via": "sync:campo"}]
+        {"room": "scavo", "by": "anna", "at": "2026-12-20T10:00:00Z", "via": "sync:campo",
+         "origin_via": None},
+        {"room": "altra", "by": "carla", "at": "2026-12-21T09:30:00Z", "via": "sync:campo",
+         "origin_via": None}]
     assert si.held([[D, back["stamp_sha256"]], [D, "0" * 64]]) == [
         {"digest": D, "stamp_sha256": back["stamp_sha256"],
          "deposits": [["altra", "carla"], ["scavo", "anna"]]}]
@@ -258,3 +262,84 @@ def test_a_stamp_from_a_peer_keeps_its_deposits_on_the_three_archives(index):
     assert again == {"stamps": 1, "created": 0, "deposits_added": 0, "words_added": 0}
     (story,) = si.index().descriptions(D)
     assert story["arrived_via"] == "sync:campo" and story["after"]["description"] == "D"
+
+
+# ── MICRO-DTC7 · the road a deposit FIRST came by (`origin_via`) ─────────────
+
+def test_a_local_deposit_s_origin_is_its_road_on_the_three_archives(index):
+    si.dissolve(SPELLINGS[0], room="scavo", who="anna", via="upload")
+    si.dissolve(SPELLINGS[0], room="altra", who="carla", via="migration")
+    (back,) = si.rehydrate(REF)
+    assert sorted((d["via"], d["origin_via"]) for d in back["deposits"]) == [
+        ("migration", "migration"), ("upload", "upload")]
+
+
+def test_the_origin_is_kept_at_every_passage_on_the_three_archives(index):
+    import base64
+
+    from app import delivery
+
+    raw = SPELLINGS[1]
+    rec = {"digest": REF, "stamp_sha256": hashlib.sha256(raw).hexdigest(),
+           "covers": "artifact", "raw": base64.b64encode(raw).decode(),
+           "deposits": [{"room": "scavo", "by": "anna", "at": "2026-12-20T10:00:00Z",
+                         "via": "sync:campo", "origin_via": "upload"},
+                        {"room": "altra", "by": "carla", "at": "2026-12-21T09:30:00Z",
+                         "via": "sync:campo", "origin_via": None}]}
+    delivery.receive_stamps([rec], {}, sender="centro", room="scavo")
+    (back,) = si.rehydrate(REF)
+    assert [(d["via"], d["origin_via"]) for d in back["deposits"]] == [
+        ("sync:centro", "upload"), ("sync:centro", None)], "kept, and «not known» stays so"
+    # …and it leaves again as it is
+    out = delivery.stamp_record(back)
+    assert [d["origin_via"] for d in out["deposits"]] == ["upload", None]
+
+
+def test_a_deposit_written_before_the_column_reads_not_known_on_disk(tmp_path):
+    made = si.DirectoryStampIndex(tmp_path / "stamps")
+    made.put(D, hashlib.sha256(SPELLINGS[0]).hexdigest(), SPELLINGS[0], covers="artifact",
+             members=[], room="scavo", by="anna", via="upload")
+    meta_path = next((tmp_path / "stamps").glob("??/*/*.json"))
+    meta = json.loads(meta_path.read_text("utf-8"))
+    for d in meta["deposits"]:
+        d.pop("origin_via")                 # as a deposit of DTC5 was written
+    meta_path.write_text(json.dumps(meta), "utf-8")
+    (entry,) = made.stamps(D)
+    assert entry["deposits"][0]["via"] == "upload"
+    assert entry["deposits"][0]["origin_via"] is None, "not known, not inferred"
+
+
+def test_the_migration_of_the_table_loses_nothing(documents_dsn):
+    """A `dtc_stamp_deposit` without the column (as DTC5 made it), with a row:
+    the index built on it adds the column, keeps the row, and the row's origin
+    is «not known»."""
+    from app import documents as docs
+
+    pool = docs.open_pool(documents_dsn)
+    try:
+        si.PostgresStampIndex(pool)
+        sha = hashlib.sha256(SPELLINGS[0]).hexdigest()
+        with pool.connection() as conn:
+            conn.execute("TRUNCATE dtc_stamp_deposit, dtc_stamp, dtc_description")
+            conn.execute("ALTER TABLE dtc_stamp_deposit DROP COLUMN origin_via")
+            conn.execute("INSERT INTO dtc_stamp (digest, covers, stamp_sha256, raw) "
+                         "VALUES (%s, 'artifact', %s, %s)", (D, sha, SPELLINGS[0]))
+            conn.execute("INSERT INTO dtc_stamp_deposit (digest, stamp_sha256, room_id, "
+                         "deposited_by, deposited_at, via) VALUES "
+                         "(%s, %s, 'scavo', 'anna', '2026-12-20T10:00:00Z', 'upload')",
+                         (D, sha))
+            conn.commit()
+        again = si.PostgresStampIndex(pool)
+        (entry,) = again.stamps(D)
+        assert entry["raw"] == SPELLINGS[0]
+        assert entry["deposits"] == [{"room": "scavo", "by": "anna",
+                                      "at": "2026-12-20T10:00:00Z", "via": "upload",
+                                      "origin_via": None}]
+        again.put(D, sha, SPELLINGS[0], covers="artifact", members=[], room="altra",
+                  by="carla", via="upload", origin_via="upload")
+        assert [d["origin_via"] for d in again.stamps(D)[0]["deposits"]] == [None, "upload"]
+    finally:
+        with pool.connection() as conn:
+            conn.execute("TRUNCATE dtc_stamp_deposit, dtc_stamp, dtc_description")
+            conn.commit()
+        pool.close()

@@ -220,7 +220,9 @@ def test_campo_centro_e_ritorno_byte_identici_e_i_depositi_d_origine(due, monkey
     arrivati = centro.timbri(ref)
     assert len(arrivati) == 1 and arrivati[0]["raw"] == raw, "i byte, non una riscrittura"
     (dep,) = arrivati[0]["deposits"]
-    assert dep == {"room": STANZA, "by": ANNA, "at": DEPOSITATO, "via": "sync:campo"}
+    # MICRO-DTC7: e la strada d'origine, conservata
+    assert dep == {"room": STANZA, "by": ANNA, "at": DEPOSITATO, "via": "sync:campo",
+                   "origin_via": "upload"}
 
     # l'ordine: i timbri partono PRIMA dei byte, il registro dopo
     percorsi = [p for _n, p, _k in rete.chiamate]
@@ -246,7 +248,9 @@ def test_campo_centro_e_ritorno_byte_identici_e_i_depositi_d_origine(due, monkey
     (al_terzo,) = terzo.timbri(ref)
     assert al_terzo["raw"] == raw
     assert al_terzo["deposits"] == [{"room": STANZA, "by": ANNA, "at": DEPOSITATO,
-                                     "via": "sync:centro"}]
+                                     "via": "sync:centro", "origin_via": "upload"}]
+    # …e al ritorno il campo tiene la sua, com'era
+    assert tornato["deposits"][0]["via"] == tornato["deposits"][0]["origin_via"] == "upload"
 
 
 def test_rifare_la_consegna_non_aggiunge_niente_e_un_deposito_nuovo_viaggia(due):
