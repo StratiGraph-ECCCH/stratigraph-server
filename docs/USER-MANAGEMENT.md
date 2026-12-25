@@ -191,7 +191,7 @@ Making yourself an operator on the dev stack (it ships with one already):
 
 ```yaml
 # dev-stack/docker-compose.dev.yml → StratiGraph Server → environment
-EM_OPERATORS: "${DEV_OPERATOR_ORCID:-0000-0002-1825-0097}"
+EM_OPERATORS: "${DEV_OPERATOR_ORCID:-0000-0000-0000-001X}"
 ```
 
 ```bash

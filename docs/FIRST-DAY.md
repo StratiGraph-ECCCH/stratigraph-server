@@ -30,11 +30,12 @@ over it.
   wants her to read the study, not to write in it.
 
 On the dev stack they sign in with three accounts of the development realm:
-Giulia is `dev` (iD `0000-0002-1825-0097`, the iD ORCID itself uses in its
-documentation), Tommaso is `editor2` (`0000-0003-2222-2221`), Hanna is
-`outsider` (`0000-0003-3333-3330`). The two last iDs have a valid check digit
-and belong to nobody. That is why, in the answers below, the `name` the token
-carries is the realm's (`Test editor A`, `Editor Due`, `Outsider Nessuno`) and not
+Giulia is `dev` (iD `0000-0000-0000-001X`), Tommaso is `editor2`
+(`0000-0000-0000-0036`), Hanna is `outsider` (`0000-0000-0000-0044`). All
+three iDs have a valid check digit, belong to the block ORCID does not issue,
+and so belong to nobody (E.D., 25 Dec 2026: a test identity points at no real
+person, and says of itself that it is one). That is why, in the answers below, the `name` the token
+carries is the realm's (`Test editor A`, `Test person C`, `Test outsider D`) and not
 theirs: the node shows the name the identity provider gives it.
 
 `$NODE` is `https://em.localhost:8443/em`; `$GIULIA`, `$TOMMASO` and `$HANNA`
@@ -47,7 +48,7 @@ Three settings decide the first day, and none of them is in the console:
 | setting | on this node | what it means on day one |
 |---|---|---|
 | `EM_NODE_KIND` | `institutional` | the node refuses test people whatever else says so, and gives no field passwords: its people sign in with ORCID |
-| `EM_OPERATORS` | `0000-0002-1825-0097` | Giulia is an operator because the deployment says so; the alternative is the realm role `em-operator` |
+| `EM_OPERATORS` | `0000-0000-0000-001X` | Giulia is an operator because the deployment says so; the alternative is the realm role `em-operator` |
 | `EM_CREATE_POLICY` | `editors` (the default) | a person starts as a *user*: creating a room needs the node editor profile (`creator`) or an operator (`super`) |
 
 The node says what it was told:
@@ -125,7 +126,7 @@ curl -s -H "Authorization: Bearer $GIULIA" $NODE/v1/admin/whoami
 ```
 
 ```json
-{"operator": true, "orcid": "0000-0002-1825-0097",
+{"operator": true, "orcid": "0000-0000-0000-001X",
  "capability": "realm role «em-operator» or 1 allow-listed ORCID(s)", "auth": "keycloak"}
 ```
 
@@ -166,8 +167,8 @@ and she cannot change her own profile, or take herself off the node:
 {"detail": "you cannot take yourself off the node"}
 ```
 
-(`PUT /v1/admin/people/0000-0002-1825-0097` with `{"profile": "user"}` → `403`;
-`DELETE /v1/admin/people/0000-0002-1825-0097` → `403`.)
+(`PUT /v1/admin/people/0000-0000-0000-001X` with `{"profile": "user"}` → `403`;
+`DELETE /v1/admin/people/0000-0000-0000-001X` → `403`.)
 
 ## 2 · Who may create a room on day one
 
@@ -179,7 +180,7 @@ curl -s -H "Authorization: Bearer $TOMMASO" $NODE/v1/whoami
 ```
 
 ```json
-{"orcid": "0000-0003-2222-2221", "name": "Editor Due", "enforcing": true,
+{"orcid": "0000-0000-0000-0036", "name": "Test person C", "enforcing": true,
  "auth_mode": "node_password", "attested_by": "em.localhost:8443",
  "accredited": true, "profile": "user", "may_create": false}
 ```
@@ -208,9 +209,9 @@ curl -s -X POST -H "Authorization: Bearer $GIULIA" -H "Content-Type: application
 
 ```json
 {"room_id": "podere-sette-2026", "title": "Podere Sette — Area 2, campagna 2026",
- "container_refs": ["podere-sette-2026"], "created_by": "0000-0002-1825-0097",
+ "container_refs": ["podere-sette-2026"], "created_by": "0000-0000-0000-001X",
  "created_at": "2026-11-19T05:54:52Z", "implicit": false,
- "owner": "0000-0002-1825-0097", "members": [], "your_role": "owner",
+ "owner": "0000-0000-0000-001X", "members": [], "your_role": "owner",
  "missing_refs": ["podere-sette-2026"], "born_with": [], "…": "(abridged)"}
 ```
 
@@ -220,21 +221,21 @@ the room:
 
 ```bash
 curl -s -X PUT -H "Authorization: Bearer $GIULIA" -H "Content-Type: application/json" \
-  -d '{"name": "Tommaso Riva", "profile": "user"}' $NODE/v1/admin/people/0000-0003-2222-2221
+  -d '{"name": "Tommaso Riva", "profile": "user"}' $NODE/v1/admin/people/0000-0000-0000-0036
 curl -s -X PUT -H "Authorization: Bearer $GIULIA" -H "Content-Type: application/json" \
-  -d '{"role": "editor"}' $NODE/v1/rooms/podere-sette-2026/members/0000-0003-2222-2221
+  -d '{"role": "editor"}' $NODE/v1/rooms/podere-sette-2026/members/0000-0000-0000-0036
 ```
 
 ```json
-{"room": "podere-sette-2026", "owner": "0000-0002-1825-0097",
- "members": [{"orcid": "0000-0003-2222-2221", "role": "editor"}], "groups": [], "your_role": "owner"}
+{"room": "podere-sette-2026", "owner": "0000-0000-0000-001X",
+ "members": [{"orcid": "0000-0000-0000-0036", "role": "editor"}], "groups": [], "your_role": "owner"}
 ```
 
 The first answer, the person's card, ends with a note that matters on a real
 node:
 
 ```json
-"notes": ["Keycloak: 0000-0003-2222-2221 is already carried by the user «editor2»: one user per ORCID"]
+"notes": ["Keycloak: 0000-0000-0000-0036 is already carried by the user «editor2»: one user per ORCID"]
 ```
 
 That note is the dev realm speaking, not the node failing: the console looks
@@ -298,12 +299,12 @@ room for his own thesis survey:
 
 ```bash
 curl -s -X PUT -H "Authorization: Bearer $GIULIA" -H "Content-Type: application/json" \
-  -d '{"profile": "creator"}' $NODE/v1/admin/people/0000-0003-2222-2221
+  -d '{"profile": "creator"}' $NODE/v1/admin/people/0000-0000-0000-0036
 curl -s -H "Authorization: Bearer $TOMMASO" $NODE/v1/whoami
 ```
 
 ```json
-{"orcid": "0000-0003-2222-2221", "profile": "creator", "may_create": true, "…": "(abridged)"}
+{"orcid": "0000-0000-0000-0036", "profile": "creator", "may_create": true, "…": "(abridged)"}
 ```
 
 ## 4 · The invitation, and what Hanna sees before she has a room
@@ -318,7 +319,7 @@ curl -s -X POST -H "Authorization: Bearer $GIULIA" -H "Content-Type: application
 
 ```json
 {"token_id": "51412ed823242533", "room_id": "podere-sette-2026", "role": "viewer",
- "state": "live", "created_by": "0000-0002-1825-0097", "created_at": "2026-11-19T05:54:52Z",
+ "state": "live", "created_by": "0000-0000-0000-001X", "created_at": "2026-11-19T05:54:52Z",
  "expires_at": 1795672492, "max_uses": 1, "uses": 0, "revoked_at": null, "accepted_by": [],
  "token": "51412ed823242533.lGqPx…"}
 ```
@@ -343,8 +344,8 @@ tells her, asked one door at a time:
 
 | she asks | the node answers |
 |---|---|
-| `GET /v1/whoami` | `200` `{"orcid": "0000-0003-3333-3330", "name": "Outsider Nessuno", "enforcing": true, "auth_mode": "node_password", "attested_by": "em.localhost:8443", "accredited": false, "profile": "user", "may_create": false}` |
-| `GET /v1/admin/whoami` | `200` `{"operator": false, "orcid": "0000-0003-3333-3330", "capability": "realm role «em-operator» or 1 allow-listed ORCID(s)", "auth": "keycloak"}` |
+| `GET /v1/whoami` | `200` `{"orcid": "0000-0000-0000-0044", "name": "Test outsider D", "enforcing": true, "auth_mode": "node_password", "attested_by": "em.localhost:8443", "accredited": false, "profile": "user", "may_create": false}` |
+| `GET /v1/admin/whoami` | `200` `{"operator": false, "orcid": "0000-0000-0000-0044", "capability": "realm role «em-operator» or 1 allow-listed ORCID(s)", "auth": "keycloak"}` |
 | `GET /v1/rooms` | `200` `[]` |
 | `GET /v1/rooms/podere-sette-2026` | `403` *not a member of this room* |
 | `GET /v1/rooms/podere-sette-2026/document` | `403` *not a member of this room* |
@@ -385,7 +386,7 @@ The link was for one use, and it says so the second time:
 
 Now `GET /v1/rooms` lists the room with `"your_role": "viewer"`, and the
 document opens with `"role": "viewer", "can_write": false` and Tommaso's US1 in
-it, signed `created_by: 0000-0003-2222-2221`. If she tries to change it:
+it, signed `created_by: 0000-0000-0000-0036`. If she tries to change it:
 
 ```json
 {"detail": "writing operations into this room needs editor or above: it changes the graph everybody else is reading"}
@@ -396,11 +397,11 @@ it, signed `created_by: 0000-0003-2222-2221`. If she tries to change it:
 There are two different acts, and they are kept apart.
 
 **Out of a room.** At the end of the study Giulia takes Hanna out of
-`podere-sette-2026` (`DELETE /v1/rooms/podere-sette-2026/members/0000-0003-3333-3330`):
+`podere-sette-2026` (`DELETE /v1/rooms/podere-sette-2026/members/0000-0000-0000-0044`):
 
 ```json
-{"room": "podere-sette-2026", "owner": "0000-0002-1825-0097",
- "members": [{"orcid": "0000-0003-2222-2221", "role": "editor"}], "groups": [], "your_role": "owner"}
+{"room": "podere-sette-2026", "owner": "0000-0000-0000-001X",
+ "members": [{"orcid": "0000-0000-0000-0036", "role": "editor"}], "groups": [], "your_role": "owner"}
 ```
 
 It takes effect at the next request: Hanna's document, a moment later, is
@@ -437,7 +438,7 @@ the account again: *«Keycloak account up to date»*, `"enabled": true`.
 The deployment's operator cannot be taken off from the console at all, not
 even by another super-administrator. Measured at 06:19 UTC with Tommaso made
 `super` for the purpose (and put back to `user` right after):
-`DELETE /v1/admin/people/0000-0002-1825-0097` → `409` *this person is an
+`DELETE /v1/admin/people/0000-0000-0000-001X` → `409` *this person is an
 operator named by the deployment (EM_OPERATORS): they leave the node there, not
 in the console*; `PUT` with `{"profile": "user"}` → `409` *this person's
 profile is set by the deployment (EM_OPERATORS or a realm role) and is changed

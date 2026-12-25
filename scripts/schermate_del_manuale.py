@@ -93,8 +93,8 @@ def pagine_del_nodo(tmp: pathlib.Path, quali: set) -> None:
                 "title": "Podere Sette — Area 2, campaign 2026"})
         _chiedi(base, "POST", "/v1/rooms", {"room_id": "villa-dei-gelsi-2025",
                 "title": "Villa dei Gelsi — survey 2025"})
-        for orcid, role in (("0000-0003-1111-1112", "editor"),
-                            ("0000-0003-2222-2221", "viewer")):
+        for orcid, role in (("0000-0000-0000-0028", "editor"),
+                            ("0000-0000-0000-0036", "viewer")):
             _chiedi(base, "PUT", f"/v1/rooms/{ROOM}/members/{orcid}", {"role": role})
         for pagina, nome in (("porta", "node-door"), ("casa", "your-rooms"),
                              ("stanza", "room-people-and-sharing")):

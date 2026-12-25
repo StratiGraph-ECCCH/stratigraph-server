@@ -22,10 +22,10 @@ accredited:
     name: Test editor A
     profile: super
   # the two editors of the room-signature proofs (realm users editor, editor2)
-  - orcid: 0000-0003-1111-1112
-    name: Editor Uno
+  - orcid: 0000-0000-0000-0028
+    name: Test editor B
     profile: editor
     groups: [Squadra di prova]
-  - orcid: 0000-0003-2222-2221
-    name: Editor Due
+  - orcid: 0000-0000-0000-0036
+    name: Test person C
     groups: [Squadra di prova]

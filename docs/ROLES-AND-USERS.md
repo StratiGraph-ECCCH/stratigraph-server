@@ -61,11 +61,11 @@ accredited:
   - orcid: 0000-0002-1825-0097
     name: First Manager
     profile: super            # manages the node
-  - orcid: 0000-0003-1111-1112
+  - orcid: 0000-0000-0000-0028
     name: First Editor
     profile: editor           # creates rooms and teams
     groups: [Excavation team, Restoration]
-  - orcid: 0000-0003-2222-2221
+  - orcid: 0000-0000-0000-0036
     name: First Archaeologist
     groups: [Excavation team] # no profile: a user
 ```

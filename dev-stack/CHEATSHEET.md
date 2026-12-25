@@ -143,7 +143,7 @@ presented to no other (the compose maps the public `…/em` to the internal
 
 **What `EM_STRATIFIELD_TOKEN` still does.** It seats the **node** — a headless
 service with no person behind it — in `EM_STRATIFIELD_ROOM`. Measured on 12 October:
-with it in the environment the presence shows the node (e.g. «Editor Uno»), but a
+with it in the environment the presence shows the node (e.g. «Test editor B»), but a
 card filed from a browser **without** the person's token and the two headers is
 refused with *«Non posso scrivere senza sapere chi sei: serve un'identità
 verificata.»* The node's token is the node's presence, not a signature for the

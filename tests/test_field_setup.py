@@ -62,12 +62,12 @@ def test_un_nodo_nuovo_riceve_i_suoi_segreti_e_il_suo_gestore(here, capsys):
 def test_rilanciarlo_non_rompe_un_nodo_che_funziona(here):
     fs.main(["--orcid", ME, "--name", "A B", "--host", "h.local", "--no-autostart"], here=here, volume_check=lambda v: False)
     before = _env(here)
-    fs.main(["--orcid", "0000-0003-1111-1112", "--name", "C D", "--host", "h.local", "--no-autostart"], here=here, volume_check=lambda v: False)
+    fs.main(["--orcid", "0000-0000-0000-0028", "--name", "C D", "--host", "h.local", "--no-autostart"], here=here, volume_check=lambda v: False)
     after = _env(here)
     for key in fs.DEV_DEFAULTS:
         assert before[key] == after[key]
     listed = yaml.safe_load((here / "accredited.field.yaml").read_text())["accredited"]
-    assert [p["orcid"] for p in listed] == [ME, "0000-0003-1111-1112"]
+    assert [p["orcid"] for p in listed] == [ME, "0000-0000-0000-0028"]
 
 
 def test_dati_che_esistono_gia_tengono_il_loro_segreto(here):

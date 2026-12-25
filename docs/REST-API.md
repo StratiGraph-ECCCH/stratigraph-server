@@ -144,12 +144,12 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
       "field": "description",
       "reason": "newer",
       "winner": {
-        "by": "0000-0003-2222-2221",
+        "by": "0000-0000-0000-0036",
         "at": "2026-10-17T08:21:57.299Z",
         "side": "op"
       },
       "loser": {
-        "by": "0000-0003-1111-1112",
+        "by": "0000-0000-0000-0028",
         "at": "2026-10-17T08:21:56Z",
         "side": "state"
       },
@@ -194,7 +194,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
         "field": "description",
         "value": "Piano in cocciopesto, lacunoso a sud.",
         "ts": "2026-10-17T08:21:57.299Z",
-        "author": "0000-0003-2222-2221",
+        "author": "0000-0000-0000-0036",
         "auth": {
           "mode": "node_password",
           "attested_by": "em.localhost:8443"
@@ -289,7 +289,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
   "durable": true,
   "operations": 1,
   "by_author": {
-    "0000-0003-2222-2221": 1
+    "0000-0000-0000-0036": 1
   },
   "by_verb": {
     "update_field": 1
@@ -306,7 +306,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
         }
       ],
       "authors": [
-        "0000-0003-2222-2221"
+        "0000-0000-0000-0036"
       ],
       "first_at": "2026-10-17T08:21:57.299Z",
       "last_at": "2026-10-17T08:21:57.299Z"
@@ -340,7 +340,7 @@ knows a person's name, `people` puts it beside their iD.
 {
   "detail": true,
   "names_are_current": true,
-  "people": { "0000-0003-2222-2221": "Enzo Cocca" },
+  "people": { "0000-0000-0000-0036": "Test person C" },
   "units": [
     {
       "id": "019f8043-…-fc24", "name": "US 1", "node_type": "US",
@@ -395,7 +395,7 @@ client never sits), is `GET …/who?since=<instant>`:
   "seated": [],
   "wrote_recently": [
     {
-      "author": "0000-0003-2222-2221",
+      "author": "0000-0000-0000-0036",
       "last_at": "2026-10-17T08:21:57Z",
       "nodes_touched": 1,
       "seated": false

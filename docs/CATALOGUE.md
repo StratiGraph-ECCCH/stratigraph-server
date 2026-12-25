@@ -142,7 +142,7 @@ curl -s "https://em.localhost:8443/catalog/twins?q=portico"
 ```text
 sources: this catalogue — ok, 1 · StratiGraph collaborative cloud — not_configured
 twin:    Portico di Saggio B · HDT   2 studies
-         custodians: Tizia Caia, Emanuel Demetrescu (0000-0002-1825-0097)
+         custodians: Tizia Caia, Emanuel Demetrescu (0000-0002-5065-7970)
 untwinned: 8
 ```
 
