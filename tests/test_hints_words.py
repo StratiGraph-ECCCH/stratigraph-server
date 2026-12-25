@@ -314,3 +314,98 @@ def test_on_the_depositors_disk_seen_and_from_stay_and_the_stamp_too(
     words = S.current_words(json.loads(STAMP), local)
     assert (words["title"], words["title_from"]) == ("Dal nodo", "hints")
     assert inside["nord.png.stamp.json"] == (tmp_path / "nord.png.stamp.json").read_bytes()
+
+
+# ── MICRO-DTC7, point 3 · the author's words, without a role in the room ─────
+
+ELIO = "0000-0002-3843-3472"        # in no room, author of nothing
+
+
+def _by_dario(client):
+    """CARLA deposits a file whose declared author is DARIO, who has no role
+    in `scavo` (nor anywhere)."""
+    body = record(who={"author": "Dario", "author_orcid": DARIO},
+                  object={"name": "Pòdere nord", "media_type": "image/png"})
+    made = deposit_with_stamp(client, body, STAMP)
+    assert made.status_code == 200, made.text
+
+
+def _words_only(client, hints: bytes, *, more=()):
+    files = [("dtc", (None, json.dumps(record(object={"sha256": REF})), "application/json")),
+             *more,
+             ("hints", ("nord.png.hints.json", hints, "application/json"))]
+    return client.post("/v1/rooms/scavo/objects", files=files, headers=HEAD)
+
+
+def test_an_author_without_a_role_sends_the_words_by_the_route(client, node, whoever):
+    whoever(CARLA)
+    _by_dario(client)
+    whoever(DARIO)
+    when = _when(minutes=1)
+    taken = _send_hints(client, _hints({"label": "Detto dall'autore", "when": when}))
+    assert taken.status_code == 200, taken.text
+    assert taken.json()["applied"] is True
+    whoever(CARLA)
+    words = _words(client)
+    assert words["name"] == "Detto dall'autore"
+    assert (words["history"][-1]["via"], words["history"][-1]["by"]) == ("hints", DARIO)
+    _the_stamp_is_untouched(client)
+
+
+def test_an_author_without_a_role_sends_the_words_as_the_fourth_part(client, node, whoever):
+    whoever(CARLA)
+    _by_dario(client)
+    before = client.get(f"/v1/rooms/scavo/objects/{REF}/dtc", headers=HEAD).json()
+    whoever(DARIO)
+    made = _words_only(client, _hints({"description": "Scritta dall'autore",
+                                       "when": _when(minutes=1)}))
+    assert made.status_code == 200, made.text
+    said = made.json()
+    assert said["hints"]["applied"] is True
+    assert said["acts"] == {} and said["created"] is False and said["home"] is None
+    assert said["stamp"] is None and "only the words" in said["warnings"][0]
+    whoever(CARLA)
+    assert _words(client)["description"] == "Scritta dall'autore"
+    after = client.get(f"/v1/rooms/scavo/objects/{REF}/dtc", headers=HEAD).json()
+    # only the words moved: no node of the record, no edge, no new acquisition
+    assert len(after["corpus"]["nodes"]) == len(before["corpus"]["nodes"])
+    assert len(after["corpus"].get("edges") or []) == len(before["corpus"].get("edges") or [])
+    _the_stamp_is_untouched(client)
+
+
+def test_an_author_without_a_role_brings_nothing_but_the_words(client, node, whoever):
+    whoever(CARLA)
+    _by_dario(client)
+    whoever(DARIO)
+    hints = _hints({"label": "di più", "when": _when(minutes=1)})
+    other = b"\x89PNG altri byte"
+    for more in ([("file", ("altro.png", other, "image/png"))],
+                 [("stamp", ("nord.png.stamp.json", STAMP, "application/json"))]):
+        answer = _words_only(client, hints, more=more)
+        assert answer.status_code == 403, answer.text
+        assert "words" in answer.json()["detail"].lower()
+    # the record alone, no hints at all: refused before reading it
+    alone = client.post("/v1/rooms/scavo/objects", headers=HEAD,
+                        json=record(object={"sha256": REF}))
+    assert alone.status_code == 403
+    import hashlib
+    assert node["assets"].head("sha256:" + hashlib.sha256(other).hexdigest()) is None
+    whoever(CARLA)
+    assert _words(client)["name"] == "Pòdere nord"
+
+
+def test_who_is_not_an_author_and_has_no_role_is_refused_on_both_doors(
+        client, node, whoever):
+    whoever(CARLA)
+    _by_dario(client)
+    hints = _hints({"label": "di un estraneo", "when": _when(minutes=1)})
+    for who in (ELIO, BRUNO):               # nobody here; a viewer, not an author
+        whoever(who)
+        route = _send_hints(client, hints)
+        assert route.status_code == 403, route.text
+        assert "author" in route.json()["detail"]
+        assert _words_only(client, hints).status_code == 403
+    whoever(CARLA)
+    assert _words(client)["name"] == "Pòdere nord"
+    assert len(_words(client)["history"]) == 0 or all(
+        h["by"] not in (ELIO, BRUNO) for h in _words(client)["history"])

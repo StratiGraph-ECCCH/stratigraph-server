@@ -371,10 +371,14 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
     # THE ROLE SECOND, before any body: a caller who may not write must not cost
     # a disk write either.
     _acl, _room, role, who = await _acting_role(room_id, request)
-    if role is None or not getattr(role, "can_write", False):
-        raise HTTPException(
-            status_code=403,
-            detail=f"depositing in {room_id} takes editor or above")
+    # MICRO-DTC7 · WITHOUT A ROLE, ONLY THE WORDS: an author may bring the
+    # `hints` of a file the node holds, beside its `dtc` record, with the right
+    # of the act `description` — no bytes, no stamp, no act of the record.
+    # The record alone (JSON) carries no words: refused at once, as before.
+    words_only = role is None or not getattr(role, "can_write", False)
+    if words_only and content_type != "multipart/form-data":
+        raise HTTPException(status_code=403,
+                            detail=_words_only_refusal(room_id, "deposit"))
 
     upload = None
     stamp_raw: Optional[bytes] = None
@@ -412,6 +416,13 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
         if part is not None:
             hints_raw = (part.encode("utf-8") if isinstance(part, str)
                          else await part.read())
+        if words_only:
+            # nothing but `dtc` and `hints`: no bytes, no stamp, nothing else
+            if ({name for name, _v in items} - {"dtc", "hints"}
+                    or hints_raw is None):
+                raise HTTPException(status_code=403,
+                                    detail=_words_only_refusal(room_id, "deposit"))
+            return await _deposit_words_only(room_id, record, hints_raw, who, request)
     elif content_type == "application/json":
         try:
             record = await request.json()
@@ -622,6 +633,41 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                          acquisition_id=lot if isinstance(lot, str) else None,
                          responsible=responsible, acts=acts, warnings=warnings,
                          stamp=stamped, hints=hinted)
+
+
+async def _deposit_words_only(room_id: str, record: Dict[str, Any],
+                              hints_raw: bytes, who: Optional[str],
+                              request: Request) -> ObjectDeposit:
+    """The deposit of somebody without a role in the room (MICRO-DTC7): the
+    record only NAMES the bytes (`object.sha256`, held here), and only the
+    hints' words are taken — no act of the record is written, nothing enters
+    the store, no stamp, no home."""
+    from . import main as main_module
+
+    obj = record.get("object") if isinstance(record, dict) else None
+    declared = _text(obj or {}, "sha256")
+    ref = declared if declared.startswith("sha256:") else f"sha256:{declared}"
+    if not asset_ref_valid(ref):
+        raise HTTPException(status_code=400,
+                            detail=f"not an asset reference: {ref!r} "
+                                   f"(expected 'sha256:<hex>')")
+    await _may_send_words_only(room_id, ref, who, request, door="deposit")
+    held = main_module.ASSET_STORE.head(ref)
+    if held is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(f"this node holds no {ref}: the words of a file are taken "
+                    f"for bytes the node already holds"))
+    register = _read_hints(hints_raw, ref) or {}
+    hinted = (await _take_hints(register, ref, who, request)).model_dump()
+    size = int(held.get("size") or 0) if isinstance(held, dict) else 0
+    media_type = (str(held.get("media_type") or "") if isinstance(held, dict) else "") \
+        or "application/octet-stream"
+    return ObjectDeposit(
+        ref=ref, created=False, size=size, media_type=media_type,
+        warnings=["without a role in this room only the words were taken (the "
+                  "`hints`): the record's acts were not written"],
+        hints=hinted)
 
 
 def _stamp_holds(raw: Optional[bytes], ref: str) -> None:
@@ -1155,6 +1201,32 @@ async def _take_hints(register: Dict[str, Any], ref: str, who: Optional[str],
     return out
 
 
+#: MICRO-DTC7 · what somebody without a role in the room hears when they bring
+#: more than the words (or may not change them either)
+def _words_only_refusal(room_id: str, door: str) -> str:
+    return (f"{'depositing in' if door == 'deposit' else 'bringing a file’s hints back to'} "
+            f"{room_id} takes editor or above. Without a role here, the author of a "
+            f"file (or whoever brought it, or an editor of its home room) may send "
+            f"its WORDS only — the `hints` "
+            f"{'part beside the `dtc` record, and no `file` or `stamp`' if door == 'deposit' else 'body'}"
+            f" — with the same right as the act `description`")
+
+
+async def _may_send_words_only(room_id: str, ref: str, who: Optional[str],
+                               request: Request, *, door: str) -> None:
+    """The door for somebody WITHOUT a role in the room (MICRO-DTC7, point 3):
+    the right of the act `description` (`main._may_describe`), or a 403 that
+    says what a role-less author may send. Asked before anything is taken."""
+    from . import main as main_module
+    try:
+        await main_module._may_describe(ref, who, request)
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        raise HTTPException(status_code=403,
+                            detail=_words_only_refusal(room_id, door)) from None
+
+
 async def post_object_hints(room_id: str, sha: str, request: Request) -> HintsTaken:
     """A file's `<file>.hints.json`, back to the node: its `described` (the
     current title and description, dtcstamp's rule) changes the resource's
@@ -1164,17 +1236,19 @@ async def post_object_hints(room_id: str, sha: str, request: Request) -> HintsTa
     (`…/dtc`, `words_history`). `seen` and `from` are not kept: they are the
     depositor's places.
 
-    **Who may send**: editor or above in the room, as for a stamp. **Who may
-    change the words**: as for the act `description` (home room's editors,
-    whoever brought the bytes, the authors)."""
+    **Who may send**: editor or above in the room, as for a stamp — **or
+    whoever may change the file's words** (MICRO-DTC7, E.D. 25 Dec 2026): an
+    author, whoever brought the bytes, an editor of its home room, with the
+    same right as the act `description`, even without a role in this room.
+    Only the words: this route takes nothing else. **Who may change the
+    words**: as for the act `description` (home room's editors, whoever
+    brought the bytes, the authors)."""
     from .main import _acting_role
 
     _acl, _room, role, who = await _acting_role(room_id, request)
-    if role is None or not getattr(role, "can_write", False):
-        raise HTTPException(
-            status_code=403,
-            detail=f"bringing a file's hints back to {room_id} takes editor or above")
     ref = f"sha256:{_ref_hex(sha)}"
+    if role is None or not getattr(role, "can_write", False):
+        await _may_send_words_only(room_id, ref, who, request, door="hints")
     raw = await request.body()
     if not raw:
         raise HTTPException(status_code=400, detail="the body is the hints, and it is empty")
