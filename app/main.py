@@ -65,6 +65,7 @@ from . import models_catalog as models_module
 from . import phrasebook as phrasebook_module
 from . import phrasebook_feedback as feedback_module
 from . import recordings as recordings_module
+from . import my_files as my_files_module
 from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
@@ -2540,6 +2541,135 @@ async def fetch_blend_package(room_id: str, sha256: str, request: Request
                              "X-EM-Opaque-Backup": "true"})
 
 
+# ── the gates asked thousands of times: one memory per QUESTION (MICRO-DTC2) ──
+#
+# `GET /v1/me/files` asks the three gates of `GET …/asset/{ref}` for every file
+# on the node — 10 000 of them on the test node of point 8. Each gate re-reads
+# the same things every time: the rooms holding a digest (a walk of every room
+# per file), the caller's role in each room, the resident register. The RULE
+# is not changed by remembering those facts for the length of one question;
+# what would change it is remembering them ACROSS questions, which nobody does:
+# the memory is a `ContextVar` set by the listing and gone when it returns.
+#
+# `as_someone` answers «could THIS person read it?» (`…/files/{sha}/readers`):
+# the identity the gates read is theirs, and their role is READ, never claimed.
+
+import contextvars as _contextvars
+
+_GATE_MEMO: "_contextvars.ContextVar[Optional[_GateMemo]]" = _contextvars.ContextVar(
+    "stratigraph_gate_memo", default=None)
+
+
+class _GateMemo:
+    def __init__(self, *, person: Optional[str] = None, as_someone: bool = False) -> None:
+        self.person = person
+        self.as_someone = as_someone
+        self.roles: Dict[Any, Any] = {}
+        self.door_roles: Dict[str, Any] = {}
+        self.found: Dict[str, Any] = {}
+        self.entries: Dict[str, Optional[Dict[str, Dict[str, Any]]]] = {}
+        self.candidates: List[str] = []
+        self._order: Dict[str, int] = {}
+        self._by_digest: Dict[str, List[str]] = {}
+        self._always: List[str] = []
+        self._corpus: Any = None
+        self.ready = False
+
+    def knows(self, room_id: Optional[str]) -> bool:
+        return self.ready and room_id in self.found
+
+    def room(self, room_id: str):
+        found = self.found.get(room_id)
+        if isinstance(found, BaseException):
+            raise found
+        return found
+
+    def holding(self, digest: str) -> List[str]:
+        wanted = _digest_of(digest)
+        rooms_ = list(self._by_digest.get(wanted, [])) + self._always
+        return sorted(dict.fromkeys(rooms_), key=lambda r: self._order.get(r, 0))
+
+    def corpus_rights(self, digest: str) -> Optional[Dict[str, Any]]:
+        if isinstance(self._corpus, BaseException):
+            raise self._corpus
+        return _fresh_verdict((self._corpus or {}).get(_digest_of(digest)))
+
+    def unread_rooms(self) -> List[str]:
+        return sorted(r for r, f in self.found.items() if isinstance(f, BaseException))
+
+
+async def _gate_memo_prepare(memo: _GateMemo) -> _GateMemo:
+    """Read, once, what the gates will ask again and again: every room this
+    instance holds (the same list `_rooms_holding` walks), its index entry, and
+    the register's statements. Off the event loop where it walks documents."""
+    from .digest_index import _scan
+
+    registry = rooms()
+    live = registry.rooms()
+    store = snapshot_store()
+    try:
+        stored = [r for r in (store.rooms() if hasattr(store, "rooms") else [])
+                  if r not in live]
+    except Exception:  # noqa: BLE001 — as `_rooms_holding`
+        stored = []
+    memo.candidates = list(live) + stored
+    memo._order = {r: i for i, r in enumerate(memo.candidates)}
+    for room_id in memo.candidates:
+        try:
+            memo.found[room_id] = await registry.find(room_id)
+        except Exception as exc:  # noqa: BLE001 — kept, and raised where asked
+            memo.found[room_id] = exc
+
+    def walk():
+        entries: Dict[str, Any] = {}
+        for room_id, room in memo.found.items():
+            if room is None or isinstance(room, BaseException):
+                entries[room_id] = None
+                continue
+            entries[room_id] = DIGEST_INDEX._entry(room_id, room)
+        try:
+            corpus: Any = _scan(RESIDENT.read())
+        except Exception as exc:  # noqa: BLE001 — fail-closed where asked
+            corpus = exc
+        return entries, corpus
+
+    entries, memo._corpus = await asyncio.to_thread(walk)
+    memo.entries = entries
+    for room_id in memo.candidates:
+        found = memo.found.get(room_id)
+        if found is None:
+            continue                        # no room: it says nothing
+        entry = entries.get(room_id)
+        if isinstance(found, BaseException) or entry is None:
+            memo._always.append(room_id)    # unread: asked, and it answers 503
+            continue
+        for digest in entry:
+            memo._by_digest.setdefault(digest, []).append(room_id)
+    memo.ready = True
+    return memo
+
+
+async def _file_verdict(door: Optional[str], ref: str, request: Request
+                        ) -> Dict[str, Any]:
+    """The three gates of `GET …/asset/{ref}`, in the same order, turned from a
+    refusal into an answer: `open`, `embargo` (refused by an embargo, step one
+    or two), `refused` (the room's default, D-C) or `unread` (a 503: a document
+    or a register that will not read — in doubt, refused). No rule of its own."""
+    citing: Dict[str, Dict[str, Any]] = {}
+    try:
+        rights = await _rights_seen_anywhere(door, ref, request, citing=citing)
+        rights = await _corpus_gate(ref, request, door=door, room_rights=rights)
+    except HTTPException as exc:
+        return {"verdict": "embargo" if exc.status_code == 403 else "unread",
+                "rights": None, "citing": citing}
+    try:
+        await _participants_gate(door, ref, request, rights=rights, citing=citing)
+    except HTTPException as exc:
+        return {"verdict": "refused" if exc.status_code == 403 else "unread",
+                "rights": rights, "citing": citing}
+    return {"verdict": "open", "rights": rights, "citing": citing}
+
+
 async def _room_to_read(room_id: str):
     """The room a READ names — or 404, with nothing opened and nothing kept.
 
@@ -2587,6 +2717,17 @@ async def _asset_rights(room_id: str, ref: str) -> Optional[Dict[str, Any]]:
     then wrote, and was saved over them at shutdown. The routes that NAME such
     a room answer 404 before getting here (`_room_to_read`).
     """
+    memo = _GATE_MEMO.get()
+    if memo is not None and memo.knows(room_id):
+        # A LIST asking thousands of times (MICRO-DTC2): the same room, the same
+        # index entry, read once for the whole question — same rule, same facts
+        room = memo.room(room_id)          # re-raises what the store raised
+        if room is None:
+            return None
+        entry = memo.entries.get(room_id)
+        if entry is not None:
+            return _fresh_verdict(entry.get(_digest_of(ref)))
+        return em.asset_rights(room.document, ref)
     room = await rooms().find(room_id)     # may raise: the store is not here
     if room is None:
         return None
@@ -2643,8 +2784,10 @@ async def _rights_seen_anywhere(room_id: str, ref: str, request: Request,
     """
     first: Optional[Dict[str, Any]] = None
     checked: List[str] = []
-    for candidate in [room_id] + [r for r in await _rooms_holding(_digest_of(ref))
-                                  if r != room_id]:
+    # `room_id` None (MICRO-DTC2, «my files»): no door was named — every room
+    # holding the digest is asked, as always, and none of them is «first»
+    for candidate in ([room_id] if room_id else []) + [
+            r for r in await _rooms_holding(_digest_of(ref)) if r != room_id]:
         try:
             rights = await _asset_rights(candidate, ref)
         except Exception as exc:  # noqa: BLE001 — case (iii), fail-closed
@@ -2701,7 +2844,9 @@ async def _corpus_gate(ref: str, request: Request, *, door: Optional[str],
     the two — the same compounding rule the two embargo levels already follow.
     """
     try:
-        corpus_rights = RESIDENT.rights_for(_digest_of(ref))
+        memo = _GATE_MEMO.get()
+        corpus_rights = (memo.corpus_rights(_digest_of(ref)) if memo is not None
+                         and memo.ready else RESIDENT.rights_for(_digest_of(ref)))
     except Exception as exc:  # noqa: BLE001 — fail-closed, exactly like a room
         raise HTTPException(
             status_code=503,
@@ -2818,8 +2963,10 @@ async def _participants_gate(room_id: str, ref: str, request: Request, *,
     # the old reading: the citing rooms and the rooms they came in through.
     rooms_of_the_bytes = ([home] if home else
                           list(dict.fromkeys(list(citing) + list(homes))))
-    if not rooms_of_the_bytes:
+    if not rooms_of_the_bytes and room_id:
         rooms_of_the_bytes = [room_id]       # no home known: the door is the home
+    # (no door named — «my files», MICRO-DTC2 — and no home known: nobody's
+    # room to be a participant of; only a licence, an author or the depositor)
     for candidate in rooms_of_the_bytes:
         try:
             role = await _role_without_bootstrap(candidate, me, request)
@@ -2877,6 +3024,19 @@ async def _role_in_room(room_id: str, request: Request):
     point — it simply resolves to whatever a stranger gets, which the embargo
     rule then judges.
     """
+    memo = _GATE_MEMO.get()
+    if memo is not None:
+        if memo.as_someone:
+            # somebody else's role, READ and never claimed: the owner bootstrap
+            # is for a person opening a room, not for a question about them
+            return await _role_without_bootstrap(room_id, memo.person, request)
+        if room_id not in memo.door_roles:
+            memo.door_roles[room_id] = await _role_in_room_now(room_id, request)
+        return memo.door_roles[room_id]
+    return await _role_in_room_now(room_id, request)
+
+
+async def _role_in_room_now(room_id: str, request: Request):
     header = request.headers.get("authorization") or ""
     token = request.query_params.get("token")
     claims: Dict[str, Any] = {}
@@ -3339,6 +3499,9 @@ def _identity_of(request: Request) -> Optional[str]:
     """The caller's ORCID from an OPTIONAL token, or None. Never an error: an
     asset URL is fetched by things that cannot log in, and a stranger is a valid
     answer to "who is this"."""
+    memo = _GATE_MEMO.get()
+    if memo is not None and memo.as_someone:
+        return memo.person                  # «could THEY read it?» (…/readers)
     header = request.headers.get("authorization") or ""
     token = request.query_params.get("token")
     claims: Dict[str, Any] = {}
@@ -3366,7 +3529,21 @@ async def _role_without_bootstrap(room_id: str, orcid: Optional[str],
     """
     from . import access
 
-    room = await rooms().find(room_id)
+    memo = _GATE_MEMO.get()
+    if memo is not None:
+        key = (room_id, orcid)
+        if key not in memo.roles:
+            memo.roles[key] = await _role_without_bootstrap_now(room_id, orcid)
+        return memo.roles[key]
+    return await _role_without_bootstrap_now(room_id, orcid)
+
+
+async def _role_without_bootstrap_now(room_id: str, orcid: Optional[str]):
+    from . import access
+
+    memo = _GATE_MEMO.get()
+    room = (memo.room(room_id) if memo is not None and memo.knows(room_id)
+            else await rooms().find(room_id))
     if room is None:                    # a name typed into a URL: nobody here
         return None
     acl = load_acl(room_id)
@@ -3391,6 +3568,9 @@ async def _rooms_holding(digest: str) -> List[str]:
     Live rooms first, then whatever the store has: a room that is open is a room
     somebody is working in, and its document is the most recent.
     """
+    memo = _GATE_MEMO.get()
+    if memo is not None and memo.ready:
+        return memo.holding(digest)
     live = rooms().rooms()
     store = snapshot_store()
     stored = []
@@ -6824,6 +7004,225 @@ async def room_inventory(room_id: str, request: Request) -> RoomInventoryOut:
         cited=len(rows), here=len(here), absent=len(rows) - len(here),
         bytes_here=sum(int(r["size"] or 0) for r in here),
         taken_at=now_iso())
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# THE FILES I HAVE A RIGHT TO, AND THE SEARCH BY DESCRIPTORS (MICRO-DTC2, 25 Dec)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# The logic is in `app/my_files.py` (who may see what: the gates that exist) and
+# `app/files_index.py` (the derived index of the words). These are the doors.
+
+
+class FileCitation(BaseModel):
+    room: str
+    id: str
+    name: str = ""
+
+
+class FileAuthor(BaseModel):
+    orcid: str = ""
+    name: str = ""
+
+
+class FileRow(BaseModel):
+    digest: str
+    title: str = ""
+    description: str = ""
+    filename: str = ""
+    #: model, photo, document, data, other
+    kind: str = "other"
+    media_type: str = ""
+    size: Optional[int] = None
+    date: Optional[str] = None
+    #: THE room these bytes live in (F1): one home per file
+    home: Optional[str] = None
+    study: str = ""
+    site: str = ""
+    #: the rooms THIS person can read that cite the file — never anybody else's
+    rooms: List[str] = Field(default_factory=list)
+    units: List[FileCitation] = Field(default_factory=list)
+    documents: List[FileCitation] = Field(default_factory=list)
+    authors: List[FileAuthor] = Field(default_factory=list)
+    license: Optional[str] = None
+    embargo: Optional[str] = None
+    stamps: int = 0
+    #: whether the stamps say the same thing (None with fewer than two)
+    stamps_agree: Optional[bool] = None
+    software: List[str] = Field(default_factory=list)
+    technique: str = ""
+    acquisition: str = ""
+    #: the bytes are on THIS node (None: not asked — a closed row — or unknown)
+    here: Optional[bool] = None
+    #: False: a file under embargo that a room of yours cites, shown CLOSED
+    may_open: bool = True
+    #: where the words of the question were found
+    matched: List[str] = Field(default_factory=list)
+    score: Optional[int] = None
+
+
+class FilesOut(BaseModel):
+    scope: str
+    room_id: Optional[str] = None
+    q: str = ""
+    terms: List[str] = Field(default_factory=list)
+    sort: str = "date"
+    order: str = "desc"
+    limit: int = 50
+    #: every file that answers the question, all pages — the ones you may read
+    total: int = 0
+    open: int = 0
+    closed: int = 0
+    by_kind: Dict[str, int] = Field(default_factory=dict)
+    #: only the rooms you can read
+    by_room: Dict[str, int] = Field(default_factory=dict)
+    files: List[FileRow] = Field(default_factory=list)
+    next_cursor: Optional[str] = None
+    #: False: a room or the register did not read, and what only it could vouch
+    #: for is not listed until it does
+    complete: bool = True
+    #: those of YOUR rooms that did not read
+    unread_rooms: List[str] = Field(default_factory=list)
+    note: str = ""
+    index: Dict[str, Any] = Field(default_factory=dict)
+    took_ms: int = 0
+    taken_at: str = ""
+
+
+def _files_query(q, kind, room, site, author, license, date_from, date_to,
+                 without_description, sort, order, cursor, limit) -> Dict[str, Any]:
+    return dict(q=q, kind=kind, room=room, site=site, author=author,
+                license=license, date_from=date_from, date_to=date_to,
+                without_description=without_description, sort=sort, order=order,
+                cursor=cursor, limit=limit)
+
+
+_FILES_RESPONSES = {400: {"description": "a cursor from another question"},
+                    422: {"description": "a filter or an order that does not exist"}}
+
+
+@v1.get("/me/files", summary="Every file you may read on this node, searchable by its descriptors",
+        response_model=FilesOut, tags=["assets"], responses=_FILES_RESPONSES)
+async def my_files(request: Request,
+                   q: Optional[str] = Query(None, description="every word, accents and case ignored, also the start of a word"),
+                   kind: Optional[str] = Query(None, description="model, photo, document, data, other"),
+                   room: Optional[str] = Query(None, description="only the files of this room (one of yours)"),
+                   site: Optional[str] = Query(None),
+                   author: Optional[str] = Query(None, description="an iD ORCID, or words of a name"),
+                   license: Optional[str] = Query(None),
+                   date_from: Optional[str] = Query(None, description="YYYY-MM-DD"),
+                   date_to: Optional[str] = Query(None, description="YYYY-MM-DD"),
+                   without_description: bool = Query(False, description="only what still needs describing"),
+                   sort: Optional[str] = Query(None, description="relevance (with q), date, name, size"),
+                   order: Optional[str] = Query(None, description="asc or desc; each order has its natural one"),
+                   cursor: Optional[str] = Query(None),
+                   limit: int = Query(my_files_module.DEFAULT_LIMIT, ge=1, le=my_files_module.MAX_LIMIT)
+                   ) -> FilesOut:
+    """Tutto ciò che questa persona può leggere sul nodo, in una lista sola.
+
+    «Può leggere» lo decidono i cancelli di `GET …/asset/{ref}` — embargo,
+    registro, il default della stanza (D-C) — chiesti a ogni domanda e mai
+    all'indice. Un file che non può leggere non compare e non è contato; un file
+    sotto embargo citato in una sua stanza compare **chiuso**, con la data.
+    Unità, documenti, siti e studi vengono solo dalle stanze che può leggere.
+    Vedi `app/my_files.py`."""
+    return FilesOut(**await my_files_module.listing(
+        request, scope_room=None, **_files_query(
+            q, kind, room, site, author, license, date_from, date_to,
+            without_description, sort, order, cursor, limit)))
+
+
+@v1.get("/rooms/{room_id}/files", summary="The files of a room you may read, searchable by their descriptors",
+        response_model=FilesOut, tags=["assets"],
+        responses={**_FILES_RESPONSES, 403: {"description": "not a member of this room"},
+                   404: {"description": "no such room"}})
+async def room_files(room_id: str, request: Request,
+                     q: Optional[str] = Query(None),
+                     kind: Optional[str] = Query(None),
+                     room: Optional[str] = Query(None),
+                     site: Optional[str] = Query(None),
+                     author: Optional[str] = Query(None),
+                     license: Optional[str] = Query(None),
+                     date_from: Optional[str] = Query(None),
+                     date_to: Optional[str] = Query(None),
+                     without_description: bool = Query(False),
+                     sort: Optional[str] = Query(None),
+                     order: Optional[str] = Query(None),
+                     cursor: Optional[str] = Query(None),
+                     limit: int = Query(my_files_module.DEFAULT_LIMIT, ge=1, le=my_files_module.MAX_LIMIT)
+                     ) -> FilesOut:
+    """La stessa lista e la stessa forma di `GET /v1/me/files`, nel perimetro
+    della stanza: i file che il suo grafo cita e quelli portati qui
+    (`asset_homes`). Porta: un ruolo nella stanza; poi, file per file, i cancelli
+    di `GET …/asset/{ref}` attraverso questa stanza."""
+    return FilesOut(**await my_files_module.listing(
+        request, scope_room=room_id, **_files_query(
+            q, kind, room, site, author, license, date_from, date_to,
+            without_description, sort, order, cursor, limit)))
+
+
+class ReadersOut(BaseModel):
+    room_id: str
+    ref: str
+    home: Optional[str] = None
+    home_is_here: Optional[bool] = None
+    cited_here: bool = False
+    #: the NAMED participants (owner, members, members of granted groups)
+    participants: int = 0
+    #: how many of them could NOT open the file from this room — no names
+    cannot_read: int = 0
+    groups_not_counted: int = 0
+    note: str = ""
+
+
+@v1.get("/rooms/{room_id}/files/{sha}/readers", summary="How many participants of this room could not read a file from here",
+        response_model=ReadersOut, tags=["assets"],
+        responses={403: {"description": "not a member of this room"},
+                   404: {"description": "not this room's file, and not one you may read"}})
+async def room_file_readers(room_id: str, sha: str, request: Request) -> ReadersOut:
+    """Un file ha una sola casa (la regola del 3 ottobre resta). Prima di
+    metterlo nella scena di un'altra stanza, EMStudio chiede qui quanti dei
+    partecipanti di questa stanza **non** potrebbero aprirlo da lì — un numero,
+    senza nomi — per avvertire prima che un collega trovi un modello vuoto. Si
+    segnala, non si blocca (E.D., 25 dic). Ogni partecipante è giudicato dagli
+    stessi cancelli, con il suo ruolo letto e mai rivendicato."""
+    return ReadersOut(**await my_files_module.readers(request, room_id, sha))
+
+
+class ObjectAddressIn(BaseModel):
+    #: how long it should last; held between 60 and 900 seconds
+    seconds: Optional[int] = None
+
+
+class ObjectAddressOut(BaseModel):
+    ref: str
+    url: str
+    #: `store` — signed by the object store, the bytes never pass through the
+    #: node; `node` — the node's own route, through the gate (`reason` says why)
+    signed_by: str
+    expires_in: Optional[int] = None
+    expires_at: Optional[str] = None
+    size: int = 0
+    threshold: int = 0
+    reason: str = ""
+
+
+@v1.post("/rooms/{room_id}/objects/{sha}/address", summary="An address for a big open file that expires in minutes",
+         response_model=ObjectAddressOut, tags=["assets"],
+         responses={403: {"description": "not a member, or the file's gates refuse"},
+                    404: {"description": "the bytes are not on this node"}})
+async def object_address(room_id: str, sha: str, request: Request,
+                         body: ObjectAddressIn = Body(default=ObjectAddressIn())
+                         ) -> ObjectAddressOut:
+    """Sul modello di `POST …/recordings/{sha}/address`: un indirizzo firmato
+    dallo store, che scade in minuti, per un file **aperto** a chi lo chiede
+    (gli stessi cancelli di `GET …/asset/{ref}`), **grosso**
+    (`EM_SIGNED_ADDRESS_MIN_BYTES`, 32 MiB se non detto) e **mai sotto
+    embargo**. Altrimenti — piccolo, sotto embargo, o uno store che non firma —
+    l'indirizzo è quello del nodo, attraverso il cancello, e `reason` dice
+    perché."""
+    return ObjectAddressOut(**await my_files_module.address(
+        request, room_id, sha, body.seconds))
 
 
 @v1.post("/admin/sync/held", summary="Of these digests, which ones this node holds (operators)",
