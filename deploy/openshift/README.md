@@ -162,6 +162,7 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_NODE_KEY_FILE` | `app/transfer.py:67` | `<people dir>/node-key.pem` |
 | `EM_CORPUS_DIR` | `app/corpus.py:219` | `EM_SNAPSHOT_DIR` (only without S3) |
 | `EM_ASSET_HOMES_DIR` | `app/asset_homes.py:364` | `EM_SNAPSHOT_DIR/asset-homes` |
+| `EM_STAMP_INDEX_DIR` | `app/stamp_index.py:522` | Postgres when `EM_DOCUMENTS_*` is set; otherwise `EM_SNAPSHOT_DIR/stamps` |
 | `EM_UPLOAD_DIR` | `app/uploads.py:59` | `EM_SNAPSHOT_DIR/uploads-in-progress`, else `/tmp/em-uploads` |
 | `EM_BACKUP_BUCKET` | `app/blend_backups.py:334` | the asset bucket |
 | `EM_BACKUP_DIR` | `app/blend_backups.py:338` | `EM_SNAPSHOT_DIR/blend-backups` (only without S3) |

@@ -6,6 +6,27 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il timbro nell'indice, byte per byte, e la descrizione che si aggiorna**
+  (MICRO-DTC1, E.D. 25 dic 2026, dopo i due studi del 25). `POST
+  …/objects/{sha}/stamp` non scrive più il timbro nel bucket e non lo
+  riscrive: i byte ricevuti entrano nell'indice dei timbri
+  (`app/stamp_index.py`, `dissolve`/`rehydrate`; Postgres `dtc_stamp` e
+  `dtc_stamp_deposit`, o una directory accanto agli snapshot) e `stamp_ref` è
+  lo sha256 di quei byte. **Due timbri che si contraddicono restano entrambi**:
+  niente più 409, `…/dtc` risponde con l'elenco, `agree` e dove differiscono.
+  Lo stesso timbro dalla stessa persona nella stessa stanza non aggiunge
+  righe. I **timbri di cartella** (`digest_covers: members`) si accolgono
+  senza un oggetto, legati ai membri. `POST …/objects` accetta una terza
+  parte facoltativa `stamp`. Nuove: `GET …/objects/{sha}/stamp` (byte
+  identici; con più timbri `300` e l'elenco), `GET …/stamp/{stamp}`, `POST
+  /v1/rooms/{room}/stamps` (zip, nomi `.stamp.json` e `.also-<h8>` di
+  dtcstamp). Atto nuovo del registro **`description`** (titolo e descrizione
+  sul nodo risorsa, una voce per digest, con la storia), e all'arrivo di un
+  timbro `self.label`/`self.description` riempiono solo ciò che è vuoto.
+  `scripts/migra_timbri_nell_indice.py` per i timbri già nel bucket (i byte
+  restano). `tests/test_stamp_index.py`, `tests/test_stamp_door.py`,
+  `tests/test_migra_timbri_nell_indice.py`.
+
 - **Che cosa diventa, nella stanza, il modello di una serie** (MICRO del 26 dic,
   regola di E.D. del 23 dic alle 20:15, con le quattro componenti del 24;
   s3Dgraphy dev238). La ricostruzione passa alla libreria le unità della serie,

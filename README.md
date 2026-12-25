@@ -172,7 +172,10 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
 | `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
 | `POST /v1/rooms/{room_id}/objects` | Deposit an object and the record that says where it comes from *(assets)* | yes |
-| `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Bind an already-emitted stamp to the object it speaks for *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Dissolve an already-emitted stamp into the node's index, byte for byte *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/objects/{sha}/stamp` | The stamp of a file, byte for byte (several: the list) *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/objects/{sha}/stamp/{stamp}` | One of the stamps of a file, by its own sha256 *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/stamps` | The stamps of many files, in one zip, named as beside the file *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/dtc` | Everything this node can say about one object, in one read *(assets)* | yes |
 | `GET /v1/dtc/profile/em-bucket-dtc/1` | The shape of a deposit's record, with its vocabulary inside *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/forget/{node_id}` | Forget what a removed node used to say (rewrites the room's journal) *(rooms)* | yes |

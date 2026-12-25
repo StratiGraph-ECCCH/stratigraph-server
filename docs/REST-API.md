@@ -597,18 +597,75 @@ and what it went on to make — so that a client does not have to join three
 answers of its own. Told to the people of the room. A digest the node never saw
 is not a `404`: it is an answer that says `held: false` and a walk that starts
 nowhere, because «I do not know this file» and «this file has no story» are
-different things. `stamp_ref` is null until a stamp is bound to the object.
+different things. `stamp_ref` is null until a stamp has been deposited.
 
-**The stamp that speaks for an object**: `POST /v1/rooms/{room_id}/objects/{sha}/stamp`
-takes a `.stamp.json` somebody else emitted — EM Tools, 3DSC, the EMStudio
-bridge — keeps its bytes as an object of its own, and writes the link, so that
-one read of the story carries the stamp with it. The node does not emit a
-stamp: emitting is the tool's act. Accepted **by digest**: a stamp whose
-`self.digest` is not the object in the path is refused, so a typo in a URL
-cannot file a statement against the wrong file. Binding the same stamp twice is
-one binding (`bound: false` the second time); a DIFFERENT stamp on an object
-that already has one is `409`, because a stamp is a dated statement and an
-erratum is a new stamp, not a quiet replacement. Editor or above.
+**The stamp that speaks for an object** — dissolved into the node's index,
+byte for byte (MICRO-DTC1, 25 December 2026).
+`POST /v1/rooms/{room_id}/objects/{sha}/stamp` takes a `.stamp.json` somebody
+else emitted — EM Tools, 3DSC, the EMStudio bridge — and keeps **the bytes as
+they arrived** in the stamp index (`app/stamp_index.py`): Postgres tables
+`dtc_stamp` and `dtc_stamp_deposit` beside the documents, or a directory beside
+the snapshots on a node without Postgres. Not in the bucket, and never
+re-serialized: `stamp_ref` is the sha256 of the bytes received. The node does
+not emit a stamp: emitting is the tool's act. Accepted **by digest**: a stamp
+whose `self.digest` is not the object in the path is refused, so a typo in a
+URL cannot file a statement against the wrong file. Editor or above.
+
+* **Two stamps that contradict each other both stay** — no `409` any more. The
+  answer says how many stamps the node keeps for those bytes (`stamps`) and
+  whether they agree (`agree`, from `dtcstamp.compare_stamps`); nothing chooses.
+* The same stamp again **from the same person through the same room** adds
+  nothing (`bound: false`); from another person or another room it is one more
+  deposit of the same stamp (who, when, room and road are kept per deposit).
+* **A set's stamp** (`self.digest_covers: members`, a folder or a file set) is
+  taken without an object of that digest — a set has no bytes of its own — and
+  is linked to the members it names: `members_here` lists those this node
+  holds, and when none is here the answer says so in `note`.
+* The stamp may also travel **with the file**: `POST …/objects` takes an
+  optional third part `stamp` (after `dtc` and `file`). It must speak for the
+  bytes that arrived, or the deposit is refused before anything is stored; the
+  answer carries the stamp's result under `stamp`.
+* The stamp's `self.label` and `self.description` give the file its **title and
+  description only where they are empty** (`filled` says what they filled). The
+  stamp is a signed record and is never rewritten; the words a file is searched
+  by live on its resource in the register (see the act `description` below).
+
+**The stamps back out, identical**: `GET /v1/rooms/{room_id}/objects/{sha}/stamp`
+answers with the stamp's bytes exactly as deposited (`application/json`,
+`X-Stamp-Ref`). With **several** stamps it answers `300 Multiple Choices` and
+the list: each stamp with its `address`
+(`GET /v1/rooms/{room_id}/objects/{sha}/stamp/{stamp}`, the bytes of that one),
+its deposits, and the `name` it takes beside the file by dtcstamp's rule —
+`<file>.stamp.json` for the most recently deposited, `<file>.stamp.json.also-<h8>`
+for the others, `<h8>` the first 8 hex digits of the sha256 of its bytes
+(`?name=nord.png` gives the file's name; the digest otherwise). No stamp: `404`.
+`POST /v1/rooms/{room_id}/stamps` with `{"digests": [...], "names": {digest:
+name}}` gives a **zip** of them, named the same way; digests with no stamp are
+counted in `X-Stamps-Absent`. **Who may read a stamp**: whoever may read the
+story (a role in the room) **and** whoever the file's own gates let through —
+under embargo the stamp follows the bytes; for a set, every member it names is
+asked. In the zip, one refused digest refuses the request.
+
+`GET …/objects/{sha}/dtc` carries the stamps too: `stamp_ref` (the main place,
+the most recently deposited), `stamps` (all of them, oldest first, with their
+deposits and addresses), `agree` and `disagreements`, `set_stamps` (the stamps
+of sets that name this file) and `words_history` (who changed the file's title
+or description, when, and the text before).
+
+**The words a file is searched by**: the act `description` on
+`POST /v1/corpus/append` — `{"act": "description", "checksum": "sha256:…",
+"name": "…", "description": "…"}` — writes the title (`name`) and the
+description of a file on its resource in the register, and keeps the history
+(who, when, the text before). **One entry per digest**: changing it through one
+room changes it for everybody who reads it; a study that wants words of its own
+writes them in its own graph. **Who may**: editor or above in the file's home
+room, whoever brought the bytes in, or one of its declared authors; the signer
+is the token, never the body.
+
+**Moving the stamps already in a bucket**: `scripts/migra_timbri_nell_indice.py`
+reads the stamps an older node kept as objects (`data.dtc_stamp` on a resource),
+dissolves them into the index, and **leaves the bytes in the bucket** until
+rehydration has been proved on that node. Dry run unless `--apply`.
 
 A story the node cannot read is `503` and says so: «I cannot read the register»
 is not «there is nothing in the register», and a provenance panel that confuses
@@ -1524,7 +1581,10 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/join` | Accept an invitation link and enter the room *(rooms)* | yes |
 | `GET /v1/rooms/{room_id}/open` | How to open this room in a tool, without typing anything *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/objects` | Deposit an object and the record that says where it comes from *(assets)* | yes |
-| `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Bind an already-emitted stamp to the object it speaks for *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Dissolve an already-emitted stamp into the node's index, byte for byte *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/objects/{sha}/stamp` | The stamp of a file, byte for byte (several: the list) *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/objects/{sha}/stamp/{stamp}` | One of the stamps of a file, by its own sha256 *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/stamps` | The stamps of many files, in one zip, named as beside the file *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/dtc` | Everything this node can say about one object, in one read *(assets)* | yes |
 | `GET /v1/dtc/profile/em-bucket-dtc/1` | The shape of a deposit's record, with its vocabulary inside *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/forget/{node_id}` | Forget what a removed node used to say (rewrites the room's journal) *(rooms)* | yes |
