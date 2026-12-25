@@ -223,3 +223,38 @@ def test_index_from_env_chooses_the_directory_beside_the_snapshots(tmp_path):
     assert isinstance(chosen, si.DirectoryStampIndex)
     assert chosen.root == tmp_path / "stamps"
     assert isinstance(si.index_from_env({}), si.InMemoryStampIndex)
+
+
+def test_a_stamp_from_a_peer_keeps_its_deposits_on_the_three_archives(index):
+    """MICRO-DTC5: what the sync lane files — the same bytes, one deposit per
+    original deposit (room, person, moment kept; the road `sync:<node>`), the
+    question `held` answering with the (room, person) pairs, and the words'
+    history entering once."""
+    import base64
+
+    from app import delivery
+
+    raw = SPELLINGS[1]
+    rec = {"digest": REF, "stamp_sha256": hashlib.sha256(raw).hexdigest(),
+           "covers": "artifact", "raw": base64.b64encode(raw).decode(),
+           "deposits": [{"room": "scavo", "by": "anna", "at": "2026-12-20T10:00:00Z",
+                         "via": "upload"},
+                        {"room": "altra", "by": "carla", "at": "2026-12-21T09:30:00Z",
+                         "via": "upload"}]}
+    entry = {"by": "anna", "at": "2026-12-20T11:00:00Z", "via": "act",
+             "before": {"name": "", "description": ""},
+             "after": {"name": "T", "description": "D"}}
+    got = delivery.receive_stamps([rec], {D: [entry]}, sender="campo", room="scavo")
+    assert got == {"stamps": 1, "created": 1, "deposits_added": 2, "words_added": 1}
+    (back,) = si.rehydrate(REF)
+    assert back["raw"] == raw
+    assert back["deposits"] == [
+        {"room": "scavo", "by": "anna", "at": "2026-12-20T10:00:00Z", "via": "sync:campo"},
+        {"room": "altra", "by": "carla", "at": "2026-12-21T09:30:00Z", "via": "sync:campo"}]
+    assert si.held([[D, back["stamp_sha256"]], [D, "0" * 64]]) == [
+        {"digest": D, "stamp_sha256": back["stamp_sha256"],
+         "deposits": [["altra", "carla"], ["scavo", "anna"]]}]
+    again = delivery.receive_stamps([rec], {D: [entry]}, sender="campo", room="scavo")
+    assert again == {"stamps": 1, "created": 0, "deposits_added": 0, "words_added": 0}
+    (story,) = si.index().descriptions(D)
+    assert story["arrived_via"] == "sync:campo" and story["after"]["description"] == "D"
