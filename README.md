@@ -196,6 +196,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `PATCH /v1/rooms/{room_id}/uploads/{upload_id}` | Send the next piece of a resumable upload *(assets)* | yes |
 | `DELETE /v1/rooms/{room_id}/uploads/{upload_id}` | Abandon a resumable upload *(assets)* | yes |
 | `GET, HEAD /v1/rooms/{room_id}/asset/{ref}` | Download an asset of a room (Range requests welcome) *(assets)* | yes |
+| `GET, HEAD /v1/assets/{ref}` | Download an asset by its digest, through no room (Range requests welcome) *(assets)* | yes |
 | `DELETE /v1/rooms/{room_id}/asset/{ref}` | Withdraw a photograph's bytes from this room (into the trash) *(assets)* | yes |
 | `PUT /v1/rooms/{room_id}/blend-backup` | Keep a snapshot of a working Blender file *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/blend-backups` | Your Blender snapshots in this room, newest first *(assets)* | yes |

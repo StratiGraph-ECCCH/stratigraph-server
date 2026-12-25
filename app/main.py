@@ -1982,6 +1982,14 @@ async def get_asset(room_id: str, ref: str, request: Request) -> Response:
     The gates run BEFORE the range is looked at, so an embargo answers the same
     to a request for the whole file and to one for 22 bytes of it.
     """
+    return await _serve_asset(room_id, ref, request)
+
+
+async def _serve_asset(room_id: Optional[str], ref: str, request: Request) -> Response:
+    """The body of `GET …/asset/{ref}` — and of `GET /v1/assets/{ref}`, which
+    names no room (`room_id` None): the same three gates, in the same order,
+    asked of every room that holds the digest, as «my files» does (MICRO-DTC2).
+    No rule of its own."""
     if not asset_ref_valid(ref):
         raise HTTPException(status_code=400,
                             detail=f"not an asset reference: {ref!r} "
@@ -1991,7 +1999,8 @@ async def get_asset(room_id: str, ref: str, request: Request) -> Response:
     meta = ASSET_STORE.head(ref)
     if meta is None:
         raise HTTPException(status_code=404, detail=f"no asset {ref}")
-    await _room_to_read(room_id)          # a room never created: 404, not opened
+    if room_id is not None:
+        await _room_to_read(room_id)      # a room never created: 404, not opened
 
     # THE NAMED ROOM FIRST, then everybody else — because the store is shared.
     #
@@ -2002,6 +2011,13 @@ async def get_asset(room_id: str, ref: str, request: Request) -> Response:
     # room name is not a gate.
     citing: Dict[str, Dict[str, Any]] = {}
     rights = await _rights_seen_anywhere(room_id, ref, request, citing=citing)
+    if room_id is None and rights is None and citing:
+        # No door named: the statement to REPORT (licence, authors in the
+        # headers) is the home's when its graph speaks, else the first citing
+        # room's. Reporting only — every citing room has already been asked
+        # about an embargo, and the licence gate reads them all.
+        home_said = citing.get(_home_of(ref) or "")
+        rights = home_said if home_said is not None else next(iter(citing.values()))
     # …AND THE RESIDENT CORPUS. This is the hole that was measured: the licence
     # was declared in a corpus, and a corpus StratiGraph Server does not hold cannot make
     # anything bite. The register speaks about the BYTES, so it speaks whatever
@@ -2066,6 +2082,37 @@ async def get_asset(room_id: str, ref: str, request: Request) -> Response:
     if data is None:                        # gone between the HEAD and now
         raise HTTPException(status_code=404, detail=f"no asset {ref}")
     return Response(content=data, media_type=media_type, headers=headers)
+
+
+# THE PUBLIC ADDRESS OF AN ASSET (MICRO-DTC3, E.D. 25 Dec 2026, decision 4 of
+# the first study): the node's, not the store's. A graph that cites
+# `…/v1/assets/sha256:<hex>` keeps working when the bytes change bucket — the
+# address is the digest, and the key in the store is the node's business.
+@v1.api_route("/assets/{ref:path}", summary="Download an asset by its digest, through no room (Range requests welcome)",
+              responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "no room holding it lets you have it (yet)"}, 404: {"description": "no such bytes on this node"}},
+              methods=["GET"], operation_id="get_asset_by_digest_v1_assets__ref__get",
+              tags=["assets"])
+@v1.api_route("/assets/{ref:path}", summary="Download an asset by its digest, through no room (Range requests welcome)",
+              responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "no room holding it lets you have it (yet)"}, 404: {"description": "no such bytes on this node"}},
+              methods=["HEAD"], operation_id="get_asset_by_digest_v1_assets__ref__head",
+              tags=["assets"])
+async def get_asset_by_digest(ref: str, request: Request) -> Response:
+    """The bytes of `sha256:<hex>`, if a room that holds them lets you have them.
+
+    **The same gate as `GET /v1/rooms/{room}/asset/{ref}`**, with no door
+    named: every room whose graph cites the digest is asked about an embargo
+    (editor and above there, or 403); the resident corpus is asked the same;
+    then the room's default (D-C) — a licence said anywhere publishes the
+    bytes, otherwise the caller must be a participant of their HOME room, or
+    have brought them, or be named as their author. Bytes with no home known
+    and cited by nobody have no room to be a participant of: only a licence,
+    an author or the depositor opens them (the room route would let the door's
+    participants in; here there is no door).
+
+    HEAD, one Range (206), 416 and If-Range exactly as the room route: the
+    gates run before the range is looked at.
+    """
+    return await _serve_asset(None, ref, request)
 
 
 # ── the `.blend` safety archive (opaque, on demand, never publishable) ───────

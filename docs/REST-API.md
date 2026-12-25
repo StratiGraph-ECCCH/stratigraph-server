@@ -1478,6 +1478,34 @@ embargo** (a signed address cannot be taken back). Otherwise the answer is the
 node's own route, `signed_by: "node"`, with `reason` saying why (small, embargo,
 a store that does not sign); a caller the gates refuse gets their 403.
 
+### The public address of an asset
+
+    GET  /v1/assets/sha256:<hex>
+    HEAD /v1/assets/sha256:<hex>
+    → the bytes (200), or one range of them (206), with the headers of the room
+      route: ETag, Accept-Ranges, X-EM-Home-Room, X-EM-License, X-EM-Embargo,
+      X-EM-Author
+
+The node's address of a file, not the object store's (MICRO-DTC3, 25 December
+2026): no room in the path, so a graph that cites it keeps working when the
+bytes change bucket. **The same gate as `GET /v1/rooms/{room_id}/asset/{ref}`**,
+asked of every room that holds the digest, as «my files» asks it:
+
+* an embargo stated in any room that cites the file refuses whoever is not
+  editor or above **there** (403, with the date); the resident corpus is asked
+  the same;
+* a licence declared anywhere publishes the bytes to any token;
+* otherwise the caller must be a participant of the file's home room, or have
+  brought the bytes, or be named as their author;
+* bytes with no home known and cited by nobody: the room route lets the door's
+  participants in, because the door is the only home anybody can name; here no
+  door is named, so only a licence, an author or the depositor opens them.
+
+HEAD, one `Range` interval (206), out of the file (416 with `Content-Range:
+bytes */<size>`) and `If-Range` behave exactly as on the room route, and the
+gates run before the range is looked at. No token → 401; bytes this node does
+not hold → 404; not a `sha256:` reference → 400.
+
 ## What a room needs, and what this node holds
 
 `GET /v1/rooms/{room_id}/inventory` answers both halves of one question. It
@@ -1729,6 +1757,7 @@ is the complete one. The node console's own routes are told in
 | `PATCH /v1/rooms/{room_id}/uploads/{upload_id}` | Send the next piece of a resumable upload *(assets)* | yes |
 | `DELETE /v1/rooms/{room_id}/uploads/{upload_id}` | Abandon a resumable upload *(assets)* | yes |
 | `GET, HEAD /v1/rooms/{room_id}/asset/{ref}` | Download an asset of a room (Range requests welcome) *(assets)* | yes |
+| `GET, HEAD /v1/assets/{ref}` | Download an asset by its digest, through no room (Range requests welcome) *(assets)* | yes |
 | `DELETE /v1/rooms/{room_id}/asset/{ref}` | Withdraw a photograph's bytes from this room (into the trash) *(assets)* | yes |
 | `PUT /v1/rooms/{room_id}/blend-backup` | Keep a snapshot of a working Blender file *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/blend-backups` | Your Blender snapshots in this room, newest first *(assets)* | yes |
