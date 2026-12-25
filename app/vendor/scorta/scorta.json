@@ -1,0 +1,202 @@
+{
+ "about": "MICRO-PT110 (E.D., 25 Dec 2026) · LA SCORTA DEL NODO: every public resource EMStudio takes from the network or through the bridge, as the StratiGraph node keeps a copy of it (handoff sistema/handoff/2026-12-23-per-la-chat-del-server-la-scorta-del-nodo.md). One list, read by programs: the node fills its store from it (a field node: all of it by default, at installation and at each return of the network; an institutional node: the same, kept fresh), light things first, installers last and only the useful platforms. `travels: false` = never leaves where it is; `page_now` = what EMStudio does today on the web; `offline_now` = what it does without the network; `node_route` = where the node serves its copy (`built` = EMStudio already asks there; `planned` = designed, see the MICRO-PT110 report). Never: private repositories (em-academy, the teacher's notes, the solutions), anything under embargo, vocabularies of tier C.",
+ "format": 1,
+ "written": "2026-12-25",
+ "order": [
+  "training",
+  "vocabularies",
+  "extensions",
+  "profiles",
+  "sheet-templates",
+  "phrasebook",
+  "manuals",
+  "installers"
+ ],
+ "items": [
+  {
+   "id": "training",
+   "kind": "training",
+   "what": "The training paths (.emtraining packages) and their catalogue",
+   "catalogue": "https://raw.githubusercontent.com/ExtendedMatrix/em-training/main/catalogo.json",
+   "files": "the `url` of each path (release assets training-YYYY-MM-DD), each with its sha256",
+   "licence": "CC-BY-4.0",
+   "travels": true,
+   "bytes": 32024,
+   "page_now": "the web window lists the node's paths and opens them by id on the node; checks asked of the node (tools/em_training.py, the same file as the bridge)",
+   "offline_now": "desktop: the node's copy when configured, else the paths this version carries (shown, not downloadable)",
+   "node_route": {
+    "catalog": "GET /v1/training/catalog",
+    "package": "GET /v1/training/<id>.emtraining",
+    "open": "POST /v1/training/open",
+    "check": "POST /v1/training/check"
+   },
+   "engine": "tools/em_training.py (ENGINE_VERSION), fixture frontend/testdata/training-contract.json",
+   "state": "built",
+   "never": [
+    "em-academy (private)",
+    "soluzione.em.json",
+    "the teacher's notes"
+   ]
+  },
+  {
+   "id": "vocabularies",
+   "kind": "vocabularies",
+   "what": "The SKOS vocabulary packages of tiers A and B and their catalogue",
+   "catalogue": "https://github.com/ExtendedMatrix/vocabularies/releases/latest/download/catalog.json",
+   "files": "the packages the catalogue names (zip, digest checked)",
+   "licence": "CC-BY-4.0 (vocabularies), CC0-1.0 (schemas)",
+   "travels": true,
+   "tiers": [
+    "A",
+    "B"
+   ],
+   "bytes": 1000000,
+   "page_now": "the read routes asked of the bridge, then of the node that served the page (`/v1/vocab/*`, vocab-ui.ts); the node configured or the page's own node (MICRO-PT110)",
+   "offline_now": "the bridge's installed copy (desktop); the node's copy (web)",
+   "node_route": {
+    "installed": "GET /v1/vocab/installed",
+    "concepts": "GET /v1/vocab/concepts",
+    "search": "GET /v1/vocab/search",
+    "catalog": "GET /v1/vocab/catalog"
+   },
+   "state": "built",
+   "note": "measured 23 Dec: the node of the Mac answers installed: [] — the door is there, the store is empty: the scorta fills it",
+   "never": [
+    "tier C (does not leave the node and is not downloaded)"
+   ]
+  },
+  {
+   "id": "extensions",
+   "kind": "extensions",
+   "what": "The official index of the extensions (plugins and data packages), its blocklist, its reviews, the archives",
+   "catalogue": "https://extendedmatrix.github.io/em-extensions/index.json",
+   "files": "index.json + index.json.minisig, blocklist.json, reviewed.json, each archive + <archive>.minisig",
+   "licence": "CC0-1.0 (index), each package its own",
+   "travels": true,
+   "bytes": 240000,
+   "page_now": "only through the bridge (/extensions/*): on the web the window says the bridge is needed",
+   "offline_now": "what is installed on this machine",
+   "node_route": {
+    "index": "GET /v1/extensions/index.json (planned)",
+    "archive": "GET /v1/extensions/<file> (planned)"
+   },
+   "state": "planned",
+   "rules": [
+    "the blocklist respected",
+    "the signature checked (minisign) before the copy replaces the old one"
+   ]
+  },
+  {
+   "id": "profiles",
+   "kind": "profiles",
+   "what": "The em-profiles packages (profiles of recording, core types)",
+   "catalogue": "https://github.com/ExtendedMatrix/em-profiles",
+   "files": "the packages the extensions' index lists as data",
+   "licence": "CC-BY-4.0 (text), CC0-1.0 (schemas), each package its own",
+   "travels": true,
+   "bytes": 5500000,
+   "page_now": "through the bridge (/profiles/*)",
+   "offline_now": "what is installed on this machine",
+   "node_route": {
+    "via": "the extensions' index (data packages)"
+   },
+   "state": "planned"
+  },
+  {
+   "id": "sheet-templates",
+   "kind": "sheet-templates",
+   "what": "The compiled recording sheets of stratigraph-templates",
+   "catalogue": "https://github.com/ExtendedMatrix/stratigraph-templates (dist/)",
+   "files": "dist/ (compiled definitions, digests)",
+   "licence": "EUPL-1.2",
+   "travels": true,
+   "bytes": 2100000,
+   "page_now": "vendored in the page (the compiled definitions); the A4 rendering through the bridge (/sheet/render)",
+   "offline_now": "the vendored copy",
+   "node_route": {
+    "dist": "GET /v1/templates/dist/* (planned)"
+   },
+   "state": "planned"
+  },
+  {
+   "id": "phrasebook",
+   "kind": "phrasebook",
+   "what": "The compiled phrasebook of the field (tools.json, phrases.json): stratigraph-templates/dist/phrasebook/, vendored by each sync-phrasebook.sh (StratiField, the server)",
+   "catalogue": "https://github.com/ExtendedMatrix/stratigraph-templates (dist/phrasebook/)",
+   "licence": "EUPL-1.2",
+   "travels": true,
+   "page_now": "not read by EMStudio: StratiField and the node vendor it",
+   "offline_now": "the vendored copy",
+   "node_route": {
+    "via": "the node's image (already there)"
+   },
+   "state": "built"
+  },
+  {
+   "id": "manuals",
+   "kind": "manuals",
+   "what": "The online manuals: EMStudio, the EMStudio Python API, Extended Matrix",
+   "catalogue": "https://docs.extendedmatrix.org/projects/emstudio-doc/",
+   "files": "the HTML build of EMStudio-doc and ExtendedMatrix-doc (the sources are 336 MB and 84 MB with images; a built HTML copy without the source images is far less)",
+   "licence": "CC-BY-4.0",
+   "travels": true,
+   "bytes": 120000000,
+   "page_now": "links to docs.extendedmatrix.org (open outside)",
+   "offline_now": "nothing: the link fails",
+   "node_route": {
+    "site": "GET /docs/<project>/ (planned: a static copy, the page's links rewritten to the node when it serves the copy)"
+   },
+   "state": "planned"
+  },
+  {
+   "id": "installers",
+   "kind": "installers",
+   "what": "The installers of EMStudio, EM Tools and 3DSC, for whoever reaches the field without them",
+   "catalogue": "https://api.github.com/repos/ExtendedMatrix/EMStudio/releases?per_page=30",
+   "files": "the release assets of the useful platforms only (macOS arm64, Windows x64, Linux x64)",
+   "licence": "each tool its own (EMStudio: GPL-3.0)",
+   "travels": true,
+   "bytes": 491000000,
+   "page_now": "updates.ts reads GitHub's releases (desktop)",
+   "offline_now": "nothing",
+   "node_route": {
+    "list": "GET /v1/scorta (kind installers)",
+    "file": "GET /v1/installers/<file> (planned)"
+   },
+   "state": "planned",
+   "priority": "last: after the field's photographs and models, only when the disk has room"
+  },
+  {
+   "id": "ai-models",
+   "kind": "ai-models",
+   "what": "The models of the node's AI",
+   "catalogue": "models.yaml (stratigraph-server)",
+   "travels": true,
+   "page_now": "asked of the node (/v1/ask) through the bridge or the page",
+   "state": "outside",
+   "note": "stays on its own road (models.yaml), not in this store"
+  },
+  {
+   "id": "map-tiles",
+   "kind": "tiles",
+   "what": "Base maps and terrain: OpenStreetMap, EOX, Mapterhorn, the AWS elevation tiles",
+   "catalogue": "tile.openstreetmap.org, tiles.maps.eox.at, tiles.mapterhorn.com, s3.amazonaws.com/elevation-tiles-prod",
+   "licence": "ODbL (OSM), each provider its own",
+   "travels": false,
+   "page_now": "asked of the providers by the page or the bridge's /tiles/*",
+   "state": "outside",
+   "note": "not a copy to take whole (planet-size, providers' terms): a node for the field can take an extract of its area (a .pmtiles), to be decided by E.D."
+  },
+  {
+   "id": "geoid-grids",
+   "kind": "proj-grids",
+   "what": "The PROJ grids (EGM2008 and datum shifts) for the georeference",
+   "catalogue": "https://cdn.proj.org/",
+   "licence": "each grid its own (mostly public domain / CC-BY)",
+   "travels": true,
+   "page_now": "through the bridge (PROJ's network, cached)",
+   "state": "planned",
+   "note": "only the grids of the study's area"
+  }
+ ]
+}

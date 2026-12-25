@@ -1,0 +1,113 @@
+{
+ "format": "em-vocabulary-catalog/1",
+ "packages": [
+  {
+   "attribution": "Art & Architecture Thesaurus® (AAT), J. Paul Getty Trust — Getty Vocabularies, Linked Open Data, ODC-By 1.0",
+   "bytes": 502787,
+   "id": "getty-aat-materials",
+   "languages": [
+    "ar",
+    "ar-latn",
+    "bo-latn",
+    "chr",
+    "cs",
+    "da",
+    "de",
+    "egy-latn",
+    "el",
+    "el-latn",
+    "en",
+    "en-gb",
+    "en-us",
+    "es",
+    "fa-latn",
+    "fi",
+    "fr",
+    "ga",
+    "gv",
+    "he",
+    "hi-latn",
+    "it",
+    "ja",
+    "ja-latn",
+    "jv",
+    "km",
+    "ko-hang",
+    "ko-hani",
+    "ko-latn",
+    "la",
+    "lo",
+    "mi",
+    "ms",
+    "my",
+    "nah",
+    "nb",
+    "nci",
+    "nhe",
+    "nl",
+    "nl-be",
+    "nn",
+    "pal-latn",
+    "pl",
+    "pli",
+    "pt",
+    "sa",
+    "sa-latn",
+    "sr",
+    "sv",
+    "ta",
+    "ta-latn",
+    "th",
+    "tl",
+    "tr-latn",
+    "und",
+    "vi",
+    "x-local",
+    "zh",
+    "zh-hans",
+    "zh-hant",
+    "zh-latn",
+    "zh-latn-pinyin",
+    "zh-latn-pinyin-x-hanyu",
+    "zh-latn-pinyin-x-notone",
+    "zh-latn-wadegile"
+   ],
+   "license": "ODC-By 1.0",
+   "serves": [
+    "material_type",
+    "construction_technique"
+   ],
+   "sha256": "56fd1fc8d540c21e4056b6838e4534001cee0fe937a385900fc99dc30eb5966a",
+   "snapshot_date": "2026-11-18",
+   "tier": "A",
+   "title": {
+    "en": "Getty Art & Architecture Thesaurus — Materials hierarchy (and Roman building techniques)",
+    "it": "Getty Art & Architecture Thesaurus — gerarchia dei materiali (e tecniche edilizie romane)"
+   },
+   "url": "getty-aat-materials-2026-11-18.emvocab.zip",
+   "version": "2026-11-18"
+  },
+  {
+   "attribution": "ICCD — Ministero della Cultura. Thesaurus per la definizione della materia per i reperti archeologici, versione settembre 2018 (M. L. Mancinelli; C. Veninata, M. Porena). CC BY-SA 3.0 IT",
+   "bytes": 45520,
+   "id": "iccd-ra-materia",
+   "languages": [
+    "it"
+   ],
+   "license": "CC BY-SA 3.0 IT",
+   "serves": [
+    "material_type"
+   ],
+   "sha256": "7e6c6bc4139071e357dbf73cb30128bffb92e1f1c75ae23ebd6bb5389016e06f",
+   "snapshot_date": "2018-09-01",
+   "tier": "B",
+   "title": {
+    "en": "Thesaurus for the definition of material — archaeological finds (ICCD)",
+    "it": "Thesaurus per la definizione della materia — reperti archeologici (ICCD)"
+   },
+   "url": "iccd-ra-materia-2018-09.emvocab.zip",
+   "version": "2018-09"
+  }
+ ],
+ "origin": "https://github.com/ExtendedMatrix/vocabularies/releases/latest/download/catalog.json"
+}

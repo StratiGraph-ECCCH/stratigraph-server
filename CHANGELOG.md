@@ -6,6 +6,21 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Aggiunto
 
+- **La scorta del nodo** (24 dic 2026, MICRO del 27 dic, dopo PT110 di
+  EMStudio). Il nodo tiene in casa le risorse pubbliche di StratiGraph e le
+  serve: `GET /v1/training/catalog`, `GET /v1/training/{pid}.emtraining`,
+  `POST /v1/training/open` e `/check` con il motore di EMStudio preso com'è
+  (`app/vendor/training/em_training.py` 1.1.0, allineato da `sync-scorta.sh`;
+  `open` non scarica indirizzi: `403 url_not_served`), `GET /v1/scorta` con
+  che cosa c'è e **che cosa non è arrivato e perché**, `POST
+  /v1/admin/scorta/update` ai gestori. Un elenco solo (`scorta.json` di
+  EMStudio). Da campo e istituzionale si riempie da sé, in sottofondo (alla
+  partenza e a ogni ritorno della rete); ripresa dei download interrotti,
+  sha256 prima di sostituire, riserva di disco per foto e modelli del campo.
+  L'immagine porta percorsi e vocabolari A/B del giorno della build. Oggi
+  entrano percorsi e vocabolari A/B; le altre voci dell'elenco sono dette come
+  buchi (`not_built`). Console: pagina «Risorse». `docs/SCORTA.md`.
+
 - **La ricostruzione dichiara gli stati della collocazione** (24 dic 2026,
   MICRO del 26 dic, s3dgraphy dev235). `POST /v1/photogrammetry` dichiara le
   quattro componenti della collocazione: in modo `local` scala, orizzontamento,

@@ -101,7 +101,7 @@ the code reads is classified in the tables below.
 
 ## The variables — enumerated from the code, not from a compose
 
-Every name read in `app/` (101) plus the two the s3Dgraphy library reads for
+Every name read in `app/` (122, counted 25 Dec 2026) plus the two the s3Dgraphy library reads for
 the node. Aliases are on the same row. «Empty» and «absent» are the same for
 all of them **except** where the default column says *absent only*: there an
 empty value replaces the default with `""`, so leave those out of the ConfigMap.
@@ -175,6 +175,10 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_EXTERNAL_DAILY_MAX` | `app/switchboard.py:352` | `0` — off. The ceiling on calls to a third party's service, per day and per model: counted always, limited only where there is real spending |
 | `EM_MODEL_KEY_<PROVIDER>` | `app/switchboard.py:228` | none — **a secret**: the node's key for that provider, built from the entry's `provider:` in upper case (`EM_MODEL_KEY_OLLAMA`). Written here by hand because the name is composed at call time and no scan can see it |
 | `EM_PERSONAL_ROOT` | `app/assets.py:719` | none — personal nodes only |
+| `EM_SCORTA_DIR` | `app/scorta.py:117` | `/srv/em-data/scorta` when the volume is writable, else `$HOME/.stratigraph/scorta` — the node's store (`docs/SCORTA.md`) |
+| `EM_SCORTA_LIST_URL` | `app/scorta.py:188` | EMStudio's `docs/scorta.json` on GitHub (*absent only*: empty = the list is never refreshed, the image's copy rules) |
+| `EM_SCORTA_SEED` | `app/scorta.py:314` | `1` — on the first start the paths (and, on a node that fills by itself, the vocabularies) of the day of the build are laid out from the image; `0` = no |
+| `EM_SCORTA_AUTO` | `app/scorta.py:629` | from the kind: `field` and `institutional` fill the store by themselves, any other kind only when the manager asks; `1`/`0` override |
 
 **Identity and people**
 
@@ -240,6 +244,10 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_BULK_BYTES` | `app/trash.py:30` | 5 GiB (*absent only*) |
 | `EM_TRASH_SWEEP` | `app/main.py:156` | `1` (on) |
 | `EM_SYNC_AUTO_LOOP` | `app/main.py:185` | `1` (the driver's automatic round runs, and does nothing until an operator switches it on with `PUT /v1/admin/sync/auto`; `0` = no round at all) |
+| `EM_SCORTA_LOOP` | `app/main.py:191` | `1` (the store's background round runs; `0` = not even the seed from the image — the tests' setting) |
+| `EM_SCORTA_RESERVE_MB` | `app/scorta.py:237` | `2048` MB stay free for the field's photographs and models, and never less than a tenth of the disk; empty or wrong keeps the default |
+| `EM_SCORTA_PROBE_S` | `app/scorta.py:665` | `300` s between two looks at the network; empty or wrong keeps the default |
+| `EM_SCORTA_FRESH_H` | `app/scorta.py:666` | `6` h institutional, `24` h field: a copy older than this is refreshed; empty or wrong keeps the default |
 | `EM_PHOTOGRAMMETRY_HISTORY` | `app/photogrammetry.py:48` | `50` (*absent only*) |
 | `EM_PROJECTION_MASK_MAX_SIDE` | `app/projection.py:81` | `1600` px (the long side of the masks the model draws; `0` = the photograph's own size) |
 | `EM_PROJECTION_DEADLINE` | `app/projection.py:72` | `1800` s (a projection is seconds with Embree and minutes without) |

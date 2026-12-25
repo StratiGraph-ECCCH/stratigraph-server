@@ -1,0 +1,2929 @@
+{
+ "about": "MICRO-PT110 · the common fixture of the training's contract (tools/training_contract.py): the same answers from EMStudio's bridge (/training/…) and the StratiGraph node (/v1/training/…). No sealed solution is written here.",
+ "engine": "1.1.0",
+ "package": {
+  "id": "vr2dch-2027",
+  "sha256": "c41c9095e0ef575b2aa782035aad4f9efe4442724b51ea8d9bb474785fd0cabf",
+  "bytes": 32024,
+  "release": "training-2026-12-23"
+ },
+ "cases": [
+  {
+   "name": "open · the package's bytes",
+   "route": "/training/open",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body_package": "vr2dch-2027",
+   "body_b64": null,
+   "answer_sha256": "fdcf047a7447564b5ad10e7c9ff7c96ec76ae6a43538922f1ed9bcf9d8822c9e",
+   "answer_shape": {
+    "ok": true,
+    "formato": 2,
+    "percorso": "vr2dch-2027",
+    "lezioni": [
+     "L01-tela",
+     "L02-freccia",
+     "L03-contemporaneita",
+     "L04-rilievo-matrix"
+    ],
+    "passi": [
+     3,
+     3,
+     2,
+     1
+    ],
+    "immagini": [
+     "immagini/L04_B01_rilievo.png",
+     "immagini/prospetto-muri.svg"
+    ]
+   }
+  },
+  {
+   "name": "open · {id} of the catalogue",
+   "route": "/training/open",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "id": "vr2dch-2027"
+   },
+   "answer_sha256": "fdcf047a7447564b5ad10e7c9ff7c96ec76ae6a43538922f1ed9bcf9d8822c9e",
+   "answer_shape": {
+    "ok": true,
+    "formato": 2,
+    "percorso": "vr2dch-2027",
+    "lezioni": [
+     "L01-tela",
+     "L02-freccia",
+     "L03-contemporaneita",
+     "L04-rilievo-matrix"
+    ],
+    "passi": [
+     3,
+     3,
+     2,
+     1
+    ],
+    "immagini": [
+     "immagini/L04_B01_rilievo.png",
+     "immagini/prospetto-muri.svg"
+    ]
+   }
+  },
+  {
+   "name": "open · {id, sha256} the catalogue's",
+   "route": "/training/open",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "id": "vr2dch-2027",
+    "sha256": "c41c9095e0ef575b2aa782035aad4f9efe4442724b51ea8d9bb474785fd0cabf"
+   },
+   "answer_sha256": "fdcf047a7447564b5ad10e7c9ff7c96ec76ae6a43538922f1ed9bcf9d8822c9e",
+   "answer_shape": {
+    "ok": true,
+    "formato": 2,
+    "percorso": "vr2dch-2027",
+    "lezioni": [
+     "L01-tela",
+     "L02-freccia",
+     "L03-contemporaneita",
+     "L04-rilievo-matrix"
+    ],
+    "passi": [
+     3,
+     3,
+     2,
+     1
+    ],
+    "immagini": [
+     "immagini/L04_B01_rilievo.png",
+     "immagini/prospetto-muri.svg"
+    ]
+   }
+  },
+  {
+   "name": "open · {id, sha256} another package's",
+   "route": "/training/open",
+   "status": 422,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "id": "vr2dch-2027",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "answer": {
+    "ok": false,
+    "error": "the package downloaded from vr2dch-2027 is not the one the catalogue names: sha256 c41c9095e0ef575b… instead of 0000000000000000…",
+    "code": "sha256_mismatch",
+    "got": "c41c9095e0ef575b2aa782035aad4f9efe4442724b51ea8d9bb474785fd0cabf",
+    "want": "0000000000000000000000000000000000000000000000000000000000000000",
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "open · an id nobody has",
+   "route": "/training/open",
+   "status": 404,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "id": "nessuno-2099"
+   },
+   "answer": {
+    "ok": false,
+    "error": "no path «nessuno-2099» here",
+    "code": "unknown_id",
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "open · an id that is not one",
+   "route": "/training/open",
+   "status": 404,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "id": "../../etc/passwd"
+   },
+   "answer": {
+    "ok": false,
+    "error": "«../../etc/passwd» is not the id of a path",
+    "code": "unknown_id",
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "open · not a zip",
+   "route": "/training/open",
+   "status": 422,
+   "node": true,
+   "bridge": true,
+   "body_package": null,
+   "body_b64": "UEsDBCBub3QgcmVhbGx5IGEgemlw",
+   "answer": {
+    "ok": false,
+    "error": "not a zip (.emtraining is a zip)",
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "open · an address, on a node",
+   "route": "/training/open",
+   "status": 403,
+   "node": true,
+   "bridge": false,
+   "body": {
+    "url": "https://example.org/x.emtraining"
+   },
+   "answer": {
+    "ok": false,
+    "error": "this node opens only the paths of its own store: ask by {id}",
+    "code": "url_not_served",
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 0 (gesto) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       }
+      ],
+      "edges": []
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "tipo": "US",
+       "nome": "SU001"
+      }
+     },
+     {
+      "in_epoca": {
+       "nodo": "SU001",
+       "epoca": "II A.D."
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": false,
+      "facts": {
+       "missing": [
+        "SU001"
+       ]
+      }
+     },
+     {
+      "kind": "in_epoca",
+      "ok": false,
+      "facts": {
+       "missing": [
+        "SU001"
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 0 drawn right",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "pt110-SU001",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "pt110-e1",
+        "edge_type": "has_first_epoch",
+        "source": "pt110-SU001",
+        "target": "c639472a-7c33-55e6-b622-0a4bc4022733"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "tipo": "US",
+       "nome": "SU001"
+      }
+     },
+     {
+      "in_epoca": {
+       "nodo": "SU001",
+       "epoca": "II A.D."
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": true,
+      "facts": {}
+     },
+     {
+      "kind": "in_epoca",
+      "ok": true,
+      "facts": {}
+     }
+    ],
+    "all": true,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 0 · SU001 in another epoch",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "pt110-SU001",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "pt110-e1",
+        "edge_type": "has_first_epoch",
+        "source": "pt110-SU001",
+        "target": "692c0a1d-8f22-5b4c-8865-1f22e605ad37"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "tipo": "US",
+       "nome": "SU001"
+      }
+     },
+     {
+      "in_epoca": {
+       "nodo": "SU001",
+       "epoca": "II A.D."
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": true,
+      "facts": {}
+     },
+     {
+      "kind": "in_epoca",
+      "ok": false,
+      "facts": {
+       "born_in": [
+        "Post antiquity"
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 0 · SU001 of another type",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "pt110-SU001",
+        "node_type": "USVs",
+        "name": "SU001",
+        "description": "",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "pt110-e1",
+        "edge_type": "has_first_epoch",
+        "source": "pt110-SU001",
+        "target": "c639472a-7c33-55e6-b622-0a4bc4022733"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "tipo": "US",
+       "nome": "SU001"
+      }
+     },
+     {
+      "in_epoca": {
+       "nodo": "SU001",
+       "epoca": "II A.D."
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": false,
+      "facts": {
+       "type": [
+        "USVs"
+       ]
+      }
+     },
+     {
+      "kind": "in_epoca",
+      "ok": true,
+      "facts": {}
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 1 (gesto) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       }
+      ],
+      "edges": []
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "tipo": "US",
+       "nome": "SU020"
+      }
+     },
+     {
+      "in_epoca": {
+       "nodo": "SU020",
+       "epoca": "XX sec"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": false,
+      "facts": {
+       "missing": [
+        "SU020"
+       ]
+      }
+     },
+     {
+      "kind": "in_epoca",
+      "ok": false,
+      "facts": {
+       "missing": [
+        "SU020"
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 1 drawn right",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "pt110-SU001",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "",
+        "data": {}
+       },
+       {
+        "id": "pt110-SU020",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "pt110-e1",
+        "edge_type": "has_first_epoch",
+        "source": "pt110-SU001",
+        "target": "c639472a-7c33-55e6-b622-0a4bc4022733"
+       },
+       {
+        "id": "pt110-e2",
+        "edge_type": "has_first_epoch",
+        "source": "pt110-SU020",
+        "target": "0703be10-b9c4-5fa1-a733-377fbe72233b"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "tipo": "US",
+       "nome": "SU020"
+      }
+     },
+     {
+      "in_epoca": {
+       "nodo": "SU020",
+       "epoca": "XX sec"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": true,
+      "facts": {}
+     },
+     {
+      "kind": "in_epoca",
+      "ok": true,
+      "facts": {}
+     }
+    ],
+    "all": true,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 1 · SU020 in II A.D.",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "pt110-SU020",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "pt110-e1",
+        "edge_type": "has_first_epoch",
+        "source": "pt110-SU020",
+        "target": "c639472a-7c33-55e6-b622-0a4bc4022733"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "tipo": "US",
+       "nome": "SU020"
+      }
+     },
+     {
+      "in_epoca": {
+       "nodo": "SU020",
+       "epoca": "XX sec"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": true,
+      "facts": {}
+     },
+     {
+      "kind": "in_epoca",
+      "ok": false,
+      "facts": {
+       "born_in": [
+        "II A.D."
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L01-tela step 2 (domanda, sealed) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "9a46557d-8805-5b4e-b268-919c47631e24",
+      "name": "L01 · La tela · The canvas",
+      "nodes": [
+       {
+        "id": "c639472a-7c33-55e6-b622-0a4bc4022733",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "692c0a1d-8f22-5b4c-8865-1f22e605ad37",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "0703be10-b9c4-5fa1-a733-377fbe72233b",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       }
+      ],
+      "edges": []
+     }
+    },
+    "conditions": [
+     {
+      "selezione": {
+       "impronte": [
+        "978ce48f66dd39f54439c02f49c60ce3"
+       ]
+      }
+     }
+    ],
+    "selected": [],
+    "sale": "f794f04c8687487f19f16d5ed369ad7f",
+    "bravo": "tQId8YhI7TCMxBq0lpsM8kVK0z7fNYsj+eUBhHKheMnmp8rGCY17NPr58R5Xdhtrv+9EMGw7aagVWo+Lag+PnWLvC+b4F8bk06cOi4qMkoqXyFuUPRU/DUf1FYMKJ9hp+qPytT8TmPJqcV3TJ705fCR+6eY0eOTkYnqgKr/LdpW+98mWNbZOW7lo"
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "selezione",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 0 (gesto) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "is_after",
+       "da": "SU020",
+       "a": "SU019"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU019",
+       "a": "SU020"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {}
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {}
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 0 drawn right",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       },
+       {
+        "id": "pt110-e1",
+        "edge_type": "is_after",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "103e0faa-5a98-592b-aeb5-fd11e468370a"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "is_after",
+       "da": "SU020",
+       "a": "SU019"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU019",
+       "a": "SU020"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": true,
+      "facts": {
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU020",
+         "a": "SU019"
+        }
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {
+       "reversed": true,
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU020",
+         "a": "SU019"
+        }
+       ]
+      }
+     }
+    ],
+    "all": true,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 0 · the arrow reversed",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       },
+       {
+        "id": "pt110-e1",
+        "edge_type": "is_after",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "is_after",
+       "da": "SU020",
+       "a": "SU019"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU019",
+       "a": "SU020"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {
+       "reversed": true,
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU019",
+         "a": "SU020"
+        }
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": false,
+      "facts": {
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU019",
+         "a": "SU020"
+        }
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 0 · both ways",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       },
+       {
+        "id": "pt110-e1",
+        "edge_type": "is_after",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "103e0faa-5a98-592b-aeb5-fd11e468370a"
+       },
+       {
+        "id": "pt110-e2",
+        "edge_type": "is_after",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "is_after",
+       "da": "SU020",
+       "a": "SU019"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU019",
+       "a": "SU020"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": true,
+      "facts": {
+       "reversed": true,
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU020",
+         "a": "SU019"
+        },
+        {
+         "type": "is_after",
+         "da": "SU019",
+         "a": "SU020"
+        }
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": false,
+      "facts": {
+       "reversed": true,
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU020",
+         "a": "SU019"
+        },
+        {
+         "type": "is_after",
+         "da": "SU019",
+         "a": "SU020"
+        }
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 1 (gesto) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "is_after",
+       "da": "SU019",
+       "a": "SU001"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU001",
+       "a": "SU019"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {}
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {}
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 1 drawn right",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       },
+       {
+        "id": "pt110-e1",
+        "edge_type": "is_after",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "103e0faa-5a98-592b-aeb5-fd11e468370a"
+       },
+       {
+        "id": "pt110-e2",
+        "edge_type": "is_after",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "66352668-a09b-50f7-a685-26a6793d42c8"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "is_after",
+       "da": "SU019",
+       "a": "SU001"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU001",
+       "a": "SU019"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": true,
+      "facts": {
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU019",
+         "a": "SU001"
+        }
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {
+       "reversed": true,
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU019",
+         "a": "SU001"
+        }
+       ]
+      }
+     }
+    ],
+    "all": true,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 1 · the arrow reversed",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       },
+       {
+        "id": "pt110-e1",
+        "edge_type": "is_after",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "103e0faa-5a98-592b-aeb5-fd11e468370a"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "is_after",
+       "da": "SU019",
+       "a": "SU001"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU001",
+       "a": "SU019"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {
+       "reversed": true,
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU001",
+         "a": "SU019"
+        }
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": false,
+      "facts": {
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU001",
+         "a": "SU019"
+        }
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L02-freccia step 2 (rappresenta, sealed) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "4a1fa19c-a49c-595c-b315-ac49c55d93af",
+      "name": "L02 · La freccia · The arrow",
+      "nodes": [
+       {
+        "id": "3709b06a-15f1-547f-bbff-29c42479a22a",
+        "node_type": "EpochNode",
+        "name": "II A.D.",
+        "description": "",
+        "data": {
+         "start_time": 100,
+         "end_time": 199,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "fb3244ff-7aa6-57a4-812e-0f5254843510",
+        "node_type": "EpochNode",
+        "name": "Post antiquity",
+        "description": "",
+        "data": {
+         "start_time": 200,
+         "end_time": 1800,
+         "color": "#CCFFCC"
+        }
+       },
+       {
+        "id": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1",
+        "node_type": "EpochNode",
+        "name": "XX sec",
+        "description": "",
+        "data": {
+         "start_time": 1801,
+         "end_time": 2026,
+         "color": "#99CC00"
+        }
+       },
+       {
+        "id": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "node_type": "US",
+        "name": "SU001",
+        "description": "Fondazione del tempio",
+        "data": {}
+       },
+       {
+        "id": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "node_type": "US",
+        "name": "SU019",
+        "description": "Distruzione della fondazione",
+        "data": {}
+       },
+       {
+        "id": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "node_type": "US",
+        "name": "SU020",
+        "description": "Restauro del podio",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "d6e3e6c0-9a85-5b45-a712-09180abd230d",
+        "edge_type": "has_first_epoch",
+        "source": "66352668-a09b-50f7-a685-26a6793d42c8",
+        "target": "3709b06a-15f1-547f-bbff-29c42479a22a"
+       },
+       {
+        "id": "3bb261f6-5775-5280-9d1d-61cb33d6fe23",
+        "edge_type": "has_first_epoch",
+        "source": "103e0faa-5a98-592b-aeb5-fd11e468370a",
+        "target": "fb3244ff-7aa6-57a4-812e-0f5254843510"
+       },
+       {
+        "id": "576edb17-82b7-5204-8761-4fad4a14d1ba",
+        "edge_type": "has_first_epoch",
+        "source": "4d3a6ae9-24c4-52ec-bc5e-2b3e8c3680c8",
+        "target": "750fc01c-a2d0-55b1-a36f-dd10eb4d5ce1"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "impronte": [
+        "1168c478b2eea33d4e69ca66189afc45"
+       ],
+       "varianti": [
+        {
+         "impronta": "773c3be5d9f0ce60445c41576646a1c1"
+        }
+       ]
+      }
+     },
+     {
+      "in_epoca": {
+       "impronte": [
+        "2ea45657f0853517cd5d2cde7ab6be65"
+       ],
+       "varianti": [
+        {
+         "impronta": "c5491bd5636fab733363be7ef53719f2",
+         "testo": "Xm3w6geHKKbFXBdErJbNjH0EQOKI1wilI2DLTrdw5dpuDT+kV3jStyOMstLXqZZKu3TLNKZJlT9xKKUZ/mgcMM5sKmyZjv7e+aTGqTfx1e7UkYXJyRSxATARANPDJPXDOLqrlfVIdq4eaLhA4YcnVe99Ee998UY8J0Z3pZI6LVRztuibepQam4FC6Psr9nzAD+RYmXb63tVXm0d8MpOA+mdYzjYFPwzhbN00I/lhieZ+dQJpu0Y6rRKiWrxyWR53WdFDEBaV5MRZ3PpRuu8qpQhNPwCoWu7FIpn6prl4eG5AlRUxegVy/f0eKoC8wUrjzUBeRbYd6/L/057V7I3/3dMPj6tVvHvKyEsKIyira0QFquSl7yPokiVb3BsC11+icBOiA1PxEckVSrIdELIJhZlevDJaFCM8/jdUnXRZOFx1BkwlDKxG5mRnAg8CfKtLgdwyTa6Q"
+        }
+       ]
+      }
+     },
+     {
+      "arco": {
+       "impronte": [
+        "1ae5ab1dc46c8576e39f2ec8d32bd296"
+       ],
+       "varianti": [
+        {
+         "impronta": "bbf60b2b648abcee77616581969849bf",
+         "testo": "V0YzqaLKnZiElgvTMjVTTe8YL53KvXE7pMUTittRjfh+MM0kfNBFo5AB9vxIBb4E/N6CZ6VEybMYPWuKBAVNVrzBj4JeYKY5sMaQmm/dAC9cTE3g2UrHnFmfPiD3RVbENdrYEUk8XV0P73ZQl/+05TWuKWPd7//AMUxAZA9cPmcctJExT5/wVcOQkMRUtOmq/YPzgitkKRn0zn9W+xoGsbnZvxQYyG2IcCc/dhwjC36j19o4L3rqXri9Qh9ZuK79BKLGcHXSXcTtx4eAQyKLGRhA4AZeziH5CTiagnYVbki5K52WapBgk7gn+MlVd7bX8DKDFfy0sw=="
+        },
+        {
+         "impronta": "416ef03be676e7364850cf71f870135d",
+         "testo": "qqolMcMXRKqrhmb2lZsrPm7Zs0mHyd4v3DB0pm6N7kOlnkFhQMuwooHYMMKIrvpd2tDgcELvkLvKGbZTMYNGdMpt5kabLpuQMI2c9PGLLiukrNcyTJAyY5fDXn6o5xINzFrUt+Ovxe+xYNmBEKggSaev4WdEq9hpFoJrFp/QTa8er2dNCoXpHwf2iNTF7dM84WXa7LLnmZj/dpnSR76dELdQm2BKtC0Gi8kMIN19Xotyo/bFKz4fO8DUNRFD9MWeB6T5yRaH3RA7lTQ9LyWOe75ySJgR/iEg4a+XbPUjUiHGspNQ+hBFbsyic5bXMrtpk3CPNN06rw=="
+        }
+       ]
+      }
+     }
+    ],
+    "selected": [],
+    "sale": "f794f04c8687487f19f16d5ed369ad7f",
+    "bravo": "W7azvUn8y4QmR0LbcfH88ips6+F1LRJZK4cJK9rzY2A0eIKKyZceJTawgeu/DbIjAziXToJzXGcz6mTUG9AEDkY0Ik2wEANUkBUNKDVijWasbN1o8QSfgyLJEwuBOPHyaEUTNGh8QFepJX2//3v8pomfGCM+dgkHGjIoclSl/czedXGfEb18CEaLhinXSluzqjSQoQxNcNkJt43ulegmrYHN67Q5mYp4fgfSeMilopR+nA=="
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     },
+     {
+      "kind": "in_epoca",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     },
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L03-contemporaneita step 0 (gesto) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "2a2d9a96-01c1-503d-b63f-d73815e44eb4",
+      "name": "L03 · Lo stesso tempo",
+      "nodes": [
+       {
+        "id": "4d6ce51b-10e6-5630-a985-f6881cdb014f",
+        "node_type": "EpochNode",
+        "name": "Età romana",
+        "description": "",
+        "data": {
+         "start_time": -27,
+         "end_time": 476,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "node_type": "US",
+        "name": "SU101",
+        "description": "Intonaco di SU100",
+        "data": {}
+       },
+       {
+        "id": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "node_type": "US",
+        "name": "SU100",
+        "description": "Muro",
+        "data": {}
+       },
+       {
+        "id": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "node_type": "US",
+        "name": "SU102",
+        "description": "Muro che si appoggia a SU100",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "64516363-bba7-5f80-8c9c-b0dbe1f1c698",
+        "edge_type": "has_first_epoch",
+        "source": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "a8a538bf-3057-573b-a39c-25cac91a8295",
+        "edge_type": "has_first_epoch",
+        "source": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "f47b361f-2b71-5617-bfa2-603e1bd8cff8",
+        "edge_type": "has_first_epoch",
+        "source": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "has_same_time",
+       "da": "SU100",
+       "a": "SU101"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU100",
+       "a": "SU101"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU101",
+       "a": "SU100"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {}
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {}
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {}
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L03-contemporaneita step 0 drawn right",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "2a2d9a96-01c1-503d-b63f-d73815e44eb4",
+      "name": "L03 · Lo stesso tempo",
+      "nodes": [
+       {
+        "id": "4d6ce51b-10e6-5630-a985-f6881cdb014f",
+        "node_type": "EpochNode",
+        "name": "Età romana",
+        "description": "",
+        "data": {
+         "start_time": -27,
+         "end_time": 476,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "node_type": "US",
+        "name": "SU101",
+        "description": "Intonaco di SU100",
+        "data": {}
+       },
+       {
+        "id": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "node_type": "US",
+        "name": "SU100",
+        "description": "Muro",
+        "data": {}
+       },
+       {
+        "id": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "node_type": "US",
+        "name": "SU102",
+        "description": "Muro che si appoggia a SU100",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "64516363-bba7-5f80-8c9c-b0dbe1f1c698",
+        "edge_type": "has_first_epoch",
+        "source": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "a8a538bf-3057-573b-a39c-25cac91a8295",
+        "edge_type": "has_first_epoch",
+        "source": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "f47b361f-2b71-5617-bfa2-603e1bd8cff8",
+        "edge_type": "has_first_epoch",
+        "source": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "pt110-e1",
+        "edge_type": "has_same_time",
+        "source": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "target": "ff788864-bc9c-5982-897f-f17baeeff247"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "has_same_time",
+       "da": "SU100",
+       "a": "SU101"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU100",
+       "a": "SU101"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU101",
+       "a": "SU100"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": true,
+      "facts": {
+       "drawn": [
+        {
+         "type": "has_same_time",
+         "da": "SU100",
+         "a": "SU101"
+        }
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {
+       "drawn": [
+        {
+         "type": "has_same_time",
+         "da": "SU100",
+         "a": "SU101"
+        }
+       ],
+       "between": [
+        "has_same_time"
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {
+       "drawn": [
+        {
+         "type": "has_same_time",
+         "da": "SU100",
+         "a": "SU101"
+        }
+       ],
+       "between": [
+        "has_same_time"
+       ]
+      }
+     }
+    ],
+    "all": true,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L03-contemporaneita step 0 · a sequence instead",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "2a2d9a96-01c1-503d-b63f-d73815e44eb4",
+      "name": "L03 · Lo stesso tempo",
+      "nodes": [
+       {
+        "id": "4d6ce51b-10e6-5630-a985-f6881cdb014f",
+        "node_type": "EpochNode",
+        "name": "Età romana",
+        "description": "",
+        "data": {
+         "start_time": -27,
+         "end_time": 476,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "node_type": "US",
+        "name": "SU101",
+        "description": "Intonaco di SU100",
+        "data": {}
+       },
+       {
+        "id": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "node_type": "US",
+        "name": "SU100",
+        "description": "Muro",
+        "data": {}
+       },
+       {
+        "id": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "node_type": "US",
+        "name": "SU102",
+        "description": "Muro che si appoggia a SU100",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "64516363-bba7-5f80-8c9c-b0dbe1f1c698",
+        "edge_type": "has_first_epoch",
+        "source": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "a8a538bf-3057-573b-a39c-25cac91a8295",
+        "edge_type": "has_first_epoch",
+        "source": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "f47b361f-2b71-5617-bfa2-603e1bd8cff8",
+        "edge_type": "has_first_epoch",
+        "source": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "pt110-e1",
+        "edge_type": "is_after",
+        "source": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "target": "ff788864-bc9c-5982-897f-f17baeeff247"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "tipo": "has_same_time",
+       "da": "SU100",
+       "a": "SU101"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU100",
+       "a": "SU101"
+      }
+     },
+     {
+      "arco_assente": {
+       "tipo": "is_after",
+       "da": "SU101",
+       "a": "SU100"
+      }
+     }
+    ],
+    "selected": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU100",
+         "a": "SU101"
+        }
+       ],
+       "between": [
+        "is_after"
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": false,
+      "facts": {
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU100",
+         "a": "SU101"
+        }
+       ]
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {
+       "reversed": true,
+       "drawn": [
+        {
+         "type": "is_after",
+         "da": "SU100",
+         "a": "SU101"
+        }
+       ]
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L03-contemporaneita step 1 (rappresenta, sealed) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "2a2d9a96-01c1-503d-b63f-d73815e44eb4",
+      "name": "L03 · Lo stesso tempo",
+      "nodes": [
+       {
+        "id": "4d6ce51b-10e6-5630-a985-f6881cdb014f",
+        "node_type": "EpochNode",
+        "name": "Età romana",
+        "description": "",
+        "data": {
+         "start_time": -27,
+         "end_time": 476,
+         "color": "#FFE57F"
+        }
+       },
+       {
+        "id": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "node_type": "US",
+        "name": "SU101",
+        "description": "Intonaco di SU100",
+        "data": {}
+       },
+       {
+        "id": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "node_type": "US",
+        "name": "SU100",
+        "description": "Muro",
+        "data": {}
+       },
+       {
+        "id": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "node_type": "US",
+        "name": "SU102",
+        "description": "Muro che si appoggia a SU100",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "64516363-bba7-5f80-8c9c-b0dbe1f1c698",
+        "edge_type": "has_first_epoch",
+        "source": "ff788864-bc9c-5982-897f-f17baeeff247",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "a8a538bf-3057-573b-a39c-25cac91a8295",
+        "edge_type": "has_first_epoch",
+        "source": "2c945874-0097-5ed1-812a-569f9bf273b7",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       },
+       {
+        "id": "f47b361f-2b71-5617-bfa2-603e1bd8cff8",
+        "edge_type": "has_first_epoch",
+        "source": "d25dfe0e-28e0-5b16-8813-37524b10bb0e",
+        "target": "4d6ce51b-10e6-5630-a985-f6881cdb014f"
+       }
+      ]
+     }
+    },
+    "conditions": [
+     {
+      "arco": {
+       "impronte": [
+        "c435ee63d09eab8a3f78b6f4bdf0262d"
+       ],
+       "varianti": [
+        {
+         "impronta": "5496d00dc210b10072a9b2bb2999f6a7"
+        },
+        {
+         "impronta": "4b85ae3fdff6249ce5765d21434baf28"
+        }
+       ]
+      }
+     },
+     {
+      "arco_assente": {
+       "impronte": [
+        "765ed7f52885a57aee0c01f67b5bb765"
+       ],
+       "testo": "Zx6c1biwcEs0HLfCuib4PKid2VnKNvipK4UoM/9g8Acim9ogcaA9e5RCqB0R7O0eu7zbqjnvREkp9mBSOsAPUb9E0DS/DdHyH7Ot4pOq82rjluWqzKAE78VxdWhKg6B35Ozz8gcRqgRiTADOqky7iBvq8xi5cbwJbwEIhMWo5vF23cXd/hG25NjENaMADWG23O3sTqFdNgBlMRtfBM0pcy9rqdBtyEi6f8gpUhPNI+if0Jdu4kDxl1s4ozMD7aQfco96nN+86bdsA048gqxMzu98ubtT48s/2OXCXpyi0hc05LrHWqy8s/41wp6TU6gDB11Vmxlpe8dy3g=="
+      }
+     }
+    ],
+    "selected": [],
+    "sale": "f794f04c8687487f19f16d5ed369ad7f",
+    "bravo": "VSeyu8ripvV4OLcqm+I9ZUZSZ+kvn0lT7tznjRviCa0f+XlzFrVtf7Ex2MdCPlK5ogq13uGZZoUN5CXLqAj3gW/NuDPVfZA679I3UW01ueM291q/oyKcSfuKfmKoyhQgBECuraMKLmFkBc3sF2e/1M0R590+J9dG9cQG42lyLuMlJ2yz1HQAqXlEC56FNUX8kukea+TBdlaA4luvOqByJGI1OZmORL9hCVyHWhsoWfLgj6hyfoz95odivHui8uC2xqPH7b64flTcVcWZhIyfG1rdMnlvGc0Iy0kDxVwdDlX1xVEnABwGCnmt7u/KWMoCYavzCr4mQb+kN3lPhV+PnBmzROhDvdtlwKh+Bo2r6ObIj6T1Oj06aMAE41pxvppKQ+GetFgIiMQF92WPlPIYNx1hrR/gYYtHpV6fg3VTJ0mq9Y/C0yJqqN0Zx612MIfmgIofPstqOAkVAm3gTtMcTmptvydJTZgRzUo6v4XPfRwS998ndUCZEmyatYooCpMjHNmVBix9o6uNR9oYtWG+mYJUqohLYxEfykPaWu6lEto="
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     },
+     {
+      "kind": "arco_assente",
+      "ok": true,
+      "facts": {}
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · L04-rilievo-matrix step 0 (rappresenta, sealed) on the starting graph",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "81e1000f-e5f0-5c21-b6eb-9e97eb654677",
+      "name": "L04 · Dal rilievo al matrix · From the survey to the matrix",
+      "nodes": [
+       {
+        "id": "2ed58840-a539-562f-96f6-453b40f515ad",
+        "node_type": "EpochNode",
+        "name": "Periodo unico",
+        "description": "",
+        "data": {
+         "start_time": 0,
+         "end_time": 2026,
+         "color": "#CCFFCC"
+        }
+       }
+      ],
+      "edges": []
+     }
+    },
+    "conditions": [
+     {
+      "nodo": {
+       "impronte": [
+        "44b1aa14de4b2d3cd1cbf33f82f8c3d4"
+       ],
+       "varianti": [
+        {
+         "impronta": "729f72d01a3c19b4419f73927ed7c12f"
+        }
+       ]
+      }
+     },
+     {
+      "nodo": {
+       "impronte": [
+        "7008c271d36511ec57b3ac7c359d1aae"
+       ],
+       "varianti": [
+        {
+         "impronta": "3bdd36500e9210682f0e21511d171d2a"
+        }
+       ]
+      }
+     },
+     {
+      "nodo": {
+       "impronte": [
+        "8b9c85e8053beeab0a18925941e7ac9f"
+       ],
+       "una": [
+        "fdc3d39e27acae6a2942b992ab53cca2",
+        "c5fe1d3d18b0288e1935cb24569e7162"
+       ],
+       "varianti": [
+        {
+         "impronta": "e431a53e1b057929d7c709c766e8f56a"
+        }
+       ]
+      }
+     },
+     {
+      "arco": {
+       "impronte": [
+        "9ec7b5a1eac5aa81e505e762be9bf188"
+       ],
+       "varianti": [
+        {
+         "impronta": "119656f75a21d4b9b11f44b3f9ffb951",
+         "testo": "H+/PTh7QpC6DhDnKTr1cuhvAHXbZf6uFJaN/Rib4uUcZJsoB5uUSquGu6qSyNoq0o61vO2K5XAgwZ+DPvY8atJzzQdoaQG7R57X9Kxd+BELfXQx91qYhR3c833YA+HXId/GR/YWCcZ/qyv1Cm65FBXPfb+mxc1DZDdRQqXNTcsh2TItNYRJvHuf1Yv7cD/ikq7YKuwTq+h7IEzXrXjai4U4qwvIz0Ur9EORjsF/oVhTeLHQ0TSacSJ3d2BEQ1MsxVCN3i6h6JZ5ML3SxfhztTdyZ8fEu0rQ0D2XIeyub5OJTlREPFs3zsCtHHyjNwb+DnOuaCMQxwJsWosJ2WmH6Y2LoW2Nq2+VVURCixA=="
+        },
+        {
+         "impronta": "a73a2dd22bc739ffdddac83bbffa3698",
+         "testo": "ALvXjB9C3IuEdGT9/598cHWtxVLfkk2mgOi6LgkGNi77zSr3M1RAyGsx7RKuX0Pb9lYxDyWZmAFghXWexZ6CGX7jtzQegbgv5gqy4JHVX6pEG2bdqvM3ueeeBN2aC+A4MHDs+CUHkIYD+1Y4csiTrWJYgQdSLIcT7p0xcUTW36hZNCOjGIvMmokBuONmzBNIDj7Bgvi/relQFtnAvISgnf54zZC4nUr5uaX2lV32rk/bEdJFqmkQ0q3U2rxRthzoKmT8KvBYKa8fgp1OA2qKseMoc7mq5QNEXTV3GGNOKucaxvDHUv5LYB/jHL2tADjsgZpdNUiCKKxRF9tHCZrddjnGOhYsVIjX0wTk9w=="
+        }
+       ]
+      }
+     },
+     {
+      "arco": {
+       "impronte": [
+        "69f38421e583ed75f2df70371565f0a7"
+       ],
+       "varianti": [
+        {
+         "impronta": "3bb94c49f97934186ec55cdc9145dda9",
+         "testo": "KZuyr+wiFkBpcmwJlnNsTxxYrvt93eELfy/fGO+qymrG2C0klTmZs0svy/IQluazTFnG9//DoqDPDFx2rDxqAHhtoWOfY4gtOkX6QwULcRItqbCVOWKMaPKtwo/Y2qXl9IB6ES0xisRCEE9u65BGD9Hop7/wFuyRTeXjThhJmfIpMhFfjMfCr3I/zT7Y8JLRTaSaz8ZxQ8CM2cOBBkSTtPxuG2zwPdSNbraY61q69ge25Hv0mDtjaXPZ2vcLq8Ol+HhjMmTU3eukBn4wsAFbjunmxtbcboL0Qe7DGiFBNllbthghLQRNtnZ04DFe3F2zA8kaG8o2PEnZqUnM6PwbPBp7QR57gvactXFFYg=="
+        },
+        {
+         "impronta": "4ba78e491d646dd6bdb182d594b2ddb8",
+         "testo": "MEki9TDRUfSwwvlKyJFEPKWyVije9rxuktgZVGjwxHbOPQSoO2CEiL+PnX8QCblexpvfpLcudenFtz1Pgfv+v/bTWkO11FTt/Lpy09MIVscpkfKE1p7+d9+jPRY92asS388drOjoaNNbv+unnMfbwiOlsN3sIDBGdMuhnGYPIqjudUKq9Y4NddI55o+M6YRj3Ek/u4M9QBzOWIdbP0osdDHsdh9CxyrphtcjjqmCP0Eu8pyexe0nUcX5yYReRiZ/fPQmXh/bw+T2HMU0IcBs3Vkbn12N1XZnorJNU7sOWFnCDxRo0fyqFXmrsNAvgnEUbr0aCxkHA2WrTn8puYUc3bt/V64+5akXpFYO0A=="
+        }
+       ]
+      }
+     }
+    ],
+    "selected": [],
+    "sale": "f794f04c8687487f19f16d5ed369ad7f",
+    "bravo": "tJ5ylD9Fjl+cVW6nCe0Sv55ENrvCU85NHt0aHiUecny+OETIgZgjkotUOKfICksK3AaeJSYOCxSLsw9TA78bStZvN9Ll/4d0vomF/x/S4A5Mn4u3FoUKbuTydO+IfVFwMXP0e8B+0IFn5FwMmXm2e6jUE+PNS+mztKWb2uDok3mHurjdlikqD34Uoran3wFwVbk2MioBBlA70vORAdd4orMEb9xK4FMAR/Trp0k="
+   },
+   "answer": {
+    "ok": true,
+    "results": [
+     {
+      "kind": "nodo",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     },
+     {
+      "kind": "nodo",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     },
+     {
+      "kind": "nodo",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     },
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     },
+     {
+      "kind": "arco",
+      "ok": false,
+      "facts": {
+       "missing": true
+      }
+     }
+    ],
+    "all": false,
+    "engine": "1.1.0"
+   }
+  },
+  {
+   "name": "check · no conditions",
+   "route": "/training/check",
+   "status": 200,
+   "node": true,
+   "bridge": true,
+   "body": {
+    "doc": {
+     "header": {
+      "format": "em.json",
+      "version": "1.1"
+     },
+     "graph": {
+      "graph_id": "g",
+      "nodes": [],
+      "edges": []
+     }
+    },
+    "conditions": []
+   },
+   "answer": {
+    "ok": true,
+    "results": [],
+    "all": true,
+    "engine": "1.1.0"
+   }
+  }
+ ]
+}

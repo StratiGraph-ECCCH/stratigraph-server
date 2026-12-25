@@ -33,6 +33,14 @@ if os.environ.get("EM_TEST_S3DGRAPHY") == "installed":
 if _CHECKOUT is not None and _CHECKOUT.is_dir() and str(_CHECKOUT) not in sys.path:
     sys.path.insert(0, str(_CHECKOUT))
 
+# LA SCORTA NON PARTE NELLE PROVE (24 dic 2026). Un test che apre il `lifespan`
+# (`with TestClient(app)`) accenderebbe il giro della scorta, che scrive nella
+# sua cartella e — su un nodo che si riempie da sé — nella cartella dei
+# vocabolari della MACCHINA, condivisa da tutti gli strumenti EM. Misurato: lo
+# faceva. Le prove della scorta la chiamano a mano, in cartelle loro.
+os.environ.setdefault("EM_SCORTA_LOOP", "0")
+os.environ.setdefault("EM_SCORTA_AUTO", "0")
+
 
 # ══════════════════════════════════════════════════════════════════════════
 # IL DATABASE DELLE PROVE — suo, usato, e buttato

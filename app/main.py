@@ -184,9 +184,18 @@ async def _lifespan(_app: FastAPI):
     auto_sync = None
     if os.environ.get("EM_SYNC_AUTO_LOOP", "1") != "0":
         auto_sync = asyncio.get_running_loop().create_task(_auto_sync_loop())
+    # LA SCORTA (23–24 dic 2026): in sottofondo, mai in mezzo all'accensione —
+    # il nodo parte senza rete con la copia che ha; da campo e istituzionale
+    # poi la riempiono da sé (`app/scorta.py`, `loop`)
+    scorta_task = None
+    if os.environ.get("EM_SCORTA_LOOP", "1") != "0":
+        from . import scorta as _scorta
+        scorta_task = asyncio.get_running_loop().create_task(_scorta.loop())
     try:
         yield
     finally:
+        if scorta_task is not None:
+            scorta_task.cancel()
         if sweeper is not None:
             sweeper.cancel()
         if auto_sync is not None:
@@ -303,6 +312,10 @@ OPENAPI_TAGS = [
     {"name": "vocabularies", "description": "The controlled vocabularies this "
      "node has: their packages for another machine's manager (tiers A and B "
      "only), and the reads EMStudio's page asks (installed, search, concepts)."},
+    {"name": "training", "description": "EMStudio's training paths, kept by "
+     "the node (its store, `/v1/scorta`): the catalogue, the packages, and the "
+     "engine's open and check — the same shapes as the desktop's bridge, so the "
+     "page studies on the node without a bridge and without a network."},
     {"name": "node", "description": "For the people who run the node "
      "(operators): every room, storage, orphan files, the health of the "
      "services around the server."},
@@ -9858,6 +9871,12 @@ def entrances(public_base: str) -> List[Dict[str, str]]:
 #: is made to travel, tier C never leaves —, the bridge's writes inside `v1` and
 #: behind the operator capability. `app/vocabularies.py`.
 vocabularies_module.mount(v1_public, v1)
+#: LA SCORTA DEL NODO (E.D., 23–24 dic 2026): le risorse pubbliche di
+#: StratiGraph tenute in casa e servite — i percorsi di training con il motore
+#: di EMStudio preso com'è, `GET /v1/scorta` con i buchi detti, e
+#: l'aggiornamento al gestore. `app/scorta.py`.
+from . import scorta as scorta_module  # noqa: E402
+scorta_module.mount(v1_public, v1)
 #: The one door an object comes in through with its story (`app/objects.py`,
 #: decision of E.D. 27 Nov 2026). Its own router, mounted here rather than
 #: written into this module: the deposit is a protocol of its own, and the

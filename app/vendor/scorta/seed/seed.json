@@ -1,0 +1,11 @@
+{
+ "taken_at": "2026-12-24T20:59:25+00:00",
+ "training": [
+  "vr2dch-2027"
+ ],
+ "vocabularies": [
+  "getty-aat-materials",
+  "iccd-ra-materia"
+ ],
+ "about": "the copy the image carries (sync-scorta.sh): the node has it from its first start, without a network"
+}

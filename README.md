@@ -118,6 +118,15 @@ never listed, searched nor served — the package route answers 403. The
 so its page works on the node; the three writes need the operator capability,
 as `/v1/admin/*`.
 
+The **store** (*scorta*) is what the node keeps of StratiGraph's public
+resources so that a page served by it works without a network: today the
+training paths and the vocabularies of tiers A and B, the list of what enters
+being EMStudio's `docs/scorta.json` (copied by `sync-scorta.sh`). A field or
+institutional node fills it by itself, in the background; `GET /v1/scorta`
+says what is there and what did not arrive, and why. `/v1/training/*` serves
+the paths with EMStudio's own engine, and opens only the store's packages:
+an address in a request is refused. See `docs/SCORTA.md`.
+
 Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 `rdflib`, `POST /v1/reproject` needs `pyproj`. `GET /v1/health` says in
 `capabilities` whether this build has them, so a client never has to discover a
@@ -217,6 +226,12 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/vocab/install` | Install a vocabulary package on this node (operators) *(vocabularies)* | yes |
 | `POST /v1/vocab/remove` | Remove a vocabulary from this node (operators) *(vocabularies)* | yes |
 | `POST /v1/vocab/fetch-local` | Download a tier C source onto this node only (operators) *(vocabularies)* | yes |
+| `GET /v1/training/catalog` | The training paths this node keeps (em-training's catalogue, served by the node) *(training)* | — |
+| `GET /v1/training/{pid}.emtraining` | One training package, byte for byte as it was published *(training)* | — |
+| `POST /v1/training/open` | Read a training package: one of this node's paths ({id}) or one's own (the zip's bytes) *(training)* | — |
+| `POST /v1/training/check` | Check a step of a lesson on the graph being drawn *(training)* | — |
+| `GET /v1/scorta` | The node's store: what there is, of when, how heavy, what is newer, what did not arrive and why *(meta)* | — |
+| `POST /v1/admin/scorta/update` | Update the node's store now, all of it or one item (operators) *(node)* | yes |
 | `GET /v1/iiif-authz` | May the caller of this image request have it? (asked by the image proxy) *(iiif)* | — |
 | `GET /v1/rooms/{room_id}/iiif/{target_id}/manifest` | The IIIF manifest of one item of a room *(iiif)* | — |
 | `POST /v1/photogrammetry` | Reconstruct a set of photographs into a placed 3D model *(photogrammetry)* | yes |

@@ -293,13 +293,13 @@ def test_3c_measure_images_refuses_an_unconfigured_base(dialled):
 def test_3d_the_only_outbound_calls_read_their_address_from_config():
     """The audit, kept as a tripwire.
 
-    SIX places in this service open a socket to another one: the JWKS fetch,
+    SEVEN places in this service open a socket to another one: the JWKS fetch,
     the `info.json` measurement, the node-console Health probes, the
     photogrammetric engine (moved here out of s3Dgraphy, 2026-08-29), the
-    reachability prober (2026-09-25), and — since 2026-12-19 — the knock at a
-    trusted peer. A seventh one arriving is not forbidden; it just has to arrive
-    with this test updated, which is the point (and is what happened here, four
-    times).
+    reachability prober (2026-09-25), the knock at a trusted peer
+    (2026-12-19) and — since 2026-12-24 — the node's store. An eighth one
+    arriving is not forbidden; it just has to arrive with this test updated,
+    which is the point (and is what happened here, five times).
 
     `reach.py` is the odd one, and it is worth a line: it opens sockets ON
     PURPOSE and for no other reason. Every other caller here dials somebody
@@ -318,8 +318,24 @@ def test_3d_the_only_outbound_calls_read_their_address_from_config():
         if re.search(r"urlopen\(|httpx\.|requests\.(get|post)\(", source):
             callers[path.name] = source
     assert set(callers) == {"auth.py", "main.py", "node_health.py",
-                            "nodeodm_client.py", "peers.py", "reach.py"}, \
+                            "nodeodm_client.py", "peers.py", "reach.py",
+                            "scorta.py"}, \
         f"a new outbound call site appeared: {sorted(callers)}"
+
+    # `scorta.py` is the seventh (24 Dec 2026, LA SCORTA DEL NODO): the node
+    # takes StratiGraph's public resources down by itself. Its addresses come
+    # from ONE place — `scorta.json`, the list EMStudio writes, and the
+    # catalogues that list names — and nothing that arrives in a request can
+    # name a destination: `open` hands the engine NO fetch (an `{url}` is
+    # answered 403 `url_not_served`), and the manager's update names an ITEM of
+    # the list, checked against a pattern that has no room for a scheme.
+    scorta = callers["scorta.py"]
+    assert scorta.count("urllib.request.urlopen(") == 1, \
+        "one opener only, so the address check cannot be walked around"
+    assert "engine.answer, path, raw, None, resolve" in scorta, \
+        "the engine is handed no fetch: the node opens only its own store"
+    assert "_ITEM_RE.match(only)" in scorta
+    assert not re.search(r"request\.(json|query_params)[^\n]*url", scorta)
 
     # `peers.py` is the sixth, and the newest (19 Dec 2026): it knocks at
     # another NODE to ask which digests it holds. Its address is the strictest
