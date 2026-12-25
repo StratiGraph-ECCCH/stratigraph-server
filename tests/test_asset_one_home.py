@@ -59,13 +59,21 @@ def citing(room_id, ref, owner=ANNA):
                      owner=owner)
 
 
-@pytest.fixture()
-def node(monkeypatch):
+@pytest.fixture(params=["memory", "postgres"])
+def node(monkeypatch, request):
+    """The same tests on the archive of the files and on Postgres (MICRO-DTC3):
+    `room_acl` and `asset_home` in the test database, never the live one."""
     assets = InMemoryAssetStore()
     monkeypatch.setattr(main_module, "ASSET_STORE", assets)
-    monkeypatch.setattr(asset_homes, "ASSET_HOMES", InMemoryAssetHomes())
+    if request.param == "postgres":
+        from app.access import PostgresAclStore
+        from app.asset_homes import PostgresAssetHomes
+        pool = request.getfixturevalue("permissions_pg")
+        homes, acls = PostgresAssetHomes(pool), PostgresAclStore(pool)
+    else:
+        homes, acls = InMemoryAssetHomes(), InMemoryAclStore()
+    monkeypatch.setattr(asset_homes, "ASSET_HOMES", homes)
     store = InMemorySnapshotStore()
-    acls = InMemoryAclStore()
     acls.put("tempio-a", Acl(owner=ANNA, members={BRUNO: "viewer",
                                                    ELENA: "editor"}).as_dict())
     acls.put("tempio-b", Acl(owner=ANNA, members={ELENA: "editor"}).as_dict())

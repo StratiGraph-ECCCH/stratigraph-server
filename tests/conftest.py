@@ -268,3 +268,24 @@ def _un_indice_dei_file_suo(monkeypatch):
     monkeypatch.setattr(_fx, "INDEX", _fx.InMemoryFilesIndex())
     monkeypatch.setattr(_fx, "_HEADS", {})
     yield
+
+
+# `room_acl` e `asset_home` (MICRO-DTC3) nel database di prova: un pool solo per
+# il giro, e le due tabelle vuotate prima di ogni prova che le chiede. Mai il
+# database vivo: è `documents_dsn`, creato e buttato dal giro.
+@_pytest.fixture(scope="session")
+def _permissions_pool(documents_dsn):
+    from app import documents as _docs
+    from app import permissions_store as _ps
+    pool = _docs.open_pool(documents_dsn)
+    _ps.ensure_schema(pool)
+    yield pool
+    pool.close()
+
+
+@_pytest.fixture()
+def permissions_pg(_permissions_pool):
+    with _permissions_pool.connection() as conn:
+        conn.execute("TRUNCATE room_acl, asset_home")
+        conn.commit()
+    return _permissions_pool

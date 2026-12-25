@@ -373,7 +373,63 @@ def _touched(key: str) -> None:
         pass
 
 
-def asset_homes_from_env(environ: Optional[Dict[str, str]] = None):
+class PostgresAssetHomes(_Homes):
+    """`asset_home` in the documents' database (MICRO-DTC3): one row per
+    digest, the same record as the file (`{rooms, home, moves, orphan,
+    trash}`) as `jsonb`.
+
+    The same reflex as the directory: a read that fails answers «no home
+    known» (`{}`), and the gate then reads the graph and the door — stricter or
+    equal, never «anybody». The lock is this process's, as with the files: the
+    node runs one server process, and the record is written only by it.
+    """
+
+    def __init__(self, pool: Any) -> None:
+        from . import permissions_store as ps
+
+        self.pool = pool
+        self.dsn = getattr(pool, "conninfo", "") or ""
+        self._lock = threading.RLock()
+        ps.ensure_schema(pool)
+
+    def _load(self, key: str) -> Dict[str, Any]:
+        try:
+            with self.pool.connection() as conn:
+                row = conn.execute("SELECT entry FROM asset_home WHERE digest = %s",
+                                   (key,)).fetchone()
+                conn.rollback()
+        except Exception:  # noqa: BLE001 — will not read: no home known
+            return {}
+        raw = row[0] if row else None
+        if not isinstance(raw, dict) or not isinstance(raw.get("rooms"), dict):
+            return {}
+        return raw
+
+    def _save(self, key: str, entry: Dict[str, Any]) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO asset_home (digest, entry) VALUES (%s, %s::jsonb) "
+                "ON CONFLICT (digest) DO UPDATE SET entry = EXCLUDED.entry, "
+                "written_at = now()",
+                (key, json.dumps(entry, ensure_ascii=False, sort_keys=True)))
+            conn.commit()
+        _touched(key)
+
+    def _keys(self) -> List[str]:
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT digest FROM asset_home").fetchall()
+            conn.rollback()
+        return [r[0] for r in rows]
+
+    def _drop(self, key: str) -> None:
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM asset_home WHERE digest = %s", (key,))
+            conn.commit()
+        _touched(key)
+
+
+def files_homes_from_env(environ: Optional[Dict[str, str]] = None):
+    """The archive of before MICRO-DTC3: the directory, or memory."""
     env = environ if environ is not None else os.environ
     root = env.get("EM_ASSET_HOMES_DIR")
     if not root and env.get("EM_SNAPSHOT_DIR"):
@@ -381,11 +437,26 @@ def asset_homes_from_env(environ: Optional[Dict[str, str]] = None):
     return DirectoryAssetHomes(root) if root else InMemoryAssetHomes()
 
 
+def asset_homes_from_env(environ: Optional[Dict[str, str]] = None):
+    """Postgres (`asset_home`) when the documents live there, unless
+    `EM_PERMISSIONS_STORE=files` (see `permissions_store.py`); else the
+    directory beside the snapshots; else memory."""
+    from . import permissions_store as ps
+
+    return ps.choose("homes", files_homes_from_env(environ), PostgresAssetHomes,
+                     environ)
+
+
 def describe(store: Any) -> str:
-    return {
+    said = {
         "InMemoryAssetHomes": "memory (not durable — dies with the process)",
         "DirectoryAssetHomes": "directory (beside the snapshots; local only)",
+        "PostgresAssetHomes": "postgres (asset_home)",
     }.get(type(store).__name__, type(store).__name__)
+    from . import permissions_store as ps
+    if ps.FELL_BACK.get("homes") and not isinstance(store, PostgresAssetHomes):
+        said += f" — the move into Postgres was refused: {ps.FELL_BACK['homes']}"
+    return said
 
 
 #: This process's record. Replaced by tests on the module, so read it as

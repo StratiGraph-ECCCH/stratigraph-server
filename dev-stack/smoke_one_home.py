@@ -10,7 +10,7 @@ SPOSTA di stanza, mai condiviso tra stanze». The walk:
      and sending the same bytes through B does NOT make B a second home;
   4. the view lists A as the room whose graph cites it (a reference after);
   5. no yes → 400; the yes → home = B, no byte sent again;
-  6. on the server's own record (`asset-homes/<hex>.json` in the container):
+  6. on the server's own record (its `asset_homes` archive, read in the container):
      ONE home, B, and the move written down;
   7. A's viewer, not in B, is refused through A (403 naming B); HEAD through A
      names B.
@@ -109,10 +109,15 @@ def main() -> int:
          f"{s} {moved.get('home')} ← {moved.get('previous')}")
 
     print("6 · the server's own record: one home")
-    path = f"/srv/em-data/snapshots/asset-homes/{hexd[:2]}/{hexd}.json"
-    out = subprocess.run(["docker", "exec", "em-dev-server", "cat", path],
-                         capture_output=True, text=True)
-    record = json.loads(out.stdout or "{}")
+    # Through the server's own archive, whichever it is: the file beside the
+    # snapshots, or `asset_home` in Postgres since MICRO-DTC3.
+    path = f"asset_homes.ASSET_HOMES._load({hexd[:8]}…)"
+    out = subprocess.run(
+        ["docker", "exec", "em-dev-server", "python", "-c",
+         "import json; from app import asset_homes as h; "
+         f"print(json.dumps(h.ASSET_HOMES._load({hexd!r})))"],
+        capture_output=True, text=True)
+    record = json.loads((out.stdout or "{}").strip().splitlines()[-1] or "{}")
     t.ok(record.get("home") == room_b, "record: home = B", path)
     t.ok(sorted(record.get("rooms") or {}) == sorted([room_a, room_b])
          and isinstance(record.get("home"), str),

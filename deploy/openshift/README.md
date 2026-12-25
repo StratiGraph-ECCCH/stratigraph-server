@@ -155,13 +155,14 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `EM_DOCUMENTS_PORT` | `app/documents.py:162` | `5432` |
 | `EM_DOCUMENTS_DSN` | `app/documents.py:148` | none (instead of the five pieces) |
 | `EM_ROOM_DIR` | `app/store.py:413` | `EM_SNAPSHOT_DIR` |
-| `EM_ACL_DIR` | `app/access.py:299` | `EM_SNAPSHOT_DIR` |
+| `EM_PERMISSIONS_STORE` | `app/permissions_store.py` | `postgres` when `EM_DOCUMENTS_*` is set (ACLs in `room_acl`, asset homes in `asset_home`, moved in from the files at the first start), else `files`. `files` is the way back — see «Permissions in Postgres» |
+| `EM_ACL_DIR` | `app/access.py` | `EM_SNAPSHOT_DIR` (only with `EM_PERMISSIONS_STORE=files`) |
 | `EM_INVITE_DIR` | `app/invites.py:240` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
 | `EM_PEOPLE_DIR` | `app/people.py:195` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
 | `EM_NUMBERS_DIR` | `app/numbers.py:258` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` |
 | `EM_NODE_KEY_FILE` | `app/transfer.py:67` | `<people dir>/node-key.pem` |
 | `EM_CORPUS_DIR` | `app/corpus.py:219` | `EM_SNAPSHOT_DIR` (only without S3) |
-| `EM_ASSET_HOMES_DIR` | `app/asset_homes.py:364` | `EM_SNAPSHOT_DIR/asset-homes` |
+| `EM_ASSET_HOMES_DIR` | `app/asset_homes.py` | `EM_SNAPSHOT_DIR/asset-homes` (only with `EM_PERMISSIONS_STORE=files`) |
 | `EM_STAMP_INDEX_DIR` | `app/stamp_index.py:522` | Postgres when `EM_DOCUMENTS_*` is set; otherwise `EM_SNAPSHOT_DIR/stamps` |
 | `EM_SIGNED_ADDRESS_MIN_BYTES` | `app/my_files.py:80` | `33554432` (32 MiB) — below it, `POST …/objects/{sha}/address` gives the node's own address instead of one signed by the store |
 | `EM_UPLOAD_DIR` | `app/uploads.py:59` | `EM_SNAPSHOT_DIR/uploads-in-progress`, else `/tmp/em-uploads` |

@@ -590,6 +590,10 @@ class Health(BaseModel):
     #: the third piece of room state: a deployment whose grants die with the
     #: process would silently re-open every restricted room on restart.
     acl_store: str = "memory"
+    #: …and where the HOMES of the assets live (`asset_homes.py`): which room
+    #: the bytes came in through, and who brought them. It takes part in the
+    #: gate, so it moved with the ACLs (MICRO-DTC3).
+    asset_homes_store: str = "memory"
     #: and where the RESIDENT DTC CORPUS lives — the documentation the asset gate
     #: reads a licence and an embargo out of. An operator who reads "memory" knows
     #: the rights they declared die with the process.
@@ -1120,6 +1124,7 @@ def health() -> Health:
         snapshot_store=snapshot_describe(snapshot_store()),
         asset_store=asset_describe(ASSET_STORE),
         acl_store=acl_describe(ACL_STORE),
+        asset_homes_store=_homes_said(),
         corpus_store=corpus_describe(CORPUS_STORE),
         room_store=room_describe(rooms().rooms_store),
         invite_store=invite_describe(INVITE_STORE),
@@ -1235,6 +1240,16 @@ def _keeping_health() -> Dict[str, Any]:
 REACHABILITY = reach_module.Reachability()
 
 
+def _homes_now() -> Any:
+    from . import asset_homes
+    return asset_homes.ASSET_HOMES
+
+
+def _homes_said() -> str:
+    from . import asset_homes
+    return asset_homes.describe(asset_homes.ASSET_HOMES)
+
+
 def _probe_for(store: Any):
     """La prova giusta per lo store che c'è — o `None`, che vuol dire spento.
 
@@ -1275,6 +1290,8 @@ def knock(why: str) -> reach_module.Reachability:
                            _probe_for(rooms().rooms_store)),
         reach_module.knock("acl_store", acl_describe(ACL_STORE),
                            _probe_for(ACL_STORE)),
+        reach_module.knock("asset_homes_store", _homes_said(),
+                           _probe_for(_homes_now())),
         reach_module.knock("invite_store", invite_describe(INVITE_STORE),
                            _probe_for(INVITE_STORE)),
         reach_module.knock("asset_store", asset_describe(ASSET_STORE),

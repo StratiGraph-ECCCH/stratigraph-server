@@ -246,8 +246,7 @@ class DirectoryAclStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _path(self, room_id: str) -> pathlib.Path:
-        safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in room_id)
-        return self.root / f"{safe}.acl.json"
+        return self.root / f"{safe_room_key(room_id)}.acl.json"
 
     def get(self, room_id: str) -> Optional[Dict[str, Any]]:
         path = self._path(room_id)
@@ -287,14 +286,63 @@ class DirectoryAclStore:
         return sorted(p.name[:-len(suffix)] for p in self.root.glob(f"*{suffix}"))
 
 
-def acl_store_from_env(environ: Optional[Dict[str, str]] = None) -> AclStore:
-    """The ACL store this process should use.
+def safe_room_key(room_id: str) -> str:
+    """The spelling a room's ACL is filed under: `[A-Za-z0-9._-]`, anything
+    else `_`. The directory names its files so, and the Postgres table keys its
+    rows the same way (MICRO-DTC3), so that a room read by its real id finds the
+    row the move copied from its file."""
+    return "".join(c if c.isalnum() or c in "-_." else "_" for c in str(room_id))
 
-    `EM_ACL_DIR` names it outright; failing that it goes beside the snapshots
-    (`EM_SNAPSHOT_DIR`), which is where an operator would look for it. Nothing
-    configured means in-memory — correct for a laptop and loudly wrong for a
-    deployment, which is why `/v1/health` reports which one is answering.
-    """
+
+class PostgresAclStore:
+    """`room_acl` in the documents' database (MICRO-DTC3): one row per room,
+    the ACL document as `jsonb`. The same four methods as the directory, and
+    the same reflex: a read that cannot complete RAISES — it is never «this
+    room has no access list»."""
+
+    def __init__(self, pool: Any) -> None:
+        from . import permissions_store as ps
+
+        self.pool = pool
+        self.dsn = getattr(pool, "conninfo", "") or ""
+        ps.ensure_schema(pool)
+
+    def get(self, room_id: str) -> Optional[Dict[str, Any]]:
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT acl FROM room_acl WHERE room_id = %s",
+                               (safe_room_key(room_id),)).fetchone()
+            conn.rollback()
+        if row is None:
+            return None
+        if not isinstance(row[0], dict):
+            raise ValueError(f"the ACL of {room_id!r} in room_acl is not an object")
+        return row[0]
+
+    def put(self, room_id: str, acl: Dict[str, Any]) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO room_acl (room_id, acl) VALUES (%s, %s::jsonb) "
+                "ON CONFLICT (room_id) DO UPDATE SET acl = EXCLUDED.acl, "
+                "written_at = now()",
+                (safe_room_key(room_id), json.dumps(acl, ensure_ascii=False)))
+            conn.commit()
+
+    def delete(self, room_id: str) -> bool:
+        with self.pool.connection() as conn:
+            cur = conn.execute("DELETE FROM room_acl WHERE room_id = %s",
+                               (safe_room_key(room_id),))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def ids(self) -> List[str]:
+        with self.pool.connection() as conn:
+            rows = conn.execute("SELECT room_id FROM room_acl ORDER BY room_id").fetchall()
+            conn.rollback()
+        return [r[0] for r in rows]
+
+
+def files_acl_store_from_env(environ: Optional[Dict[str, str]] = None) -> AclStore:
+    """The archive of before MICRO-DTC3: the directory, or memory."""
     env = environ if environ is not None else os.environ
     directory = env.get("EM_ACL_DIR") or env.get("EM_SNAPSHOT_DIR")
     if directory:
@@ -302,11 +350,33 @@ def acl_store_from_env(environ: Optional[Dict[str, str]] = None) -> AclStore:
     return InMemoryAclStore()
 
 
+def acl_store_from_env(environ: Optional[Dict[str, str]] = None) -> AclStore:
+    """The ACL store this process should use.
+
+    **Postgres** (`room_acl`) when the documents live there, unless
+    `EM_PERMISSIONS_STORE=files` sends it back to the files (MICRO-DTC3, see
+    `permissions_store.py`: the move, and the way back). Otherwise `EM_ACL_DIR`
+    names the directory outright; failing that it goes beside the snapshots
+    (`EM_SNAPSHOT_DIR`), which is where an operator would look for it. Nothing
+    configured means in-memory — correct for a laptop and loudly wrong for a
+    deployment, which is why `/v1/health` reports which one is answering.
+    """
+    from . import permissions_store as ps
+
+    files = files_acl_store_from_env(environ)
+    return ps.choose("acl", files, PostgresAclStore, environ)
+
+
 def describe(store: AclStore) -> str:
-    return {
+    said = {
         "InMemoryAclStore": "memory (not durable — dies with the process)",
         "DirectoryAclStore": "directory (beside the snapshots)",
+        "PostgresAclStore": "postgres (room_acl)",
     }.get(type(store).__name__, type(store).__name__)
+    from . import permissions_store as ps
+    if ps.FELL_BACK.get("acl") and not isinstance(store, PostgresAclStore):
+        said += f" — the move into Postgres was refused: {ps.FELL_BACK['acl']}"
+    return said
 
 
 # ── the study's own half: the owner, the visibility, the embargo ─────────────
