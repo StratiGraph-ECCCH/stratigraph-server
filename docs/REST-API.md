@@ -662,6 +662,34 @@ writes them in its own graph. **Who may**: editor or above in the file's home
 room, whoever brought the bytes in, or one of its declared authors; the signer
 is the token, never the body.
 
+**The current words travel in the hints** (MICRO-DTC4, 25 December 2026). The
+stamp keeps the words of the moment it was written, and it stays identical byte
+for byte. When a file's current title or description differ from its stamp's,
+they travel beside it in `<file>.hints.json` — the register dtcstamp already
+has — under `described` = `{label, description, by, when}`: no new kind of
+file. `by` is who wrote the words (as declared, when they came in hints) and
+`when` the moment.
+
+* **Out.** The zip of `POST /v1/rooms/{room_id}/stamps` adds `<name>.hints.json`
+  **only when** the words differ from the main stamp's (the most recently
+  deposited), or, for a file with no stamp, when it has words at all — never an
+  empty file (`X-Hints` counts them). `GET …/objects/{sha}/stamp` says so with
+  `Link: <…/hints>; rel="describedby"` and `X-Hints: <name>.hints.json` (in the
+  `300` list: `hints`). `GET /v1/rooms/{room_id}/objects/{sha}/hints` gives the
+  file itself, or `404` when the words are the stamp's. Same gates as the
+  stamp. The node writes `seen: []`: its places are not the depositor's.
+* **In.** `POST /v1/rooms/{room_id}/objects/{sha}/hints` (the body is the
+  `.hints.json`), or an optional fourth part `hints` of `POST …/objects`.
+  `described` changes the file's title and description **only if it is more
+  recent** than the node's words (their last change in `words_history`) and
+  only if the caller may change them (the rule of the act `description`);
+  otherwise `applied: false` and `note` says why. Without `when` it is never
+  more recent. The token signs; the author the hints declare is kept as
+  declared (`declared_by`, `declared_at` in `words_history`). `seen` and
+  `from` are read by nobody here and not kept. Hints that name another digest
+  are refused (`422`; in a deposit, before anything is stored). Editor or
+  above in the room to send them.
+
 **Moving the stamps already in a bucket**: `scripts/migra_timbri_nell_indice.py`
 reads the stamps an older node kept as objects (`data.dtc_stamp` on a resource),
 dissolves them into the index, and **leaves the bytes in the bucket** until
@@ -1725,6 +1753,8 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Dissolve an already-emitted stamp into the node's index, byte for byte *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/stamp` | The stamp of a file, byte for byte (several: the list) *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/stamp/{stamp}` | One of the stamps of a file, by its own sha256 *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/objects/{sha}/hints` | The file's current words, as the hints beside it — only when they differ from the stamp's *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/objects/{sha}/hints` | A file's hints back to the node: newer words change its title and description *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/stamps` | The stamps of many files, in one zip, named as beside the file *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/dtc` | Everything this node can say about one object, in one read *(assets)* | yes |
 | `GET /v1/dtc/profile/em-bucket-dtc/1` | The shape of a deposit's record, with its vocabulary inside *(assets)* | yes |

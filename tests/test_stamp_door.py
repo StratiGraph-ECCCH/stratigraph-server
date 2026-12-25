@@ -119,6 +119,11 @@ def test_four_spellings_enter_and_leave_identical_as_list_and_as_zip(
     assert zipped.headers["x-stamps-absent"] == "1"
     with zipfile.ZipFile(io.BytesIO(zipped.content)) as zf:
         inside = {n: zf.read(n) for n in zf.namelist()}
+    # the main stamp (the last spelling) has no words, and the file has a title
+    # and a description: they travel beside it in the hints (MICRO-DTC4)
+    words = json.loads(inside.pop("nord.png.hints.json"))
+    assert words["described"]["label"] == "nord.png"
+    assert words["described"]["description"] == "Fronte è nord"
     assert sorted(inside) == sorted(names)
     assert sorted(inside.values()) == sorted(raws)
     assert inside["nord.png.stamp.json"] == raws[-1]

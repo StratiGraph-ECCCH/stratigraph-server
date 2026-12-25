@@ -673,3 +673,100 @@ def _sidecar_layout(main_name: str, stamps: Sequence[bytes], *,
     if on_disk is not None and on_disk not in unique:
         out.append((main_name + ALSO_INFIX + sha256_of(on_disk)[:8], bytes(on_disk)))
     return out
+
+
+# ── the current words, in the hints (dtcstamp «described», MICRO-DTC4) ───────
+#
+# A stamp keeps the words of the moment it was written; the node's resource
+# keeps the current ones. When a file is handed back and the two differ, the
+# current words travel in `<file>.hints.json`, the register the format already
+# has, under `described` = {label, description, by, when}. The stamp is never
+# touched. The rule is dtcstamp's (`described_differs`, `described_is_newer`);
+# the installed one (0.1.5) does not carry it yet, so it is written once more
+# here until the pin moves — `tests/test_stamp_index.py` holds the two to the
+# same answers.
+
+HINTS_SUFFIX = ".hints.json"
+HINTS_VERSION = 1
+DESCRIBED_KEYS = ("label", "description", "by", "when")
+
+
+def described_entry(value: Any) -> Optional[Dict[str, str]]:
+    """A `described` entry as it may be read: only the known keys, only strings."""
+    if not isinstance(value, dict):
+        return None
+    out = {k: value[k] for k in DESCRIBED_KEYS if isinstance(value.get(k), str)}
+    return out or None
+
+
+def described_differs(stamp: Optional[Dict[str, Any]], label: Optional[str],
+                      description: Optional[str]) -> bool:
+    try:
+        from dtcstamp import described_differs as theirs  # type: ignore
+    except ImportError:
+        theirs = None
+    if theirs is not None:
+        return theirs(stamp, label, description)
+    return _described_differs(stamp, label, description)
+
+
+def described_is_newer(mine: Any, theirs: Any) -> bool:
+    try:
+        from dtcstamp import described_is_newer as other  # type: ignore
+    except ImportError:
+        other = None
+    if other is not None:
+        return other(mine, theirs)
+    return _described_is_newer(mine, theirs)
+
+
+def _own_title(stamp: Optional[Dict[str, Any]]) -> Optional[str]:
+    itself = (stamp or {}).get("self") or {}
+    value = itself.get("label")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    rid = str(itself.get("resource_id") or "")
+    tail = rid.rsplit(":", 1)[-1].rsplit("/", 1)[-1]
+    return None if value.strip() in (rid, tail) else value.strip()
+
+
+def _own_description(stamp: Optional[Dict[str, Any]]) -> Optional[str]:
+    value = ((stamp or {}).get("self") or {}).get("description")
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _described_differs(stamp: Optional[Dict[str, Any]], label: Optional[str],
+                       description: Optional[str]) -> bool:
+    if isinstance(label, str) and label.strip() and label.strip() != _own_title(stamp):
+        return True
+    if isinstance(description, str) and (description.strip() or None) != _own_description(stamp):
+        return True
+    return False
+
+
+def _moment(value: Any):
+    from datetime import datetime, timezone
+
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        moment = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _described_is_newer(mine: Any, theirs: Any) -> bool:
+    t = _moment(theirs.get("when") if isinstance(theirs, dict) else theirs)
+    if t is None:
+        return False
+    m = _moment(mine.get("when") if isinstance(mine, dict) else mine)
+    return m is None or t > m
+
+
+def hints_bytes(digest: str, described: Dict[str, str]) -> bytes:
+    """`<file>.hints.json` as a node writes it: no place seen (the node's own
+    places are not the depositor's), only the current words."""
+    register = {"hints": HINTS_VERSION, "digest": f"sha256:{hex_of(digest)}",
+                "seen": [], "described": described_entry(described) or {}}
+    return (json.dumps(register, ensure_ascii=False, indent=2) + "\n").encode("utf-8")

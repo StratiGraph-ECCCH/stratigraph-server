@@ -32,7 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -99,6 +99,9 @@ class ObjectDeposit(BaseModel):
     #: the stamp that came with the bytes (the optional third part `stamp`),
     #: as `POST …/objects/{sha}/stamp` answers it; absent when none came
     stamp: Optional[Dict[str, Any]] = None
+    #: the hints that came with the bytes (the optional fourth part `hints`),
+    #: as `POST …/objects/{sha}/hints` answers it; absent when none came
+    hints: Optional[Dict[str, Any]] = None
 
 
 class ObjectStory(BaseModel):
@@ -375,6 +378,7 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
 
     upload = None
     stamp_raw: Optional[bytes] = None
+    hints_raw: Optional[bytes] = None
     if content_type == "multipart/form-data":
         form = await request.form()
         items = list(form.multi_items())
@@ -400,6 +404,13 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
         part = form.get("stamp")
         if part is not None:
             stamp_raw = (part.encode("utf-8") if isinstance(part, str)
+                         else await part.read())
+        # THE FOURTH PART, optional (MICRO-DTC4): the `.hints.json` beside the
+        # file. Its `described` — the current words — is taken after the
+        # deposit, if more recent and if the depositor may change them.
+        part = form.get("hints")
+        if part is not None:
+            hints_raw = (part.encode("utf-8") if isinstance(part, str)
                          else await part.read())
     elif content_type == "application/json":
         try:
@@ -474,6 +485,7 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                             f"sha256:{wanted} the record declares — nothing was "
                             f"stored; send them again"))
             _stamp_holds(stamp_raw, f"sha256:{digest}")
+            _read_hints(hints_raw, f"sha256:{digest}")
             info = await _store_file(temp, digest, size, media_type)
         finally:
             temp.unlink(missing_ok=True)
@@ -499,6 +511,7 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                         f"request (the `file` part) — a record about bytes that "
                         f"are not here describes nothing"))
         _stamp_holds(stamp_raw, ref)
+        _read_hints(hints_raw, ref)
         created = False
         size = int((held or {}).get("size") or 0) if isinstance(held, dict) else 0
         if not size:
@@ -600,11 +613,15 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                 warnings.append(said)
     stamped = (_dissolve_here(stamp_raw, ref, room_id, who, via="upload").model_dump()
                if stamp_raw is not None else None)
+    hinted = None
+    if hints_raw is not None:
+        hinted = (await _take_hints(_read_hints(hints_raw, ref) or {}, ref, who,
+                                    request)).model_dump()
     return ObjectDeposit(ref=ref, created=created, size=size,
                          media_type=media_type, home=home,
                          acquisition_id=lot if isinstance(lot, str) else None,
                          responsible=responsible, acts=acts, warnings=warnings,
-                         stamp=stamped)
+                         stamp=stamped, hints=hinted)
 
 
 def _stamp_holds(raw: Optional[bytes], ref: str) -> None:
@@ -782,12 +799,22 @@ def _fill_words(ref: str, said: Dict[str, Any], who: Optional[str]) -> Dict[str,
     return filled
 
 
-def _note_words(ref: str, report: Dict[str, Any], who: Optional[str], *, via: str) -> None:
-    """The history of a resource's words: who, when, the text before."""
+def _note_words(ref: str, report: Dict[str, Any], who: Optional[str], *, via: str,
+                declared: Optional[Dict[str, str]] = None) -> None:
+    """The history of a resource's words: who, when, the text before.
+
+    `declared` (words that came in a file's hints, MICRO-DTC4): the author and
+    the moment the hints declare, kept AS DECLARED beside the signer (`by`,
+    the token) — `declared_by`, `declared_at`."""
     from . import stamp_index
 
     entry = {"by": who or "", "at": stamp_index._now(), "via": via,
              "before": report.get("before") or {}, "after": report.get("after") or {}}
+    if declared:
+        if declared.get("by"):
+            entry["declared_by"] = declared["by"]
+        if declared.get("when"):
+            entry["declared_at"] = declared["when"]
     stamp_index.index().note_description(stamp_index.hex_of(ref), entry)
 
 
@@ -913,6 +940,273 @@ def _stamp_of(slice_: Dict[str, Any], ref: str) -> Optional[str]:
     return None
 
 
+# ── THE CURRENT WORDS travel in the hints (MICRO-DTC4) ───────────────────────
+#
+# The stamp is a record and stays identical byte for byte. The node's resource
+# keeps the current title and description; when they differ from the stamp's,
+# they leave beside it in `<file>.hints.json`, under `described` (dtcstamp's
+# rule), and come back the same way. Never an empty file.
+
+def _resource_words(digests: Sequence[str]) -> Dict[str, Dict[str, str]]:
+    """The current words of each digest's resource in the register:
+    `{hex: {name, description}}`, a placeholder name read as no name. A digest
+    with no resource is absent."""
+    from . import main as main_module
+    from .corpus import _digest_of, _placeholder_name
+
+    wanted = {str(d).rsplit(":", 1)[-1].lower() for d in digests}
+    graph, _version = main_module.RESIDENT.graph()
+    out: Dict[str, Dict[str, str]] = {}
+    for node in graph.nodes:
+        data = getattr(node, "data", None)
+        if not isinstance(data, dict):
+            continue
+        h = _digest_of(data.get("checksum"))
+        if not h or h not in wanted or h in out:
+            continue
+        name = str(getattr(node, "name", "") or "")
+        text = str(data.get("description") or getattr(node, "description", "") or "")
+        out[h] = {"name": "" if _placeholder_name(name, h, node.node_id) else name.strip(),
+                  "description": text.strip()}
+    return out
+
+
+def _words_moment(history: Sequence[Dict[str, Any]]) -> Dict[str, str]:
+    """Who wrote the current words and when: the last entry of the history,
+    the declared author and moment when the words came in hints."""
+    if not history:
+        return {}
+    last = history[-1]
+    out = {}
+    by = last.get("declared_by") or last.get("by")
+    when = last.get("declared_at") or last.get("at")
+    if by:
+        out["by"] = str(by)
+    if when:
+        out["when"] = str(when)
+    return out
+
+
+def _current_described(words: Optional[Dict[str, str]],
+                       history: Sequence[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """The node's words as a `described` entry, or None when it says nothing.
+
+    **[DTC4]** An empty title is no title (the stamp's stands). An empty
+    description is a word only when somebody emptied it: the last change of
+    the description in the history went to `""`."""
+    if not words:
+        return None
+    entry: Dict[str, str] = {}
+    if words.get("name"):
+        entry["label"] = words["name"]
+    if words.get("description"):
+        entry["description"] = words["description"]
+    else:
+        for h in reversed(list(history)):
+            was = (h.get("before") or {}).get("description") or ""
+            now = (h.get("after") or {}).get("description") or ""
+            if was != now:
+                if not now:
+                    entry["description"] = ""
+                break
+    if not entry:
+        return None
+    entry.update(_words_moment(history))
+    return entry
+
+
+def _hints_out(digests: Sequence[str],
+               found: Dict[str, List[Dict[str, Any]]]) -> Tuple[Dict[str, bytes], bool]:
+    """`{hex: bytes of <file>.hints.json}` for the digests whose current words
+    differ from their main stamp's (the most recently deposited, the one at
+    `<file>.stamp.json`) — or, with no stamp, that have words at all. The
+    second value is true when the register could not be read: the stamps still
+    leave, the words are unknown."""
+    from . import stamp_index
+
+    try:
+        words = _resource_words(digests)
+    except Exception:  # noqa: BLE001 — a register that will not read: words unknown
+        return {}, True
+    out: Dict[str, bytes] = {}
+    for d in digests:
+        if d not in words:
+            continue
+        history = stamp_index.index().descriptions(d)
+        described = _current_described(words[d], history)
+        if described is None:
+            continue
+        entries = found.get(d) or []
+        stamp = None
+        if entries:
+            try:
+                stamp = json.loads(bytes(entries[-1]["raw"]).decode("utf-8"))
+            except ValueError:
+                stamp = None
+        if stamp_index.described_differs(stamp, described.get("label"),
+                                         described.get("description")):
+            out[d] = stamp_index.hints_bytes(d, described)
+    return out, False
+
+
+def _hints_address(room_id: str, digest: str) -> str:
+    return f"/v1/rooms/{room_id}/objects/sha256:{digest}/hints"
+
+
+class HintsTaken(BaseModel):
+    """What the node did with the words a file's hints brought back."""
+
+    ref: str = Field(description="the object the hints are about")
+    #: the `described` entry as the hints declare it (author and moment
+    #: included, kept as declared); null when they carried none
+    described: Optional[Dict[str, str]] = None
+    applied: bool = Field(default=False, description="whether the node's words changed")
+    #: the words that changed: `{name?, description?}`
+    changed: Dict[str, str] = Field(default_factory=dict)
+    #: why nothing changed, when nothing did
+    note: Optional[str] = None
+
+
+def _read_hints(raw: Optional[bytes], ref: str) -> Optional[Dict[str, Any]]:
+    """A `<file>.hints.json` that came with a file: a JSON object, and if it
+    names a digest, the file's. Only `described` is read — the places in
+    `seen` and `from` are the depositor's, and the node does not keep them."""
+    if raw is None:
+        return None
+    try:
+        register = json.loads(bytes(raw).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=422,
+                            detail=f"the hints are not JSON ({exc}) — nothing was stored") from None
+    if not isinstance(register, dict):
+        raise HTTPException(status_code=422,
+                            detail="the hints are a JSON object (`{hints, digest, seen, …}`) "
+                                   "— nothing was stored")
+    named = register.get("digest")
+    if named and str(named).rsplit(":", 1)[-1].strip().lower() != \
+            str(ref).rsplit(":", 1)[-1].strip().lower():
+        raise HTTPException(
+            status_code=422,
+            detail=(f"the hints speak for {named} and the bytes are {ref}: hints "
+                    f"travel with the file they name — nothing was stored"))
+    return register
+
+
+async def _take_hints(register: Dict[str, Any], ref: str, who: Optional[str],
+                      request: Request) -> HintsTaken:
+    """`described` updates the resource's words **only if it is more recent**
+    than the node's, and only if the caller may change them (the rule of
+    DTC1, `_may_describe`); otherwise the answer says why. The token signs;
+    the author the hints declare is kept as declared."""
+    from starlette.concurrency import run_in_threadpool
+
+    from . import main as main_module
+    from . import stamp_index
+
+    described = stamp_index.described_entry(register.get("described"))
+    out = HintsTaken(ref=ref, described=described)
+    if not described or not ({"label", "description"} & set(described)):
+        out.note = "these hints carry no words (`described`): nothing to take"
+        return out
+    h = stamp_index.hex_of(ref)
+    words = _resource_words([h]).get(h)
+    if words is None:
+        out.note = (f"no resource with {ref} in this node's register: a file's "
+                    f"words are taken after it is registered")
+        return out
+    history = stamp_index.index().descriptions(h)
+    mine = _words_moment(history).get("when")
+    if not stamp_index.described_is_newer(mine, described):
+        out.note = (("these words carry no `when`, so they cannot be more recent "
+                     "than anything: the node's stay")
+                    if not described.get("when") else
+                    (f"the node's words are more recent ({mine}) than these "
+                     f"({described['when']}): the node's stay"))
+        return out
+    label = described.get("label")
+    text = described.get("description")
+    same_title = not (label and label.strip()) or label.strip() == words["name"]
+    same_text = text is None or text.strip() == words["description"]
+    if same_title and same_text:
+        out.note = "these are already the node's words"
+        return out
+    try:
+        await main_module._may_describe(ref, who, request)
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        out.note = str(exc.detail)
+        return out
+    payload = {"checksum": ref,
+               "name": label.strip() if label and label.strip() else None,
+               "description": text}
+    try:
+        report, _version = await run_in_threadpool(
+            main_module.RESIDENT.append, "description", payload, author=who)
+    except (LookupError, ValueError) as exc:
+        out.note = str(exc)
+        return out
+    if (report or {}).get("changed"):
+        _note_words(ref, report, who, via="hints", declared=described)
+        out.applied = True
+        out.changed = {k: v for k, v in (report.get("filled") or {}).items()}
+    else:
+        out.note = "these are already the node's words"
+    return out
+
+
+async def post_object_hints(room_id: str, sha: str, request: Request) -> HintsTaken:
+    """A file's `<file>.hints.json`, back to the node: its `described` (the
+    current title and description, dtcstamp's rule) changes the resource's
+    words if it is more recent than the node's and if the caller may change
+    them; otherwise the answer says why, and nothing changes. The token signs;
+    the author the hints declare is kept as declared in the history
+    (`…/dtc`, `words_history`). `seen` and `from` are not kept: they are the
+    depositor's places.
+
+    **Who may send**: editor or above in the room, as for a stamp. **Who may
+    change the words**: as for the act `description` (home room's editors,
+    whoever brought the bytes, the authors)."""
+    from .main import _acting_role
+
+    _acl, _room, role, who = await _acting_role(room_id, request)
+    if role is None or not getattr(role, "can_write", False):
+        raise HTTPException(
+            status_code=403,
+            detail=f"bringing a file's hints back to {room_id} takes editor or above")
+    ref = f"sha256:{_ref_hex(sha)}"
+    raw = await request.body()
+    if not raw:
+        raise HTTPException(status_code=400, detail="the body is the hints, and it is empty")
+    register = _read_hints(raw, ref)
+    return await _take_hints(register or {}, ref, who, request)
+
+
+async def get_object_hints(room_id: str, sha: str, request: Request):
+    """`<file>.hints.json` as the node would put it beside the file: the
+    current words (`described`), **only when** they differ from the stamp's —
+    otherwise 404, because an empty file is never written. Same gates as the
+    stamp."""
+    from fastapi.responses import Response
+    from . import stamp_index
+
+    digest = _ref_hex(sha)
+    entries = stamp_index.rehydrate(digest)
+    await _stamp_gate(room_id, _gated_digests(entries, digest), request)
+    hints, unknown = _hints_out([digest], {digest: entries})
+    if unknown:
+        raise HTTPException(
+            status_code=503,
+            detail=(f"this node cannot read its register right now: the words of "
+                    f"sha256:{digest} are unknown, which is not the same as none"))
+    if digest not in hints:
+        raise HTTPException(
+            status_code=404,
+            detail=(f"the words of sha256:{digest} are its stamp's (or it has "
+                    f"none): no hints to write"))
+    return Response(content=hints[digest], media_type="application/json")
+
+
 # ── REHYDRATE: the stamps come back out, byte for byte ────────────────────────
 
 #: The most digests one zip is asked for. A room's whole shelf comes in pages.
@@ -999,12 +1293,20 @@ async def get_object_stamp(room_id: str, sha: str, request: Request,
     if not entries:
         raise HTTPException(status_code=404,
                             detail=f"this node keeps no stamp for sha256:{digest}")
+    asset_name = _safe_asset_name(name, digest)
+    hints, unknown = _hints_out([digest], {digest: entries})
     if len(entries) == 1:
         e = entries[0]
+        headers = {"X-Stamp-Ref": f"sha256:{e['stamp_sha256']}",
+                   "ETag": f'"sha256:{e["stamp_sha256"]}"'}
+        if digest in hints:
+            headers["Link"] = f'<{_hints_address(room_id, digest)}>; rel="describedby"'
+            headers["X-Hints"] = asset_name + stamp_index.HINTS_SUFFIX
+        elif unknown:
+            headers["X-Hints"] = "unknown"
         return Response(content=e["raw"], media_type="application/json",
-                        headers={"X-Stamp-Ref": f"sha256:{e['stamp_sha256']}",
-                                 "ETag": f'"sha256:{e["stamp_sha256"]}"'})
-    main = _safe_asset_name(name, digest) + stamp_index.STAMP_SUFFIX
+                        headers=headers)
+    main = asset_name + stamp_index.STAMP_SUFFIX
     layout = stamp_index.sidecar_layout(main, [e["raw"] for e in entries])
     by_bytes = {bytes(e["raw"]): e for e in entries}
     agree, found = stamp_index.agreement(entries)
@@ -1013,9 +1315,12 @@ async def get_object_stamp(room_id: str, sha: str, request: Request,
         row = _stamp_row(room_id, by_bytes[bytes(raw)])
         row["name"] = file_name
         rows.append(row)
+    told_hints = ({"name": asset_name + stamp_index.HINTS_SUFFIX,
+                   "address": _hints_address(room_id, digest)}
+                  if digest in hints else ("unknown" if unknown else None))
     return JSONResponse(status_code=300, content={
         "ref": f"sha256:{digest}", "agree": agree, "disagreements": found,
-        "stamps": rows})
+        "stamps": rows, "hints": told_hints})
 
 
 async def get_object_stamp_one(room_id: str, sha: str, stamp: str,
@@ -1053,6 +1358,11 @@ async def post_room_stamps(room_id: str, request: Request, wanted: StampsWanted)
     For each digest: `<name>.stamp.json` (the most recently deposited) and
     `<name>.stamp.json.also-<h8>` for the others, each byte for byte. A digest
     this node keeps no stamp for is left out and counted in `X-Stamps-Absent`.
+    Beside them, `<name>.hints.json` **only when** the file's current title or
+    description differ from its main stamp's (or, without a stamp, when it has
+    words at all): the words travel there, under `described`, and the stamp is
+    never touched (MICRO-DTC4). `X-Hints` counts them (`unknown` when the
+    register could not be read).
     **Any** digest the caller may not read refuses the whole request, naming it:
     in doubt, nothing leaves.
     """
@@ -1083,18 +1393,23 @@ async def post_room_stamps(room_id: str, request: Request, wanted: StampsWanted)
                 gated.append(g)
     await _stamp_gate(room_id, gated, request)
 
+    hints, unknown = _hints_out(digests, found)
     buffer = io.BytesIO()
     used: Dict[str, str] = {}
     absent = 0
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for d in digests:
             entries = found[d]
+            base = _safe_asset_name(names.get(d), d)
+            beside: List[Tuple[str, bytes]] = []
             if not entries:
                 absent += 1
-                continue
-            main = _safe_asset_name(names.get(d), d) + stamp_index.STAMP_SUFFIX
-            for file_name, raw in stamp_index.sidecar_layout(
-                    main, [e["raw"] for e in entries]):
+            else:
+                beside = list(stamp_index.sidecar_layout(
+                    base + stamp_index.STAMP_SUFFIX, [e["raw"] for e in entries]))
+            if d in hints:
+                beside.append((base + stamp_index.HINTS_SUFFIX, hints[d]))
+            for file_name, raw in beside:
                 if file_name in used and used[file_name] != d:
                     raise HTTPException(
                         status_code=422,
@@ -1106,7 +1421,8 @@ async def post_room_stamps(room_id: str, request: Request, wanted: StampsWanted)
     return Response(content=buffer.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition":
                              f'attachment; filename="{room_id}-stamps.zip"',
-                             "X-Stamps-Absent": str(absent)})
+                             "X-Stamps-Absent": str(absent),
+                             "X-Hints": "unknown" if unknown else str(len(hints))})
 
 
 def dtc_profile() -> Dict[str, Any]:
@@ -1178,6 +1494,17 @@ def mount(token_router: APIRouter) -> None:
         responses={200: {"description": "the stamp, byte for byte as deposited",
                          "content": {"application/json": {}}}},
         summary="One of the stamps of a file, by its own sha256")
+    token_router.add_api_route(
+        "/rooms/{room_id}/objects/{sha}/hints", get_object_hints, methods=["GET"],
+        tags=["assets"], response_class=Response,
+        responses={200: {"description": "`<file>.hints.json`: the current words (`described`)",
+                         "content": {"application/json": {}}},
+                   404: {"description": "the words are the stamp's: no hints to write"}},
+        summary="The file's current words, as the hints beside it — only when they differ from the stamp's")
+    token_router.add_api_route(
+        "/rooms/{room_id}/objects/{sha}/hints", post_object_hints, methods=["POST"],
+        response_model=HintsTaken, tags=["assets"],
+        summary="A file's hints back to the node: newer words change its title and description")
     token_router.add_api_route(
         "/rooms/{room_id}/stamps", post_room_stamps, methods=["POST"],
         tags=["assets"], response_class=Response,

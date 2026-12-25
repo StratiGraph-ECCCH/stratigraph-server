@@ -175,6 +175,8 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Dissolve an already-emitted stamp into the node's index, byte for byte *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/stamp` | The stamp of a file, byte for byte (several: the list) *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/stamp/{stamp}` | One of the stamps of a file, by its own sha256 *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/objects/{sha}/hints` | The file's current words, as the hints beside it — only when they differ from the stamp's *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/objects/{sha}/hints` | A file's hints back to the node: newer words change its title and description *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/stamps` | The stamps of many files, in one zip, named as beside the file *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/dtc` | Everything this node can say about one object, in one read *(assets)* | yes |
 | `GET /v1/dtc/profile/em-bucket-dtc/1` | The shape of a deposit's record, with its vocabulary inside *(assets)* | yes |
