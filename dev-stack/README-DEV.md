@@ -786,7 +786,7 @@ docker compose --profile https --env-file .env.dev -f docker-compose.dev.yml up 
 |---|---|---|
 | `https://em.localhost:8443/em/*` | StratiGraph Server | sì (`handle_path`) |
 | `https://em.localhost:8443/iiif/*` | Cantaloupe | sì (`handle` — la versione sta nel path) |
-| `https://em.localhost:8443/assets/*` | RustFS | sì |
+| ~~`https://em.localhost:8443/assets/*`~~ | — | tolta il 25 dic 2026 (MICRO-DTC3): nessuna strada diretta al bucket; i byte passano da `/em/v1/assets/sha256:<hex>` o dalla rotta della stanza. In `heriverse-ansible` c'è ancora |
 | `https://em.localhost:8443/auth/*` | Keycloak | sì |
 
 Il certificato lo emette la **CA interna di Caddy**. È l'unico gesto che questo

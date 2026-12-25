@@ -6,6 +6,23 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Permessi in Postgres, bucket privato per regola** (MICRO-DTC3, E.D. 25
+  dic 2026, decisioni 2, 3, 4, 6, 7 del primo studio). Le ACL per stanza e le
+  case degli asset passano in `room_acl` e `asset_home`, dietro le interfacce
+  di prima (`app/permissions_store.py`): al primo avvio con la tabella vuota i
+  file entrano in una transazione sola, riletti e confrontati, o niente; i file
+  restano; `EM_PERMISSIONS_STORE=files` è il ritorno e `python -m
+  app.permissions_store back|verify|migrate` gli attrezzi. `digest_rights`
+  (`app/digest_rights.py`) è la fotografia dell'indice dei digest con la
+  revisione della stanza, senza il verdetto dell'embargo; il cancello non la
+  legge. Nuova `GET|HEAD /v1/assets/sha256:<hex>`, l'indirizzo pubblico di un
+  asset, dagli stessi cancelli della rotta per stanza, Range compreso. All'avvio
+  il server prova una lettura e un elenco anonimi del bucket: log, campo
+  `bucket_privacy` in `/v1/admin/storage`, e con `EM_REQUIRE_PRIVATE_BUCKET=1`
+  (messo nel deploy OpenShift) non parte. Tolta dal `Caddyfile.dev` la strada
+  `/assets/*` verso RustFS, che nessuno usava. Documentato che Cantaloupe legge
+  il bucket con credenziali sue, e che bastano di sola lettura.
+
 - **Il timbro nell'indice, byte per byte, e la descrizione che si aggiorna**
   (MICRO-DTC1, E.D. 25 dic 2026, dopo i due studi del 25). `POST
   …/objects/{sha}/stamp` non scrive più il timbro nel bucket e non lo

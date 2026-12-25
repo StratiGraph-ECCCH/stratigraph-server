@@ -397,7 +397,11 @@ class S3AssetStore:
 
         self.bucket = bucket
         self.endpoint = endpoint
+        self.secure = secure
         self._ensure_bucket()
+        #: what a stranger without a key can do with the bucket, measured at
+        #: start by `check_private` (MICRO-DTC3); None until it is measured
+        self.privacy: Optional[Dict[str, Any]] = None
 
     def _ensure_bucket(self) -> None:
         """The bucket must exist before the first upload, and saying WHY it does
@@ -424,6 +428,31 @@ class S3AssetStore:
                 f"the object store at {self.endpoint} did not answer: {exc}. "
                 f"StratiGraph Server will not start without the store it is configured "
                 f"to write to") from exc
+
+    def check_private(self) -> Dict[str, Any]:
+        """The bucket is private BY RULE (MICRO-DTC3): measure it.
+
+        An anonymous GET of an object — a real one when the bucket has any
+        (listed with the node's own key, one key, no more), else a key that
+        cannot exist — and an anonymous listing. → `self.privacy`, with
+        `checked_at`, `endpoint` and `bucket` beside the answer. Never raises:
+        what to do with «not private» or «could not tell» is the caller's.
+        """
+        key = None
+        try:
+            for obj in s3client.iter_objects(self._client, self.bucket):
+                key = obj["key"]
+                break
+        except Exception:  # noqa: BLE001 — no key to try: the probe key will do
+            key = None
+        said = s3client.anonymous_access(self.endpoint, self.secure, self.bucket, key=key)
+        import datetime as _dt
+        said.update({
+            "checked_at": _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0)
+            .isoformat().replace("+00:00", "Z"),
+            "endpoint": self.endpoint, "bucket": self.bucket})
+        self.privacy = said
+        return said
 
     # ── the interface ────────────────────────────────────────────────────────
 
@@ -732,13 +761,57 @@ def asset_store_from_env(environ: Optional[Dict[str, str]] = None) -> AssetStore
         return ReferenceAssetStore(env["EM_PERSONAL_ROOT"], DirectoryAssetStore(fallback_dir))
     s3 = _s3_settings(env)
     if s3:
-        return S3AssetStore(endpoint=s3["endpoint"], access_key=s3["access_key"],
-                            secret_key=s3["secret_key"], bucket=s3["bucket"],
-                            secure=s3["secure"])
+        store = S3AssetStore(endpoint=s3["endpoint"], access_key=s3["access_key"],
+                             secret_key=s3["secret_key"], bucket=s3["bucket"],
+                             secure=s3["secure"])
+        require_private_bucket(store, env)
+        return store
     directory = env.get("EM_ASSET_DIR")
     if directory:
         return DirectoryAssetStore(directory)
     return InMemoryAssetStore()
+
+
+REQUIRE_PRIVATE_ENV = "EM_REQUIRE_PRIVATE_BUCKET"
+
+_privacy_log = logging.getLogger("stratigraph.assets")
+
+
+def require_private_bucket(store: "S3AssetStore",
+                           environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Measure the bucket at start, say it, and refuse to start when asked to.
+
+    The bucket is private by rule (MICRO-DTC3, decision 6 of the first study):
+    no anonymous reading, no anonymous listing, only the node's credentials (and
+    Cantaloupe's, read-only). The node does not WRITE a policy on somebody
+    else's store; it checks. A bucket a stranger can read or list is said in
+    the log (an ERROR) and in `/v1/admin/storage`; with
+    `EM_REQUIRE_PRIVATE_BUCKET=1` the process does not start — and «could not
+    tell» counts as «not private» then: in doubt, refuse.
+    """
+    env = environ if environ is not None else os.environ
+    said = store.check_private()
+    required = (env.get(REQUIRE_PRIVATE_ENV) or "").strip().lower() in ("1", "true", "yes", "on")
+    said["required"] = required
+    where = f"bucket '{store.bucket}' at {store.endpoint}"
+    if said.get("private") is True:
+        _privacy_log.info("the %s is private: %s", where, said["detail"])
+        return said
+    what = ("could not be measured" if said.get("private") is None
+            else "is NOT private — a stranger without a key can "
+            + " and ".join(w for w, v in (("read an object", said.get("anonymous_read")),
+                                         ("list it", said.get("anonymous_list"))) if v))
+    if required:
+        raise RuntimeError(
+            f"the {where} {what} ({said['detail']}), and {REQUIRE_PRIVATE_ENV}=1: "
+            f"StratiGraph Server will not start. Remove the anonymous policy from "
+            f"the bucket (deploy/openshift/README.md, «The bucket is private»), "
+            f"or unset {REQUIRE_PRIVATE_ENV} to start and be told instead.")
+    _privacy_log.error("the %s %s (%s). Every byte this node keeps would be "
+                       "readable without passing the gate. Set %s=1 to refuse "
+                       "to start on it.", where, what, said["detail"],
+                       REQUIRE_PRIVATE_ENV)
+    return said
 
 
 #: This process's asset store. Built at import, like the snapshot one, so a

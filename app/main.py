@@ -6597,6 +6597,12 @@ class StorageOut(BaseModel):
     #: taking a graph off a live room, and neither is a report's business.
     blocked_returns: List[BlockedReturn] = Field(default_factory=list)
     rooms: List[StorageRoom] = Field(default_factory=list)
+    #: what a stranger WITHOUT A KEY can do with the asset bucket, measured at
+    #: start (MICRO-DTC3): `{private, anonymous_read, anonymous_list, detail,
+    #: checked_at, endpoint, bucket, required}`. The bucket is private by rule;
+    #: `private: false` here means every byte is readable around the gate.
+    #: None when the store is not a bucket (a directory, memory).
+    bucket_privacy: Optional[Dict[str, Any]] = None
 
 
 @v1.get("/admin/whoami", summary="Am I an operator of this node?", response_model=NodeWhoAmI, tags=["node"])
@@ -8842,7 +8848,8 @@ async def node_storage(request: Request) -> StorageOut:
         room_store=room_describe(registry.rooms_store),
         orphan_assets=sorted(_stored_digests() - seen),
         blocked_returns=blocked,
-        rooms=out_rooms)
+        rooms=out_rooms,
+        bucket_privacy=getattr(ASSET_STORE, "privacy", None))
 
 
 # ── THE BUCKET, FILE BY FILE (E.D., 30 October 2026) ─────────────────────────

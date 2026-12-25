@@ -15,7 +15,7 @@ non-root UID (built and tested for `restricted-v2`: group-0 ownership, numeric
 | | what | requirement | if you cannot |
 |---|---|---|---|
 | 1 | **OpenID Connect provider** (Keycloak) | a realm and a client for the node; tokens are JWTs signed RS256/384/512 or ES256/384, with the client id in `aud` (Keycloak: an *audience* mapper) and the user's ORCID iD in a claim (`orcid` is the one we use; a *user attribute* mapper). Ideally ORCID as an identity provider of the realm. Tested against Keycloak 24 | we can run a Keycloak for trials only — not suitable for production |
-| 2 | **S3-compatible object store** | one bucket (the node creates it if its key may); path-style addressing, AWS Signature v4. The node signs for region **`us-east-1`** and cannot be told another today — please tell us if your store refuses that | we can run RustFS in the project, on a volume you give us |
+| 2 | **S3-compatible object store** | one bucket (the node creates it if its key may); path-style addressing, AWS Signature v4. The node signs for region **`us-east-1`** and cannot be told another today — please tell us if your store refuses that. The bucket must be **private**: no anonymous read, no anonymous listing, no public policy — the node checks at start and refuses to run otherwise. If a IIIF image server (Cantaloupe) is beside the node, a **second, read-only key** for it (`s3:GetObject` on the bucket) | we can run RustFS in the project, on a volume you give us |
 | 3 | **PostgreSQL** (optional) | one database, one user owning it. Tested with 16 | the node keeps document revisions on its own volume instead |
 
 ## What we need to receive

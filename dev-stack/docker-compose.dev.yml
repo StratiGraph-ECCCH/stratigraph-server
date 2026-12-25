@@ -114,7 +114,7 @@ x-s3dgraphy-version: &s3dgraphy_version "${S3DGRAPHY_VERSION:-1.6.0.dev235}"
 #
 # La 9001 è la console di amministrazione di RustFS, con le credenziali di root:
 # è legata a `127.0.0.1` di proposito (vedi la sua riga, più sopra) e Caddy NON
-# la serve (`/assets/*` va alla 9000, l'API S3, e basta). Quindi:
+# la serve (e dal 25 dic 2026 non serve nemmeno la 9000: niente `/assets/*`). Quindi:
 #
 #   · relativa non può essere: sul nodo non c'è nessun percorso che la serva;
 #   · seguire il nome primario sarebbe una BUGIA: `fcn.local:9001` non è
@@ -161,8 +161,8 @@ x-public-addresses:
       continua a rispondere anche su quel nome, e deve
     EM_ASSET_S3_CONSOLE_URL: >-
       categoria 3: la 9001 è la console di amministrazione di RustFS, legata a
-      127.0.0.1 e NON servita da Caddy (Caddy manda /assets/* all'API S3 sulla
-      9000, e nient'altro). localhost è
+      127.0.0.1 e NON servita da Caddy (che dal 25 dic 2026 non manda più
+      nulla allo store, nemmeno la 9000). localhost è
       giusto perché in un browser è la macchina di chi guarda, e quella è
       l'unica da cui quella porta si apre
     ORCID_ISSUER: >-

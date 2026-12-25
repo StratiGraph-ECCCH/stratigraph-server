@@ -57,7 +57,7 @@ Corollary for the next parameter: if it does not have a strong reason to exist
 |---|---|---|
 | **IIIF image service** | `EM_IIIF_INTERNAL` — StratiGraph Server → Cantaloupe, to read `info.json` | `EM_IIIF_PUBLIC` — written into every manifest and every image URL a client renders |
 | **Identity** | `OIDC_JWKS_URI` — StratiGraph Server → Keycloak, to fetch the signing keys | `OIDC_ISSUER` — what the TOKEN says, i.e. the address the user's browser got it from |
-| **Object store** | `EM_ASSET_S3_ENDPOINT` — StratiGraph Server → the S3 store (RustFS) | `/assets/*` on the public host, for clients that fetch an asset by digest |
+| **Object store** | `EM_ASSET_S3_ENDPOINT` — StratiGraph Server → the S3 store (RustFS) | **none**: no public road to the store. A client that fetches an asset by digest asks the node, `/em/v1/assets/sha256:<hex>`, through the gate (MICRO-DTC3, 25 Dec 2026). The dev stack's `/assets/*` was removed; `heriverse-ansible` still has it |
 | **The room API** | the sibling services, by service name (`http://stratigraph-server:8000`; the Catalog's own variable for it is `EM_CATALOG_NODE_INTERNAL`) | `/em/*` on the public host — the base EMStudio and EMtools are configured with; `EM_PUBLIC_BASE` is the form the server writes into handoff links and recording addresses |
 | **Catalogue** | `EM_CATALOG_INTERNAL` — StratiGraph Server → the Catalog, to know it is alive | `EM_CATALOG_PUBLIC` — where the node's pages send a browser |
 | **StratiField** | `EM_STRATIFIELD_INTERNAL` — the same probe | `EM_FIELD_ASSISTANT_URL` — the field assistant's address for a browser and in handoff links |
@@ -88,7 +88,7 @@ and every internal form is a service name:
 ```
 https://<host>/em/*      → stratigraph-server:8000     (handle_path: the app's own prefix)
 https://<host>/iiif/*    → cantaloupe:8182    (handle: the IIIF version is IN the path)
-https://<host>/assets/*  → rustfs:9000
+https://<host>/assets/*  → rustfs:9000        (still in heriverse-ansible; to be removed: see DEPLOYMENT, «The bucket is private»)
 https://<host>/auth/*    → keycloak:8080
 ```
 

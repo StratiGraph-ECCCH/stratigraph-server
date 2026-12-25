@@ -66,6 +66,53 @@ is under `$HOME`, i.e. the container's own disk).
 The Dockerfile's header still says «Stateless by construction: no volume» and
 «scale it by adding replicas». Measured, neither holds today.
 
+## The bucket is private
+
+A requirement, not a default (MICRO-DTC3, 25 December 2026). The asset bucket
+answers **only to keys**: no anonymous `GetObject`, no anonymous listing, no
+public-read policy, no website hosting. The keys that may read it are two:
+
+* the node's own (`EM_ASSET_S3_ACCESS_KEY` / `_SECRET_KEY`): read, write,
+  delete, create the bucket if it is missing;
+* **Cantaloupe's**, when a IIIF image server is beside the node: it reads the
+  pictures from the bucket by digest with credentials of its own
+  (`CANTALOUPE_SOURCE_STATIC: S3Source`, the `S3SOURCE_*` keys of its
+  configuration), and **read-only is enough** — `s3:GetObject` on the bucket's
+  objects, nothing else. The decision who may see a picture is not Cantaloupe's:
+  the proxy asks the node first (`forward_auth` → `/v1/iiif-authz`), so the
+  server stays the only door of the *decision*, while Cantaloupe is a second
+  reader of the *bytes*. Ask the house for a second, read-only key for it.
+
+The node does not write a bucket policy (it would be a vendor-specific act on
+somebody else's store); it **checks**. At start it tries what a stranger
+would: an anonymous GET of an object and an anonymous listing. A bucket that
+answers either is logged as an ERROR and shown by `GET /v1/admin/storage`
+(`bucket_privacy`); with `EM_REQUIRE_PRIVATE_BUCKET=1` — set in
+`base/configmap.yaml` — **the pod does not start**, and a bucket the probe cannot
+measure counts as not private: in doubt, refuse. No proxy route may lead to the
+store either: the node's own address of an asset is
+`GET /em/v1/assets/sha256:<hex>`, through the gate.
+
+## Permissions in Postgres
+
+With `EM_DOCUMENTS_*` set, the per-room ACLs and the homes of the assets live in
+the documents' database (`room_acl`, `asset_home`), and the photograph of the
+digest index in `digest_rights` (MICRO-DTC3). At the first start the server
+copies the files it finds beside the snapshots (`<room>.acl.json`,
+`asset-homes/`) into the empty tables, in one transaction, reading each record
+back and comparing it; any difference, or a file that will not read, and it
+writes nothing and stays on the files, saying why in `/v1/health`. The files
+are left where they are.
+
+The way back is a variable: `EM_PERMISSIONS_STORE=files`, and restart. Whatever
+changed after the move lives in Postgres only, so copy it out first:
+
+```
+python -m app.permissions_store back            # Postgres → the files, verified
+python -m app.permissions_store verify          # the two side by side, reads only
+python -m app.permissions_store migrate --dry-run
+```
+
 ## The probes — measured
 
 | endpoint | when it answers | how long | what it can say |
@@ -147,6 +194,7 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 
 | variable | read at | default |
 |---|---|---|
+| `EM_REQUIRE_PRIVATE_BUCKET` | `app/assets.py` | `1` in `base/configmap.yaml`: the pod refuses to start on a bucket a stranger can read or list (see «The bucket is private»). Absent: the node starts and says it in the log and in `/v1/admin/storage` |
 | `EM_VOCABULARIES_DIR` | s3dgraphy `authorities/packages.py:99` | `$XDG_DATA_HOME` or `$HOME/.local/share` + `/extendedmatrix/vocabularies` — the container's disk: **set it** |
 | `XDG_DATA_HOME` | s3dgraphy `authorities/packages.py:110` | `$HOME/.local/share` |
 | `EM_ASSET_S3_SECURE` | `app/assets.py:547` | from the endpoint: `http://` → plain, else TLS |

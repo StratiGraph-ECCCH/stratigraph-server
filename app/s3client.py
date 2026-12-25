@@ -221,3 +221,79 @@ def iter_objects(client: Any, bucket: str, prefix: str = "",
         token = page.get("NextContinuationToken")
         if not page.get("IsTruncated") or not token:
             return
+
+
+# ── is the bucket private? (MICRO-DTC3) ──────────────────────────────────────
+#
+# The bucket is private BY RULE, not by the store's default (first study, §3:
+# «il codice non scrive nessuna bucket policy»). The node does not write a
+# policy either — that would be a vendor-specific act on somebody else's store —
+# but it CHECKS, at start, the two things a stranger could do without a key:
+#
+# * read an object: an anonymous GET of a key. `403` is private. `200`, or a
+#   `404 NoSuchKey` (the store looked for the key, so it let a stranger look), is
+#   readable;
+# * list the bucket: an anonymous `GET /<bucket>?list-type=2&max-keys=1`. `403`
+#   is private; `200` is listable.
+#
+# Plain HTTP with no credentials and no proxy from the environment, the same as
+# a stranger's browser.
+
+PRIVATE_PROBE_KEY = "em-private-probe-" + "0" * 47   # never a digest: 64 chars, not hex
+
+
+def _anonymous_status(url: str, timeout: float) -> tuple:
+    """`(status, s3_code)` of an unsigned GET, or raises when nothing answered."""
+    import re
+    import urllib.error
+    import urllib.request
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    req = urllib.request.Request(url, method="GET")
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.status, ""
+    except urllib.error.HTTPError as exc:
+        try:
+            body = exc.read(4096).decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            body = ""
+        found = re.search(r"<Code>([^<]+)</Code>", body)
+        return exc.code, (found.group(1) if found else "")
+
+
+def anonymous_access(endpoint: str, secure: bool, bucket: str, *,
+                     key: Optional[str] = None, timeout: float = CONNECT_TIMEOUT
+                     ) -> Dict[str, Any]:
+    """What a stranger without a key can do with this bucket.
+
+    → `{"anonymous_read": bool|None, "anonymous_list": bool|None,
+    "private": bool|None, "detail": str}`. `None` = could not tell (nothing
+    answered): not «private», and the caller decides what doubt means.
+    """
+    from urllib.parse import quote
+
+    base = endpoint_url(endpoint, secure).rstrip("/") + "/" + quote(bucket, safe="")
+    target = key or PRIVATE_PROBE_KEY
+    out: Dict[str, Any] = {"anonymous_read": None, "anonymous_list": None,
+                           "private": None, "detail": ""}
+    notes = []
+    try:
+        status, code = _anonymous_status(f"{base}/{quote(target, safe='')}", timeout)
+        out["anonymous_read"] = status < 400 or (status == 404 and code in ("NoSuchKey", ""))
+        notes.append(f"anonymous GET of an object → {status}{(' ' + code) if code else ''}")
+    except Exception as exc:  # noqa: BLE001 — nothing answered: not known
+        notes.append(f"anonymous GET of an object did not answer ({type(exc).__name__})")
+    try:
+        status, code = _anonymous_status(f"{base}?list-type=2&max-keys=1", timeout)
+        out["anonymous_list"] = status < 400
+        notes.append(f"anonymous list → {status}{(' ' + code) if code else ''}")
+    except Exception as exc:  # noqa: BLE001
+        notes.append(f"anonymous list did not answer ({type(exc).__name__})")
+    read, listing = out["anonymous_read"], out["anonymous_list"]
+    if read is True or listing is True:
+        out["private"] = False
+    elif read is False and listing is False:
+        out["private"] = True
+    out["detail"] = "; ".join(notes)
+    return out

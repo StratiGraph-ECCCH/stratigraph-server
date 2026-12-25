@@ -83,7 +83,7 @@ UNROUTED = [
 #: 301s `/iiif/` back to `/iiif`, so redirecting it made an infinite loop, and
 #: neither spelling is an endpoint there. The Caddyfile names it with its
 #: measurements.
-BARE_PREFIXES = ["/em", "/catalog", "/chat", "/assets", "/auth"]
+BARE_PREFIXES = ["/em", "/catalog", "/chat", "/auth"]
 
 
 def main() -> int:

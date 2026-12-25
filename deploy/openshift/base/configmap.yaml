@@ -30,6 +30,12 @@ data:
   # the object store: endpoint and bucket here, the two keys in the Secret
   EM_ASSET_S3_ENDPOINT: ""
   EM_ASSET_S3_BUCKET: ""
+  # THE BUCKET IS PRIVATE BY RULE (MICRO-DTC3): no anonymous reading, no
+  # anonymous listing — only this node's key, and Cantaloupe's (read-only).
+  # The server measures it at start (`app/assets.py`, require_private_bucket)
+  # and with "1" REFUSES TO START on a bucket a stranger can read or list, or
+  # one it cannot measure. See ../README.md, «The bucket is private».
+  EM_REQUIRE_PRIVATE_BUCKET: "1"
 
   # ── optional, set because the platform needs a value other than the default ──
   # default: $HOME/.local/share/extendedmatrix/vocabularies, i.e. the container's

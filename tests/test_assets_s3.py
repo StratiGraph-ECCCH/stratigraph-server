@@ -296,3 +296,33 @@ def test_wrong_credentials_are_a_startup_failure_too(store):
     message = str(exc.value)
     assert store.bucket in message
     assert "credentials" in message      # names the likely cause, not a code
+
+
+# ── the bucket is private by rule (MICRO-DTC3), measured on the real store ──
+
+def test_a_new_bucket_is_private_to_a_stranger(store):
+    store.put(b"private bytes", "text/plain")
+    said = store.check_private()
+    assert said["private"] is True, said
+    assert said["anonymous_read"] is False and said["anonymous_list"] is False
+
+
+def test_a_bucket_with_an_anonymous_policy_is_not_private(store):
+    """A policy that lets anybody read: what the store's default does not do,
+    and what a deployment could do by mistake. The probe must see it."""
+    import json as _json
+    store.put(b"bytes anybody could read", "text/plain")
+    policy = {"Version": "2012-10-17", "Statement": [{
+        "Effect": "Allow", "Principal": {"AWS": ["*"]},
+        "Action": ["s3:GetObject", "s3:ListBucket"],
+        "Resource": [f"arn:aws:s3:::{store.bucket}", f"arn:aws:s3:::{store.bucket}/*"]}]}
+    try:
+        store._client.put_bucket_policy(Bucket=store.bucket, Policy=_json.dumps(policy))
+    except Exception as exc:  # noqa: BLE001 — a store without policies: not measured
+        pytest.skip(f"this store does not take a bucket policy ({exc})")
+    try:
+        said = store.check_private()
+        assert said["private"] is False, said
+        assert said["anonymous_read"] is True
+    finally:
+        store._client.delete_bucket_policy(Bucket=store.bucket)

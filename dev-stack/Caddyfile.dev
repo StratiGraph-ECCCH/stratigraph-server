@@ -4,7 +4,7 @@
 # reverse-proxies by path to service names on the internal network. This file
 # does the same thing on `em.localhost`, so what is exercised here is the
 # arrangement that will run on the institutional host: one origin for the app,
-# the room, the images and the assets — which is what removes mixed-content and
+# the room, the images and (through the room) the assets — which is what removes mixed-content and
 # makes a token in a query defensible.
 #
 # The certificate is issued by Caddy's INTERNAL CA (`tls internal`). Trusting it
@@ -79,11 +79,11 @@
 	# One documented exception is not seven patches: the rule stands, and the
 	# one upstream that disagrees about slashes is named here with its answers.
 	@bare_prefix_with_query {
-		path /em /catalog /assets /chat /auth
+		path /em /catalog /chat /auth
 		expression {query} != ""
 	}
 	@bare_prefix {
-		path /em /catalog /assets /chat /auth
+		path /em /catalog /chat /auth
 		expression {query} == ""
 	}
 	redir @bare_prefix_with_query {path}/?{query} 308
@@ -228,10 +228,16 @@
 		reverse_proxy cantaloupe:8182
 	}
 
-	# The object store, for clients that fetch an asset by its digest.
-	handle_path /assets/* {
-		reverse_proxy rustfs:9000
-	}
+	# NO ROAD TO THE OBJECT STORE (MICRO-DTC3, 25 December 2026). There was a
+	# `handle_path /assets/* { reverse_proxy rustfs:9000 }` here, «for clients
+	# that fetch an asset by its digest»: a road straight to the bucket that
+	# passed no gate, and was closed only by the bucket's DEFAULT. Searched the
+	# same day in every repository that talks to this node (EMStudio, EM-tools,
+	# s3Dgraphy, StratiField's templates, dtcstamp): nobody used it — the bridge
+	# and Blender talk S3 to the store directly, with their own keys, and every
+	# client reads bytes through `/em/v1/…/asset/{ref}` or, by digest alone,
+	# `/em/v1/assets/sha256:<hex>`. The address of an asset is the node's.
+	# `heriverse-ansible`'s template still has the road: its own repository.
 
 	# Identity, on the same origin as everything else.
 	handle /auth/* {

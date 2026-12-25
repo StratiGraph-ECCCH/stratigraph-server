@@ -327,7 +327,7 @@ Nine containers behind one Caddy, which terminates TLS and routes by path:
 | `/em/*` | **StratiGraph Server** | rooms: the live graph, its assets, the WebSocket |
 | `/catalog/*` | **StratiGraph Catalog** | the studies as published: search, HDT view, "open in…" |
 | `/iiif/*` | cantaloupe | the IIIF Image API, straight out of the bucket |
-| `/assets/*` | rustfs | the object store's own S3 API |
+| ~~`/assets/*`~~ | ~~rustfs~~ | **to be removed** (MICRO-DTC3, 25 Dec 2026): a road to the bucket that passes no gate. Nothing uses it; assets are read through `/em/v1/assets/sha256:<hex>` and the room routes. See «The bucket is private» |
 
 Caddy obtains and renews the certificate itself. That single origin is not
 cosmetic: it is what removes mixed-content errors, and it is what makes a token
@@ -647,6 +647,41 @@ Two things follow, and the second is the one to remember:
   the container. «Configured» and «answering» are two questions, and only the
   second one is worth asking.
 
+### The bucket is private, and the permissions in the database
+
+**The bucket answers only to keys** (25 December 2026). No anonymous reading,
+no anonymous listing, no public policy: every byte reaches a person through
+the node's gate — the room route, or `GET /em/v1/assets/sha256:<hex>`, the
+node's own address of a file, which asks every room that holds it. The node
+checks at start what a stranger could do (an anonymous GET of an object, an
+anonymous listing); a bucket that lets either through is an ERROR in the log
+and `bucket_privacy` in `GET /v1/admin/storage`, and with
+`EM_REQUIRE_PRIVATE_BUCKET=1` the node does not start.
+
+**No proxy road to the store.** The development stack used to route
+`/assets/*` straight to RustFS — closed only by the bucket's default. Nobody
+used it, and it is gone from `dev-stack/Caddyfile.dev`; the template of
+`heriverse-ansible` still has one, to be removed there.
+
+**Cantaloupe is a second reader.** The IIIF image server reads the pictures out
+of the bucket by digest, with credentials of its own (its `S3Source`
+configuration), and **read-only credentials are enough**: it never writes.
+Whether a person may see a picture is not Cantaloupe's decision — the proxy
+asks the node first (`forward_auth` → `/v1/iiif-authz`). The node is the only
+door of the decision; Cantaloupe is a reader of the bytes, with a key that can
+do nothing else.
+
+**The permissions live beside the documents.** With the documents' database
+configured, the per-room access lists and the homes of the files are tables
+(`room_acl`, `asset_home`), and the digest index writes its photograph in
+`digest_rights` (what the graph says about each file, with the room's
+revision; the embargo's verdict is decided at the moment of each request and
+never stored). At the first start the server copies the files it finds into the
+empty tables, reading each record back; any difference and it stays on the
+files and says why in `/v1/health`. The files are left where they are.
+`EM_PERMISSIONS_STORE=files` is the way back; `python -m app.permissions_store
+back` first copies into the files what changed since the move.
+
 ### What this page does not cover
 
 * **OpenShift.** The node alone, as an image in an institution's cluster, is
@@ -726,10 +761,11 @@ deployment has to fill.
 | `EM_DOCUMENTS_DSN` | empty | the documents' Postgres database as one connection string; when set it is preferred to the folder |
 | `EM_DOCUMENTS_HOST`, `EM_DOCUMENTS_PORT`, `EM_DOCUMENTS_DB`, `EM_DOCUMENTS_USER`, `EM_DOCUMENTS_PASSWORD` | empty, port `5432` | the same database, piece by piece; a half-filled set refuses to start |
 | `EM_ROOM_DIR` | `EM_SNAPSHOT_DIR` | the register of rooms |
-| `EM_ACL_DIR` | `EM_SNAPSHOT_DIR` | who may do what in each room, and the groups |
+| `EM_PERMISSIONS_STORE` | `postgres` when the documents' database is set, else `files` | where the per-room access lists and the homes of the files live: the tables `room_acl` and `asset_home`, filled from the files at the first start, or the files of before. `files` is the way back — see *The bucket is private, and the permissions in the database* |
+| `EM_ACL_DIR` | `EM_SNAPSHOT_DIR` | who may do what in each room (with `EM_PERMISSIONS_STORE=files`), and the groups |
 | `EM_PEOPLE_DIR`, `EM_INVITE_DIR`, `EM_NUMBERS_DIR`, `EM_PROPOSALS_DIR`, `EM_PROJECTIONS_DIR`, `EM_USAGE_DIR` | `EM_ACL_DIR`, then `EM_SNAPSHOT_DIR` | people, invitations, reserved numbers, proposals, the index of projections, the count of model calls |
 | `EM_UPLOAD_DIR` | `uploads-in-progress` under `EM_SNAPSHOT_DIR`, else the system's temporary folder | where resumable uploads wait until they are complete |
-| `EM_ASSET_HOMES_DIR` | `asset-homes` under `EM_SNAPSHOT_DIR` | which room is the home of each file |
+| `EM_ASSET_HOMES_DIR` | `asset-homes` under `EM_SNAPSHOT_DIR` | which room is the home of each file (with `EM_PERMISSIONS_STORE=files`) |
 | `EM_BACKUP_BUCKET` | the asset bucket | the bucket of the Blender safety copies, when the node has an object store |
 | `EM_BACKUP_DIR` | `blend-backups` under `EM_SNAPSHOT_DIR` | the folder of those copies, when it has none |
 | `EM_BACKUP_REGISTER_DIR` | `blend-backup-register` under `EM_SNAPSHOT_DIR` | the register of those copies |
@@ -742,6 +778,7 @@ deployment has to fill.
 |---|---|---|
 | `EM_ASSET_S3_ENDPOINT`, `EM_ASSET_S3_ACCESS_KEY`, `EM_ASSET_S3_SECRET_KEY`, `EM_ASSET_S3_BUCKET` | empty | the object store (RustFS or any S3-compatible store): all four or none, and a half-filled set refuses to start |
 | `EM_ASSET_S3_SECURE` | from the endpoint (`http://` means off) | whether the store is spoken to over TLS |
+| `EM_REQUIRE_PRIVATE_BUCKET` | unset (`1` in the OpenShift deploy) | `1`: the node refuses to start on a bucket a stranger can read or list, or one it cannot measure. Unset: it starts and says so in the log and in `/v1/admin/storage` |
 | `EM_ASSET_DIR` | unset (memory) | a folder for the files when there is no object store; right for one instance only |
 | `EM_ASSET_S3_CONSOLE_URL` | empty | see *Variables worth knowing* |
 | `EM_ASSET_LIST_CAP` | `50000` | how many stored files the operators' list of files reads before it says it stopped |
