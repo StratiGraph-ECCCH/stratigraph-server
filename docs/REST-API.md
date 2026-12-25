@@ -1421,7 +1421,12 @@ brought it, its declared authors, or anybody once a licence is declared). So:
 * a room (or the register) whose document will not read **silences** the files
   only it could vouch for: `complete: false`, a `note`, and `unread_rooms` names
   those of *your* rooms. The gate is fail-closed, so one unreadable room can
-  silence many files — the same 503 `GET …/asset/{ref}` would give.
+  silence many files — the same 503 `GET …/asset/{ref}` would give. That 503
+  names no room: it says *«This node is repairing its data: the file is here,
+  try again later»* (and the same in Italian), with `Retry-After`. The
+  operator gets the room's name at the first failed read (see «A room that does
+  not read» in `docs/NODE-ADMIN-API.md`), and `GET /v1/health` reports
+  `room_reads` as `degraded`, with a count and no names.
 
 The room's route needs a role in the room (403 otherwise) and lists what its
 graph cites plus what was brought into it (`asset_homes`), each file still

@@ -441,6 +441,74 @@ From there, `?for_good=true` on the same `DELETE` removes the bytes; and
 Asked again, it is a `404`: `"no asset 'sha256:…' in the trash here"` (the
 digest abridged here). Over 5 GB in an hour, removing asks for `?bulk=true`.
 
+## A room that does not read
+
+The gate stays as it is. If a room's document will not read, the node cannot
+rule out an embargo in it, so it does not serve the files it cannot check.
+That can be every file a request asks for, not only that room's. What has
+changed is that the operator now hears about it **at the first failed read**,
+with the name of the room to repair. The person asking hears a sentence, and
+never the room's name.
+
+**Once per fault, not once per file.** The first failed read of a room writes
+one line in the log at level `ERROR` (logger `stratigraph.rooms`) and opens an
+entry. Later failures only add to `failures`. The first read that works again
+closes the entry, writes one line at `WARNING`, and moves the entry to
+`history`, which keeps the last fifty. The node has no channel for writing to
+its operators (no mail, no webhook), and none was invented: the log and this
+page are where an operator looks.
+
+**Public, with no names**: `GET /v1/health` carries
+`"room_reads": {"state": "degraded", "unreadable": 1}` (`"ok"` and `0` when
+all is well). `ok` stays `true`, because the process is up, and an orchestrator
+that restarted it would repair nothing.
+
+**For the operator**: `GET /v1/admin/health` turns `verdict` to `degraded` and
+lists the rooms in `room_faults`:
+
+```json
+{"room_faults": {
+  "open": [{"room": "pozzo", "title": "Pozzo romano",
+            "since": "2026-12-25T21:40:12Z", "last_failure": "2026-12-25T21:40:15Z",
+            "failures": 5, "origin": "store",
+            "error": "ValueError: the current revision of this room will not read",
+            "last_readable_revision": 1,
+            "what_to_do": "Revision 1 still reads: restore it from the operator's page (POST /v1/admin/rooms/pozzo/restore-revision). It is written as a NEW revision; nothing is deleted."}],
+  "history": []}}
+```
+
+`last_readable_revision` exists only where the store keeps a history (the
+Postgres `documents` table, which is append-only). It is the newest revision
+before the current one that the gate's own reader can read. A directory of
+files has no history, and `what_to_do` then says to restore the file from a
+backup. If the store itself does not answer, `what_to_do` says to check that
+the store can be reached.
+
+**Repairing is a gesture.** `POST /v1/admin/rooms/{room_id}/restore-revision`
+with `{"confirm_room_id": "<the room, again>"}` writes the proposed revision's
+bytes again, as a **new** revision. Nothing is deleted: the broken revision
+stays in the table as evidence, and nothing happens without the operator.
+`"revision": N` picks a different one. The answer says what came back and
+whether the room reads now:
+
+```json
+{"room": "pozzo", "restored_from": 1, "revision": 3,
+ "sha256": "9c1f…", "reads": true}
+```
+
+The route refuses with `400` if the room is not named again. It answers `404`
+for a revision that does not exist. It answers `409` if the store keeps no
+history, if the chosen revision does not read either, or if people are
+connected to the room (their working copy would be saved over the restore).
+The console shows the open faults on **Node Health**, with a button for the
+proposed revision.
+
+**What a person hears.** A file asked for during the fault gets a `503` with
+`Retry-After: 300` and this `detail`, in English and in Italian: *«This node is
+repairing its data: the file is here, try again later. … — Questo nodo sta
+riparando i suoi dati: il file c'è, riprova più tardi.»* It does not include the
+name of the broken room.
+
 ## The rest of the console's routes
 
 These were already described in `docs/REST-API.md` and `docs/NODE-CONSOLE.md`;

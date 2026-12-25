@@ -298,6 +298,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `PUT /v1/admin/rooms/{room_id}/owner` | Give a room nobody can manage a new owner (operators) *(node)* | yes |
 | `GET /v1/admin/health` | The node's services, and how they are doing (operators) *(node)* | yes |
 | `POST /v1/admin/rooms/{room_id}/archive` | Archive any room of the node (operators) *(node)* | yes |
+| `POST /v1/admin/rooms/{room_id}/restore-revision` | Bring back an earlier revision of a room that does not read (operators) *(node)* | yes |
 
 ### Versioning
 
