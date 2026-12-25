@@ -195,6 +195,29 @@ def test_the_local_layout_is_dtcstamps_layout():
             theirs("x.stamp.json", stamps, on_disk=on_disk)
 
 
+def test_the_local_words_rule_is_dtcstamps_rule():
+    """`stamp_index._described_differs` / `_described_is_newer` are copies of
+    dtcstamp's (MICRO-DTC4), kept until the installed dtcstamp carries them."""
+    from tests.test_hints_words import _local_dtcstamp
+
+    S = _local_dtcstamp()
+    stamp = {"stamp": 1, "self": {"resource_id": "res:r", "digest": "sha256:" + "a" * 64,
+                                  "label": "T", "description": "D"}}
+    bare = {"stamp": 1, "self": {"resource_id": "res:r", "digest": "sha256:" + "a" * 64,
+                                 "label": "r"}}
+    for st in (stamp, bare, None):
+        for label in (None, "", "  ", "T", "U", "r"):
+            for text in (None, "", "D", "E"):
+                assert si._described_differs(st, label, text) == \
+                    S.described_differs(st, label, text), (st, label, text)
+    moments = (None, "", "nonsense", "2026-12-25T10:00:00Z", "2026-12-25T10:00:00+00:00",
+               "2026-12-25T11:00:00", "2026-12-25T10:00:01Z")
+    for mine in moments:
+        for theirs in moments:
+            assert si._described_is_newer(mine, {"when": theirs}) == \
+                S.described_is_newer(mine, {"when": theirs}), (mine, theirs)
+
+
 def test_index_from_env_chooses_the_directory_beside_the_snapshots(tmp_path):
     chosen = si.index_from_env({"EM_SNAPSHOT_DIR": str(tmp_path)})
     assert isinstance(chosen, si.DirectoryStampIndex)
