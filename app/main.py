@@ -7047,6 +7047,13 @@ class HeldOut(BaseModel):
     held: List[str] = Field(default_factory=list)
     missing: List[str] = Field(default_factory=list)
     asked: int = 0
+    #: MICRO-DTC5, only on the signed door and only when asked: of the
+    #: `(digest, stamp_sha256)` pairs in the question, the stamps kept here with
+    #: the `(room, by)` of their deposits; of the digests in `words`, the keys of
+    #: the history entries kept here. Absent from an older node's answer — which
+    #: is how the asker knows the peer does not know the section.
+    stamps: Optional[List[Dict[str, Any]]] = None
+    words: Optional[Dict[str, List[str]]] = None
 
 
 @v1.get("/rooms/{room_id}/inventory", summary="Every asset this room cites, and which ones this node holds",
@@ -7306,7 +7313,7 @@ async def object_address(room_id: str, sha: str, request: Request,
 
 
 @v1.post("/admin/sync/held", summary="Of these digests, which ones this node holds (operators)",
-         response_model=HeldOut, tags=["node"])
+         response_model=HeldOut, response_model_exclude_none=True, tags=["node"])
 async def sync_held(body: HeldIn, request: Request) -> HeldOut:
     """La domanda che un pari fa prima di mandare: «di questi, quali hai già?»
 
@@ -7470,7 +7477,7 @@ def delete_peer(name: str, request: Request) -> Dict[str, Any]:
 
 
 @v1_public.post("/sync/ask", summary="A trusted node asks which digests this one holds",
-                response_model=HeldOut, tags=["node"],
+                response_model=HeldOut, response_model_exclude_none=True, tags=["node"],
                 responses={403: {"description": "not signed by a node on the trust list"}})
 async def sync_ask(body: Dict[str, Any]) -> HeldOut:
     """La stessa domanda di `POST /v1/admin/sync/held`, con un'altra porta.
@@ -7507,9 +7514,22 @@ async def sync_ask(body: Dict[str, Any]) -> HeldOut:
             f"{len(refs)} digests in one question: at most {reconcile_module.MAX_REFS}. "
             "Ask in pages — the answer does not depend on the order."))
     answer = reconcile_module.held(refs, ASSET_STORE.head)
-    return HeldOut(held=sorted(r for r, yes in answer.items() if yes),
-                   missing=sorted(r for r, yes in answer.items() if not yes),
-                   asked=len(answer))
+    out = HeldOut(held=sorted(r for r, yes in answer.items() if yes),
+                  missing=sorted(r for r, yes in answer.items() if not yes),
+                  asked=len(answer))
+    # the stamps and the words' history (MICRO-DTC5): asked beside the files,
+    # answered on possession only — which stamps, which (room, person) pairs
+    if "stamps" in payload or "words" in payload:
+        from . import stamp_index
+        pairs = list(payload.get("stamps") or [])
+        digests = [str(d) for d in (payload.get("words") or [])]
+        if len(pairs) > reconcile_module.MAX_REFS or len(digests) > reconcile_module.MAX_REFS:
+            raise HTTPException(status_code=413, detail=(
+                f"at most {reconcile_module.MAX_REFS} stamps and as many digests in one "
+                "question: ask in pages"))
+        out.stamps = stamp_index.held(pairs)
+        out.words = stamp_index.word_keys(digests)
+    return out
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -7612,18 +7632,52 @@ async def sync_corpus(body: Dict[str, Any]) -> Dict[str, Any]:
     2026 (`tests/test_il_merge_non_riattribuisce.py`), la fusione non scrive il
     nome di chi chiama dentro la provenienza — e qui chi chiama non è nemmeno
     una persona, è un nodo, quindi non c'è nessun nome da scrivere.
+
+    **I timbri** (MICRO-DTC5) viaggiano nella stessa porta, in una sezione a sé
+    (`stamps`, con `words`, la storia delle parole, e `room`), e di solito in
+    una busta propria mandata **prima dei byte**: una busta può portare il
+    registro, i timbri, o tutti e due. Mai fusi: ogni timbro va a
+    `stamp_index.dissolve` con `via: sync:<nodo>` e i depositi d'origine, dopo
+    che tutta la sezione è stata verificata (un timbro che non è lo sha256
+    dichiarato, o che parla di un altro digest: 422, niente entra). Un timbro il
+    cui oggetto non c'è ancora si accoglie e aspetta.
+
+    **Da un pari vecchio**, che manda il timbro come oggetto e il legame
+    `data.dtc_stamp` nel registro: dopo la fusione, i legami i cui byte sono nel
+    bucket si sciolgono nell'indice come fa la migrazione
+    (`stamp_index.dissolve_links`, `via: sync:<nodo>`); `links` nella risposta.
     """
     good, why, payload = transfer_module.opened(body, delivery_module.CORPUS)
     if not good:
         raise HTTPException(status_code=403, detail=why)
     section = payload.get("section")
-    if not isinstance(section, dict) or "nodes" not in section:
+    has_stamps = "stamps" in payload or "words" in payload
+    if section is None and not has_stamps:
+        raise HTTPException(status_code=400, detail=(
+            "expected a corpus section with `nodes`, a `stamps` section, or both"))
+    if section is not None and (not isinstance(section, dict) or "nodes" not in section):
         raise HTTPException(status_code=400, detail="expected a corpus section with `nodes`")
     from starlette.concurrency import run_in_threadpool
-    report, version = await run_in_threadpool(lambda: RESIDENT.merge(section, author=None))
-    _sync_log.info("corpus from %s: %d nodes", payload.get("from"),
-                   len(section.get("nodes") or []))
-    return {"report": report, "version": version}
+    sender = str(payload.get("from") or "")
+    out: Dict[str, Any] = {}
+    if has_stamps:
+        room = str(payload.get("room") or "").strip()
+        try:
+            out["stamps"] = await run_in_threadpool(
+                lambda: delivery_module.receive_stamps(
+                    payload.get("stamps"), payload.get("words"), sender=sender, room=room))
+        except delivery_module.StampsRefused as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        _sync_log.info("stamps from %s: %s", sender, out["stamps"])
+    if section is not None:
+        report, version = await run_in_threadpool(lambda: RESIDENT.merge(section, author=None))
+        out["report"], out["version"] = report, version
+        from . import asset_homes, stamp_index
+        out["links"] = await run_in_threadpool(
+            lambda: stamp_index.dissolve_links(section, ASSET_STORE, asset_homes.ASSET_HOMES,
+                                               via=f"sync:{sender or 'unknown'}"))
+        _sync_log.info("corpus from %s: %d nodes", sender, len(section.get("nodes") or []))
+    return out
 
 
 @v1_public.post("/sync/room", summary="A trusted node delivers a room's graph, after its bytes",
@@ -7740,6 +7794,20 @@ class _LocalSource:
         from .corpus import slice_for
         return slice_for(RESIDENT.read(), refs)
 
+    def stamps_for(self, refs: List[str]) -> List[Dict[str, Any]]:
+        from . import stamp_index
+        return stamp_index.speaking_of(refs)
+
+    def words_for(self, refs: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+        from . import stamp_index
+        out = {}
+        for ref in refs:
+            h = stamp_index.hex_of(ref)
+            entries = stamp_index.index().descriptions(h) if h else []
+            if entries:
+                out[h] = entries
+        return out
+
     def room_record(self) -> Dict[str, Any]:
         descriptor = rooms().descriptor(self.room_id)
         acl = load_acl(self.room_id)
@@ -7775,6 +7843,7 @@ class SyncRunOut(BaseModel):
     already_there: List[str] = Field(default_factory=list)
     failed: List[Dict[str, Any]] = Field(default_factory=list)
     bytes_sent: int = 0
+    stamps: Dict[str, Any] = Field(default_factory=dict)
     corpus: Dict[str, Any] = Field(default_factory=dict)
     room: Dict[str, Any] = Field(default_factory=dict)
     plan_after: Dict[str, Any] = Field(default_factory=dict)

@@ -349,6 +349,44 @@ class Transport:
         from . import delivery
         return self._json("/v1/sync/room", delivery.ROOM, 120, **record)
 
+    # ── i timbri (MICRO-DTC5): la stessa domanda, la porta del corpus ────────
+
+    def ask_stamps(self, pairs: List[List[str]], digests: List[str]
+                   ) -> Tuple[Optional[Dict[str, Any]], str]:
+        """Quali timbri (e quali voci di storia delle parole) il pari tiene.
+
+        La domanda è quella dei file (`POST /v1/sync/ask`) con due chiavi in più.
+        Un pari vecchio le ignora e risponde senza `stamps`: allora torna
+        `(None, '')`, che vuol dire «non conosce la sezione», non «non ha niente»."""
+        from . import reconcile
+        where, context, why = _channel(self.name)
+        if why:
+            return None, why
+        size = reconcile.MAX_REFS
+        stamps: List[Dict[str, Any]] = []
+        words: Dict[str, List[str]] = {}
+        total = max(len(pairs), len(digests), 1)
+        for start in range(0, total, size):
+            envelope = transfer.sealed(reconcile.ASK, self.sender, refs=[],
+                                       stamps=pairs[start:start + size],
+                                       words=digests[start:start + size])
+            told, why = _post(where, "/v1/sync/ask", context,
+                              json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
+                              {"Content-Type": "application/json"}, self.timeout)
+            if why:
+                return None, why
+            if told.get("stamps") is None:
+                return None, ""
+            stamps.extend(told.get("stamps") or [])
+            words.update(told.get("words") or {})
+        return {"stamps": stamps, "words": words}, ""
+
+    def send_stamps(self, records: List[Dict[str, Any]], words: Dict[str, Any],
+                    room_id: str) -> Tuple[Dict[str, Any], str]:
+        from . import delivery
+        return self._json("/v1/sync/corpus", delivery.CORPUS, 120,
+                          stamps=records, words=words, room=room_id)
+
 
 def describe() -> Dict[str, Any]:
     peers = all()

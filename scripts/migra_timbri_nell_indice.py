@@ -51,38 +51,14 @@ def links(register: Dict[str, Any]) -> List[Dict[str, str]]:
 
 def migrate(register: Dict[str, Any], store: Any, homes: Any, *,
             apply: bool) -> Dict[str, Any]:
-    """→ `{links, moved, already, missing, refused, left_in_bucket}`."""
+    """→ `{links, moved, already, missing, refused, left_in_bucket}`.
+
+    The walk is `stamp_index.dissolve_links`, the same one a delivery from a
+    peer that still sends stamps as objects runs (MICRO-DTC5)."""
     from app import stamp_index
 
-    report: Dict[str, Any] = {"links": 0, "moved": 0, "already": 0,
-                              "missing": [], "refused": [], "left_in_bucket": 0}
-    for link in links(register):
-        report["links"] += 1
-        raw = store.get(link["stamp"])
-        if raw is None:
-            report["missing"].append(link["stamp"])
-            continue
-        report["left_in_bucket"] += 1
-        try:
-            facts = stamp_index.read_facts(raw)
-        except stamp_index.StampRefused as exc:
-            report["refused"].append({"stamp": link["stamp"], "why": str(exc)})
-            continue
-        if facts["digest"] != stamp_index.hex_of(link["object"]):
-            report["refused"].append({"stamp": link["stamp"],
-                                      "why": "speaks for another object"})
-            continue
-        if not apply:
-            report["moved"] += 1
-            continue
-        try:
-            room = homes.home(link["stamp"]) or homes.home(link["object"]) or ""
-        except Exception:  # noqa: BLE001 — a record that will not read: no room
-            room = ""
-        got = stamp_index.dissolve(raw, room=room, who="", via="migration",
-                                   expect=link["object"])
-        report["moved" if got["deposited"] else "already"] += 1
-    return report
+    return stamp_index.dissolve_links(register, store, homes, via="migration",
+                                      apply=apply)
 
 
 def main(argv: List[str] | None = None) -> int:

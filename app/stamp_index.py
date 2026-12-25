@@ -770,3 +770,145 @@ def hints_bytes(digest: str, described: Dict[str, str]) -> bytes:
     register = {"hints": HINTS_VERSION, "digest": f"sha256:{hex_of(digest)}",
                 "seen": [], "described": described_entry(described) or {}}
     return (json.dumps(register, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+# ── the sync lane (MICRO-DTC5, 25 Dec 2026) ──────────────────────────────────
+#
+# From node to node a stamp travels in the corpus lane (`POST /v1/sync/corpus`,
+# `app/delivery.py`), in a section of its own beside the register: its bytes in
+# base64, never merged. The receiver files them through `dissolve`, once per
+# deposit the sender had, keeping WHO deposited them, WHEN and THROUGH WHICH
+# ROOM; only the road changes (`via: sync:<node>`). The history of a
+# resource's words (`descriptions`) travels beside them, entry by entry.
+# Nothing here decides who wins: two stamps are two rows, and two entries of
+# history are two entries.
+
+def speaking_of(refs: Iterable[str]) -> List[Dict[str, Any]]:
+    """Every stamp that speaks of one of these files: its own stamps, and the
+    stamps of the sets that name it. Each once, oldest first."""
+    seen: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    idx = index()
+    for ref in refs:
+        h = hex_of(ref)
+        if not h:
+            continue
+        for entry in list(idx.stamps(h)) + list(idx.sets_naming(h)):
+            seen.setdefault((entry["digest"], entry["stamp_sha256"]), entry)
+    return _ordered(seen.values())
+
+
+def deposit_key(deposit: Dict[str, Any]) -> Tuple[str, str]:
+    """What makes a deposit the same deposit: the room and the person — the
+    key of the archives (`put` adds nothing for a pair it already has)."""
+    return (str(deposit.get("room") or ""), str(deposit.get("by") or ""))
+
+
+def held(pairs: Iterable[Sequence[str]]) -> List[Dict[str, Any]]:
+    """Of these `(digest, stamp_sha256)`, the ones kept here, each with the
+    `(room, by)` of its deposits: the peer sends a stamp only when it is
+    missing here, or when it carries a deposit this node has not heard of."""
+    idx = index()
+    out = []
+    for pair in pairs:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            continue
+        digest, sha = hex_of(pair[0]), hex_of(pair[1])
+        if not digest or not sha:
+            continue
+        entry = idx.get(digest, sha)
+        if entry is not None:
+            out.append({"digest": digest, "stamp_sha256": sha,
+                        "deposits": sorted([list(deposit_key(d))
+                                            for d in entry["deposits"]])})
+    return out
+
+
+def word_key(entry: Dict[str, Any]) -> str:
+    """What makes an entry of a resource's history the same entry on two
+    nodes: who, when, the words before and after — not the road it came by."""
+    core = {k: entry.get(k) for k in ("by", "at", "before", "after")}
+    text = json.dumps(core, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
+
+
+def word_keys(digests: Iterable[str]) -> Dict[str, List[str]]:
+    """For each digest, the keys of the history entries kept here."""
+    idx = index()
+    out: Dict[str, List[str]] = {}
+    for d in digests:
+        h = hex_of(d)
+        if h and h not in out:
+            out[h] = sorted({word_key(e) for e in idx.descriptions(h)})
+    return out
+
+
+def accept_words(digest: str, entries: Iterable[Dict[str, Any]], *, via: str) -> int:
+    """History entries from a peer, each kept as it was written there, with
+    the road it came by in `arrived_via`. An entry already here (same
+    `word_key`) is not written twice. → how many were added."""
+    h = hex_of(digest)
+    if not h:
+        return 0
+    idx = index()
+    have = {word_key(e) for e in idx.descriptions(h)}
+    added = 0
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        key = word_key(entry)
+        if key in have:
+            continue
+        copy = dict(entry)
+        copy.setdefault("arrived_via", via)
+        idx.note_description(h, copy)
+        have.add(key)
+        added += 1
+    return added
+
+
+def dissolve_links(register: Dict[str, Any], store: Any, homes: Any, *, via: str,
+                   apply: bool = True) -> Dict[str, Any]:
+    """The stamps a register still LINKS (`data.dtc_stamp`, the road before
+    DTC1) and whose bytes are in the bucket, into the index.
+
+    The migration (`scripts/migra_timbri_nell_indice.py`, `via=migration`) and
+    a delivery from a peer that still sends stamps as objects (`via=sync:<node>`)
+    are the same walk. → `{links, moved, already, missing, refused, left_in_bucket}`.
+    """
+    report: Dict[str, Any] = {"links": 0, "moved": 0, "already": 0,
+                              "missing": [], "refused": [], "left_in_bucket": 0}
+    for node in (register or {}).get("nodes") or []:
+        data = node.get("data") if isinstance(node, dict) else None
+        if not isinstance(data, dict):
+            continue
+        link = str(data.get("dtc_stamp") or "").strip()
+        obj = str(data.get("checksum") or "").strip()
+        if not link or not obj:
+            continue
+        report["links"] += 1
+        try:
+            raw = store.get(link)
+        except Exception:  # noqa: BLE001 — a store that will not answer: not here
+            raw = None
+        if raw is None:
+            report["missing"].append(link)
+            continue
+        report["left_in_bucket"] += 1
+        try:
+            facts = read_facts(raw)
+        except StampRefused as exc:
+            report["refused"].append({"stamp": link, "why": str(exc)})
+            continue
+        if facts["digest"] != hex_of(obj):
+            report["refused"].append({"stamp": link, "why": "speaks for another object"})
+            continue
+        if not apply:
+            report["moved"] += 1
+            continue
+        try:
+            room = homes.home(link) or homes.home(obj) or ""
+        except Exception:  # noqa: BLE001 — a record that will not read: no room
+            room = ""
+        got = dissolve(raw, room=room, who="", via=via, expect=obj)
+        report["moved" if got["deposited"] else "already"] += 1
+    return report

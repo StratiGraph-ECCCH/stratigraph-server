@@ -55,6 +55,36 @@ nodi su 142 anche fondendo un documento con se stesso). Gli archi si
 riconoscono dalla terna (sorgente, tipo, destinazione) e portano le proprie
 lapidi, come in `container._merge_graph_into`.
 
+## I TIMBRI VIAGGIANO NELLA CORSIA DEL CORPUS, E PRIMA DEI BYTE
+
+MICRO-DTC5 (E.D., 25 dicembre 2026). Dal MICRO-DTC1 il timbro non è più un
+oggetto del bucket: sta nell'indice (`app/stamp_index.py`), quindi la corsia
+dei byte non lo porta più. Lo porta la corsia del corpus, `POST /v1/sync/corpus`,
+in una sezione a sé accanto al registro (`stamps`): i byte in base64, il
+digest, lo sha256 dei byte, `covers`, i depositi. **Mai fusi**: chi riceve li
+passa a `stamp_index.dissolve`, un deposito alla volta, con `via: sync:<nodo>`
+e chi li aveva depositati in origine. Accanto viaggia la storia delle parole
+(`words`), voce per voce.
+
+Partono **prima dei byte**, in una busta della stessa porta senza registro:
+un timbro senza ancora il suo oggetto si accoglie e aspetta (un timbro non è
+un'affermazione che un byte ci sia, è il verbale di un byte), mentre un
+registro che cita byte assenti sarebbe l'ordine sbagliato. Il registro resta
+dopo i byte, come prima.
+
+**Solo quelli che servono**: la stessa domanda dei file (`POST /v1/sync/ask`)
+porta anche le coppie (digest, sha256 del timbro) e i digest di cui si vuole la
+storia; il pari risponde quali tiene e con quali depositi. Si manda un timbro
+che manca, o che di là c'è ma senza un deposito che qui c'è. Rifare la
+consegna non aggiunge niente.
+
+**Un pari più vecchio** non conosce la sezione: la sua risposta alla domanda
+non porta la chiave `stamps`. Allora i timbri restano a casa, la consegna dei
+file, del registro e della stanza va avanti, e il resoconto dice quanti sono
+rimasti (`stamps.left_home`). Nel verso opposto, un pari vecchio manda il
+timbro come oggetto e il legame `data.dtc_stamp` nel registro: chi riceve lo
+prende dal bucket come fa la migrazione (`stamp_index.dissolve_links`).
+
 ## LA PORTA È LA FIRMA
 
 Le tre porte di consegna stanno su `v1_public` accanto a `/v1/sync/ask`, per
@@ -87,6 +117,11 @@ from . import reconcile
 BYTES = "stratigraph-sync-bytes"
 CORPUS = "stratigraph-sync-corpus"
 ROOM = "stratigraph-sync-room"
+
+#: Quanti timbri in una busta. I timbri veri pesano qualche kilobyte; cento
+#: tengono una busta sotto il mezzo megabyte anche in base64, e una linea che
+#: cade a metà perde una pagina, non tutto.
+STAMPS_PER_ENVELOPE = 100
 
 #: Dove viaggia la busta quando il corpo della richiesta sono i byte.
 ENVELOPE_HEADER = "X-EM-Envelope"
@@ -221,16 +256,179 @@ def cited_and_missing(cited: Iterable[str], here: Callable[[str], Any],
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# I TIMBRI — la sezione accanto al registro (MICRO-DTC5)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def stamp_record(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Un timbro dell'indice come viaggia: i byte in base64, mai riscritti."""
+    import base64
+    return {"digest": f"sha256:{entry['digest']}",
+            "stamp_sha256": entry["stamp_sha256"],
+            "covers": entry.get("covers") or "artifact",
+            "raw": base64.b64encode(bytes(entry["raw"])).decode("ascii"),
+            "deposits": [{"room": d.get("room") or "", "by": d.get("by") or "",
+                          "at": d.get("at") or "", "via": d.get("via") or ""}
+                         for d in entry.get("deposits") or []]}
+
+
+def stamps_to_send(offered: List[Dict[str, Any]],
+                   theirs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Dei timbri offerti, quelli che il pari non ha, o che ha senza un
+    deposito che qui c'è. `theirs` è la risposta del pari (`stamp_index.held`)."""
+    from . import stamp_index
+    known = {(t.get("digest"), t.get("stamp_sha256")):
+             {tuple(d) for d in t.get("deposits") or []} for t in theirs or []}
+    out = []
+    for entry in offered:
+        key = (entry["digest"], entry["stamp_sha256"])
+        if key not in known:
+            out.append(entry)
+            continue
+        mine = {stamp_index.deposit_key(d) for d in entry.get("deposits") or []}
+        if mine - known[key]:
+            out.append(entry)
+    return out
+
+
+class StampsRefused(ValueError):
+    """Una sezione di timbri che non dice il vero: niente entra."""
+
+
+def receive_stamps(records: Any, words: Any, *, sender: str,
+                   room: str = "") -> Dict[str, Any]:
+    """La sezione dei timbri di una consegna, dentro l'indice di questo nodo.
+
+    Prima si verifica TUTTO (i byte sono base64, il loro sha256 è quello
+    dichiarato, il timbro parla del digest dichiarato), poi si scrive: una
+    sezione con un timbro che non dice il vero non lascia niente, come i byte
+    che non sono il digest della busta. Ogni deposito d'origine diventa un
+    deposito qui (stessa stanza, stessa persona, stesso momento), con la strada
+    `sync:<nodo>`. Un timbro senza depositi prende la stanza della busta.
+    → `{stamps, created, deposits_added, words_added}`.
+    """
+    import base64
+    from . import stamp_index
+
+    if records is None:
+        records = []
+    if not isinstance(records, list):
+        raise StampsRefused("`stamps` is a list of stamps")
+    via = f"sync:{sender or 'unknown'}"
+    checked = []
+    for i, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            raise StampsRefused(f"stamp {i} is not an object")
+        try:
+            raw = base64.b64decode(str(rec.get("raw") or ""), validate=True)
+        except Exception:      # noqa: BLE001
+            raise StampsRefused(f"stamp {i}: `raw` is not base64") from None
+        sha = stamp_index.sha256_of(raw)
+        if sha != stamp_index.hex_of(rec.get("stamp_sha256")):
+            raise StampsRefused(
+                f"stamp {i}: its bytes are sha256 {sha} and the section says "
+                f"{rec.get('stamp_sha256')!r} — nothing was filed")
+        try:
+            facts = stamp_index.read_facts(raw)
+        except stamp_index.StampRefused as exc:
+            raise StampsRefused(f"stamp {i}: {exc}") from None
+        if facts["digest"] != stamp_index.hex_of(rec.get("digest")):
+            raise StampsRefused(
+                f"stamp {i} speaks for sha256:{facts['digest']} and the section files "
+                f"it under {rec.get('digest')!r} — nothing was filed")
+        deposits = [d for d in rec.get("deposits") or [] if isinstance(d, dict)]
+        checked.append((raw, facts["digest"], deposits))
+
+    out = {"stamps": len(checked), "created": 0, "deposits_added": 0, "words_added": 0}
+    for raw, digest, deposits in checked:
+        created = False
+        for d in deposits or [{"room": room, "by": "", "at": None}]:
+            got = stamp_index.dissolve(raw, room=str(d.get("room") or room or ""),
+                                       who=str(d.get("by") or ""), via=via,
+                                       expect=digest, at=(str(d.get("at") or "") or None))
+            created = created or bool(got["created"])
+            out["deposits_added"] += int(bool(got["deposited"]))
+        out["created"] += int(created)
+    if isinstance(words, dict):
+        for digest, entries in words.items():
+            if isinstance(entries, list):
+                out["words_added"] += stamp_index.accept_words(digest, entries, via=via)
+    return out
+
+
+def _send_stamps(source: Any, transport: Any, rows: List[Dict[str, Any]],
+                 room_id: str, report: Dict[str, Any]) -> str:
+    """Il gradino zero: i timbri e la storia delle parole, prima dei byte.
+
+    Torna '' se si può andare avanti (anche quando il pari è vecchio: i timbri
+    restano a casa e si dice), o il perché di un rifiuto."""
+    offer = getattr(source, "stamps_for", None)
+    ask = getattr(transport, "ask_stamps", None)
+    send = getattr(transport, "send_stamps", None)
+    out: Dict[str, Any] = {"offered": 0, "already_there": 0, "sent": 0,
+                           "words_sent": 0, "left_home": 0, "words_left_home": 0}
+    report["stamps"] = out
+    if offer is None or ask is None or send is None:
+        return ""
+    refs = [r["ref"] for r in rows]
+    offered = offer(refs) or []
+    words_here = {}
+    words_of = getattr(source, "words_for", None)
+    if words_of is not None:
+        words_here = words_of(refs) or {}
+    out["offered"] = len(offered)
+    if not offered and not words_here:
+        return ""
+    pairs = [[e["digest"], e["stamp_sha256"]] for e in offered]
+    theirs, why = ask(pairs, sorted(words_here))
+    if why:
+        return f"the peer did not say which stamps it holds: {why}"
+    if theirs is None:
+        out["left_home"] = len(offered)
+        out["words_left_home"] = sum(len(v) for v in words_here.values())
+        out["why"] = ("the peer does not know the stamps section (an older node): "
+                      f"{out['left_home']} stamp(s) stayed home; files, register and "
+                      "room went on")
+        return ""
+    todo = stamps_to_send(offered, theirs.get("stamps") or [])
+    out["already_there"] = len(offered) - len(todo)
+    have = theirs.get("words") or {}
+    words = {d: [e for e in entries if _word_key(e) not in set(have.get(d) or [])]
+             for d, entries in words_here.items()}
+    words = {d: v for d, v in words.items() if v}
+    pages = [todo[i:i + STAMPS_PER_ENVELOPE]
+             for i in range(0, len(todo), STAMPS_PER_ENVELOPE)] or [[]]
+    for n, page in enumerate(pages):
+        page_words = words if n == 0 else {}
+        if not page and not page_words:
+            continue
+        answer, why = send([stamp_record(e) for e in page], page_words, room_id)
+        if why:
+            return (f"the stamps were refused after {out['sent']} of {len(todo)}: {why}. "
+                    "Run it again: it asks again which ones the peer holds")
+        out["sent"] += len(page)
+        out["words_sent"] += sum(len(v) for v in page_words.values())
+    return ""
+
+
+def _word_key(entry: Dict[str, Any]) -> str:
+    from . import stamp_index
+    return stamp_index.word_key(entry)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # IL GUIDATORE — chi manda
 # ══════════════════════════════════════════════════════════════════════════════
 #
 # Prende due cose astratte, e per questo si prova senza due nodi accesi:
 #
-# * la FONTE: `inventory()`, `read(ref)`, `corpus_slice(refs)`, `room_record()`
+# * la FONTE: `inventory()`, `read(ref)`, `corpus_slice(refs)`, `room_record()`,
+#   e se li sa dare `stamps_for(refs)` (le voci dell'indice) e `words_for(refs)`
 #   — dentro il server sono gli store locali; nello script di prova sono le
 #   rotte di un nodo raggiunto con un token;
 # * il TRASPORTO: `ask(refs)`, `send_bytes(...)`, `send_corpus(section)`,
-#   `send_room(record)` — ognuno torna `(risposta, perché_no)`.
+#   `send_room(record)` — ognuno torna `(risposta, perché_no)`; e, per i timbri,
+#   `ask_stamps(pairs, digests)` → `({stamps, words} | None se il pari è
+#   vecchio, perché_no)` e `send_stamps(records, words, room)`.
 
 def drive(source: Any, transport: Any, *, room_id: str,
           clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
@@ -244,7 +442,7 @@ def drive(source: Any, transport: Any, *, room_id: str,
     report: Dict[str, Any] = {
         "room_id": room_id, "peer_reached": False, "why": "",
         "plan_before": {}, "sent": [], "already_there": [], "failed": [],
-        "bytes_sent": 0, "corpus": {}, "room": {}, "plan_after": {},
+        "bytes_sent": 0, "stamps": {}, "corpus": {}, "room": {}, "plan_after": {},
         "nowhere": [], "seconds": {}, "done": False}
 
     rows = source.inventory()
@@ -258,6 +456,14 @@ def drive(source: Any, transport: Any, *, room_id: str,
     report["plan_before"] = {k: len(v) for k, v in four.items()}
     report["plan_before"]["bytes_to_send"] = reconcile.bytes_to_move(rows, four["to_send"])
     report["nowhere"] = list(four["nowhere"])
+
+    # ── 0 · i timbri, prima dei byte (MICRO-DTC5) ────────────────────────────
+    t0s = clock()
+    why = _send_stamps(source, transport, rows, room_id, report)
+    report["seconds"]["stamps"] = round(clock() - t0s, 3)
+    if why:
+        report["why"] = why
+        return _after(report, source, transport, rows, clock, t0)
 
     # ── 1 · i byte, dal più leggero ──────────────────────────────────────────
     # Dal più piccolo al più grande, e non per estetica: è la politica 5
