@@ -180,7 +180,7 @@ def test_una_stanza_rotta_all_avvio_si_dice_alla_prima_lettura(
     assert "pozzo" in errori[0].getMessage() and "Pozzo romano" in errori[0].getMessage()
 
     salute = client.get("/v1/health").json()["room_reads"]
-    assert salute == {"state": "degraded", "unreadable": 1}
+    assert salute == {"state": "degraded", "unreadable": 1, "held_files": 0}
 
     whoever(ANNA)
     report = client.get("/v1/admin/health", headers=HEAD).json()
@@ -223,7 +223,7 @@ def test_due_stanze_rotte_sono_due_guasti(client, su_disco, whoever, caplog,
                       headers=HEAD).status_code == 503
     assert sorted(r.getMessage().split("'")[1] for r in _errori(caplog)) == ["pozzo", "scavo"]
     assert client.get("/v1/health").json()["room_reads"] == {
-        "state": "degraded", "unreadable": 2}
+        "state": "degraded", "unreadable": 2, "held_files": 0}
     open_ = client.get("/v1/admin/health", headers=HEAD).json()["room_faults"]["open"]
     assert sorted(f["room"] for f in open_) == ["pozzo", "scavo"]
 
@@ -239,7 +239,8 @@ def test_il_guasto_che_rientra_si_chiude_e_resta_nella_storia(
     served = client.get(f"/v1/rooms/scavo/asset/{su_disco['plain']}", headers=HEAD)
     assert served.status_code == 200 and served.content == FREE
     assert any("reads again" in r.getMessage() for r in caplog.records)
-    assert client.get("/v1/health").json()["room_reads"] == {"state": "ok", "unreadable": 0}
+    assert client.get("/v1/health").json()["room_reads"] == {"state": "ok", "unreadable": 0,
+                                                              "held_files": 0}
     report = client.get("/v1/admin/health", headers=HEAD).json()
     assert report["verdict"] == "ok"
     assert report["room_faults"]["open"] == []

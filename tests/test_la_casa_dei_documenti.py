@@ -74,7 +74,11 @@ def _candidates() -> list[pathlib.Path]:
                   "EMStudio/frontend/testdata"):
         base = github / where
         if base.is_dir():
-            found.extend(p for p in base.rglob("*.em.json") if p.is_file())
+            # …tranne le fixture del riparatore di s3Dgraphy (MICRO-RIP1,
+            # `tests/fixtures/repair`): sono file ROTTI apposta — vuoti, zeri,
+            # tagliati — e non sono documenti su cui misurare una ricerca
+            found.extend(p for p in base.rglob("*.em.json")
+                         if p.is_file() and "repair" not in p.parent.parts)
     return sorted(found, key=lambda p: p.stat().st_size, reverse=True)
 
 
