@@ -663,6 +663,13 @@ async def room_socket(websocket: WebSocket, room_id: str,
     try:
         while True:
             raw = await websocket.receive_text()
+            if room.retired is not None:
+                # MICRO-RIP2 · LA STANZA È STATA RIPARATA sotto questa copia:
+                # niente di quello che arriva si applica a una copia congedata
+                # (non salverebbe, e chi scrive crederebbe di aver scritto).
+                # Si dice e si chiude; riaprendo, lo snapshot è la riparazione.
+                await say_repaired(websocket, room)
+                break
             try:
                 message = json.loads(raw)
             except (TypeError, ValueError):
@@ -1334,6 +1341,62 @@ async def merge_from_peer(room, document: Dict[str, Any]) -> Optional[Dict[str, 
             room.touch()
             room.snapshot(SNAPSHOT_STORE, gc=False)
     return report
+
+
+def replay_onto_scratch(room_id: str, document: Dict[str, Any], rows: list
+                        ) -> tuple:
+    """MICRO-RIP2 · the log of a room replayed onto a SCRATCH copy of an earlier
+    revision, to propose a repair. Here because this module is the one that
+    calls the arbiter (`test_write_paths`): the copy is a `Room` of its own,
+    never registered, never kept, never announced — the person who confirms the
+    repair is the one who makes it a revision. Raises if an operation does not
+    apply at all. → (document, applied, refused, refusals)."""
+    import copy as _copy
+    from .rooms import Room
+    room = Room(room_id, _copy.deepcopy(document), journal=None)
+    applied = refused = 0
+    refusals = []
+    for row in rows:
+        body, graph_id = room.replay_entry(row)
+        outcome = room.apply(body, graph_id)
+        if outcome.get("applied"):
+            applied += 1
+        else:
+            refused += 1
+            if len(refusals) < 10:
+                refusals.append(
+                    f"{body.get('op')} {body.get('id') or body.get('node_id') or ''}: "
+                    f"{outcome.get('reason', '')}".strip())
+    return room.document, applied, refused, refusals
+
+
+#: MICRO-RIP2 · the close code of a working copy retired by a repair: the room
+#: is there, and better than before — open it again and its snapshot is the
+#: repaired document. 4409 as the HTTP 409 a stale confirmation gets.
+REPAIRED_CLOSE = 4409
+
+
+def repaired_frame(room) -> Dict[str, Any]:
+    """What a person in a room hears when a repair replaces its document."""
+    info = dict(room.retired or {})
+    return envelope("room_repaired", {
+        "room": room.room_id, "at": info.get("at"),
+        "revision": info.get("revision"), "method": info.get("method"),
+        "detail": ("This room has been repaired: its document was replaced by a "
+                   "new revision. Open it again — what you see now is no longer "
+                   "the room, and nothing you send here is kept. — Questa "
+                   "stanza è stata riparata: riaprila.")}, source="em-server")
+
+
+async def say_repaired(websocket: WebSocket, room) -> None:
+    """The frame, then the door: 4409. Never raises — a socket already gone is
+    a person already out."""
+    try:
+        await _send(websocket, repaired_frame(room))
+        await websocket.close(code=REPAIRED_CLOSE,
+                              reason="room repaired: open it again")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def _send(websocket: WebSocket, payload: Dict[str, Any]) -> bool:

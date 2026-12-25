@@ -317,6 +317,15 @@ class Room:
         #: the new room the old room's answers. Measured — two tests, same room
         #: id, different embargo, and the second read the first's.
         self.instance: str = uuid.uuid4().hex[:12]
+        #: CONGEDATA (MICRO-RIP2, «la stanza viva»): quando una riparazione
+        #: scrive una revisione nuova sotto una copia di lavoro aperta, questa
+        #: copia smette di essere la stanza. Non salva più (`snapshot` la
+        #: rifiuta), e chi ci sta dentro viene mandato a riaprirla
+        #: (`ws.py`, 4409). Altrimenti il prossimo salvataggio — differito, a
+        #: un'uscita, a un `request_save` — scriverebbe la copia vecchia sopra
+        #: la riparazione. `None` finché è la stanza; dopo, chi, quando, quale
+        #: revisione l'ha sostituita.
+        self.retired: Optional[Dict[str, Any]] = None
 
     # ── who may read this study ──────────────────────────────────────────────
 
@@ -917,6 +926,16 @@ class Room:
         write, so the snapshot is the compacted one and a restart does not
         resurrect the bookkeeping that was just settled.
         """
+        if self.retired is not None:
+            # MICRO-RIP2: una copia congedata da una riparazione non scrive.
+            # Detto e non sollevato: chi salva (il differito, un'uscita) non
+            # deve morire per questo, e il debito resta com'è — non è pagato.
+            log.warning("room %s: a working copy retired by a repair (%s) was "
+                        "asked to save, and did not", self.room_id,
+                        self.retired.get("at"))
+            return {"at": None, "retired": dict(self.retired), "compaction": {},
+                    "gc_watermark": self.compacted_upto,
+                    "oplog": len(self.oplog), "stats": {}}
         report: Dict[str, Any] = {}
         before = self.gc_watermark()
         if gc and before:
@@ -1134,6 +1153,13 @@ class RoomRegistry:
         #: the operator sees, a read that works again closes it. Per registry,
         #: so a registry built on another store has its own.
         from .room_faults import RoomFaults
+        #: MICRO-RIP2 · fin dove una riparazione ha reso le storie dei client
+        #: inservibili: una copia riaperta dopo la riparazione parte con questo
+        #: punto di compattazione (se il registro non ne ha uno più nuovo), così
+        #: chi torna con una storia di prima riceve lo snapshot e non la
+        #: riproduzione. Il registro sul disco lo tiene anche lui
+        #: (`Journal.mark_compacted`); questo copre lo store in memoria.
+        self.repaired_upto: Dict[str, str] = {}
         self.faults = RoomFaults(store, title_of=self._title_of,
                                  readable=_gate_reads)
 
@@ -1374,6 +1400,9 @@ class RoomRegistry:
             # IL REGISTRO ACCOMPAGNA IL DOCUMENTO: sta accanto agli snapshot, e
             # non c'è quando lo store è in memoria (vedi `oplog.journal_for`).
             room = Room(room_id, document, journal=journal_for(self.store, room_id))
+            mark = self.repaired_upto.get(room_id)
+            if mark and (not room.compacted_upto or room.compacted_upto < mark):
+                room.compacted_upto = mark
             self._rooms[room_id] = room
             self.faults.read(room_id, origin="store")
             return room
