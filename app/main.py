@@ -49,7 +49,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from html import escape as html_escape
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fastapi import Request
 
@@ -3581,6 +3581,62 @@ class GCPSetIn(BaseModel):
     name: str = "Ground control points"
 
 
+class PlacementComponentIn(BaseModel):
+    """Da dove viene una componente della collocazione, secondo chi chiama.
+
+    IL CHIAMANTE SA COSE CHE IL MOTORE NON SA (E.D., 25 dic 2026): una distanza
+    presa con la rotella, il GPS delle foto, la gravità dell'IMU, la bussola.
+    Sono misure, e vanno nel grafo come `prior` col nome del sensore. I nomi
+    ammessi sono quelli che s3Dgraphy dichiara (il modulo SKOS em-placement),
+    letti dalla libreria perché un secondo elenco scritto qui un giorno direbbe
+    una cosa diversa.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    origin: str
+    #: facoltativo, e solo accanto a un `prior`
+    sensor: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _known_to_the_library(self) -> "PlacementComponentIn":
+        from . import photogrammetry as pg
+
+        _components, origins, sensors = pg.placement_words()
+        if self.origin == "control":
+            raise ValueError(
+                "`control` is the engine's word: control points travel in "
+                "`gcps` and the engine resolves what they fix. A caller "
+                "declares `prior` (with the sensor that measured it) or "
+                "`arbitrary`")
+        if self.origin not in origins:
+            raise ValueError(f"{self.origin!r} is not an origin of a "
+                             f"placement: one of {', '.join(origins)}")
+        if self.sensor and self.origin != "prior":
+            raise ValueError(f"a sensor says where a `prior` comes from, and "
+                             f"this component is {self.origin!r}")
+        if self.sensor and self.sensor not in sensors:
+            raise ValueError(f"{self.sensor!r} is not a sensor this node "
+                             f"knows: one of {', '.join(sensors)}")
+        return self
+
+
+class PlacementIn(BaseModel):
+    """Le quattro componenti, ognuna facoltativa — ciò che non si dice resta
+    quello che il motore ha risolto nel suo modo."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: la scala: una distanza misurata, una scansione LiDAR
+    scale: Optional[PlacementComponentIn] = None
+    #: l'orizzontamento, le rotazioni su X e Y: la gravità di un IMU
+    levelling: Optional[PlacementComponentIn] = None
+    #: l'orientamento, la rotazione su Z: una bussola
+    orientation: Optional[PlacementComponentIn] = None
+    #: la posizione, XYZ: il GNSS delle foto
+    position: Optional[PlacementComponentIn] = None
+
+
 class PhotogrammetryIn(BaseModel):
     room_id: str
     #: the cluster: an acquisition (crmdig:D12), a single resource, or a unit
@@ -3595,6 +3651,11 @@ class PhotogrammetryIn(BaseModel):
     #: georeferenced) or `absolute` (registered against control points).
     mode: str = "local"
     gcps: Optional[GCPSetIn] = None
+    #: what the CALLER knows about the placement and the engine cannot: a
+    #: measured distance, the photographs' GNSS, an IMU's gravity, a compass.
+    #: Per component an origin and, optionally, the sensor behind it. What the
+    #: control points resolve stays `control` all the same.
+    placement: Optional[PlacementIn] = None
     #: passed to the engine verbatim, over the connector's own defaults
     options: Dict[str, Any] = Field(default_factory=dict)
 
@@ -3654,7 +3715,16 @@ async def start_photogrammetry(request: Request,
 
     The placement declares its four components (scale, levelling, orientation,
     position): `arbitrary` in `local` mode — bare ODM measures none of them —
-    and `control` in `absolute`. The job's `result.placement` says the same.
+    and `control` in `absolute`. A caller who knows more says so in
+    `placement`: per component an `origin` (`prior` or `arbitrary`) and the
+    `sensor` behind a prior (`lidar`, `imu_gravity`, `compass`, `gnss`,
+    `measured_distance`) — a measured distance scales a model, the
+    photographs' GNSS places it. What the control points resolve stays
+    `control`, and a declaration set aside for that reason is named in the
+    job's warnings. An origin or sensor the library does not know is a 422
+    that lists the ones that are. The job's `result.placement` and
+    `result.sensors` say what was finally written, and `result.metric`
+    follows the scale: measured by control points OR declared by the caller.
 
     **What the model becomes** (s3Dgraphy dev238, E.D. 23 Dec 2026): one
     campaign document for the series, the photographs as its files and the
@@ -3736,7 +3806,9 @@ async def start_photogrammetry(request: Request,
                  fetch=ASSET_STORE.get,
                  publish=ASSET_STORE.put,
                  apply_delta=_apply,
-                 options=dict(ask.options or {}))
+                 options=dict(ask.options or {}),
+                 placement=(ask.placement.model_dump(exclude_none=True)
+                            if ask.placement else None))
     except pg.StagingError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except ValueError as exc:            # a control point that controls nothing

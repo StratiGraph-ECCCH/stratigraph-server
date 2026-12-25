@@ -214,6 +214,62 @@ def placement_origins(mode: str) -> Dict[str, str]:
     return {component: origin for component in PLACEMENT_COMPONENTS}
 
 
+def placement_words() -> Tuple[Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]]:
+    """Componenti, origini e sensori, PRESI DA s3Dgraphy e non riscritti qui.
+
+    I termini sono del modulo SKOS em-placement, e la libreria li dichiara:
+    copiarli in questo file vorrebbe dire avere due elenchi che un giorno
+    diranno cose diverse. La porta li legge per costruire il suo rifiuto.
+    """
+    from s3dgraphy.nodes.georeferencing_node import RegistrationTransformNode as R
+    from s3dgraphy.photogrammetry.delta import PLACEMENT_COMPONENTS
+
+    return (tuple(PLACEMENT_COMPONENTS), tuple(R.ORIGINS), tuple(R.PRIOR_SENSORS))
+
+
+def placement_declared(mode: str, placement: Optional[Dict[str, Any]] = None
+                       ) -> Dict[str, Any]:
+    """Le quattro componenti finali: quelle del motore, e quelle di chi chiama.
+
+    IL CHIAMANTE SA COSE CHE IL MOTORE NON SA (E.D., 25 dic 2026). Il modo dice
+    ciò che il motore ha risolto: senza punti di controllo ODM non misura nulla,
+    e le quattro sono `arbitrary`. Ma una distanza presa con la rotella, il GPS
+    delle foto, la gravità dell'IMU e la bussola sono misure vere, fatte da
+    qualcuno, e il nodo le scrive come `prior` col sensore che le ha prodotte.
+
+    Il confine è uno: **ciò che il motore risolve dai punti di controllo resta
+    `control`**. Una collocazione ha una scala sola, e fra la misura del motore
+    e la parola di chi chiama vince la misura — detta, però, non taciuta: la
+    componente messa da parte finisce negli avvisi del lavoro.
+    """
+    base = placement_origins(mode)
+    origins = dict(base)
+    sensors: Dict[str, str] = {}
+    set_aside: List[str] = []
+    for component, said in (placement or {}).items():
+        if not isinstance(said, dict):
+            continue
+        origin = str(said.get("origin") or "").strip()
+        sensor = str(said.get("sensor") or "").strip()
+        if not origin:
+            continue
+        if base.get(component) == "control":
+            # il motore l'ha misurata: la parola di chi chiama è messa da parte
+            set_aside.append(component)
+            continue
+        origins[component] = origin
+        if sensor:
+            sensors[component] = sensor
+    return {"origins": origins, "sensors": sensors, "set_aside": set_aside}
+
+
+def placement_notes(set_aside: List[str]) -> List[str]:
+    """Gli avvisi delle componenti messe da parte — una frase per componente."""
+    return [f"{component}: the control points resolve it, so it stays "
+            f"`control` and what the caller declared was set aside"
+            for component in set_aside]
+
+
 def subjects_of(subject: Any) -> List[str]:
     """`subject` come elenco: una stringa, una lista, o niente.
 
@@ -396,7 +452,9 @@ def _accepted(fn: Callable[..., Any], kwargs: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in kwargs.items() if k in params}
 
 
-def preflight(*, mode: str, gcps: Any, author: Optional[str]) -> None:
+def preflight(*, mode: str, gcps: Any, author: Optional[str],
+              origins: Optional[Dict[str, str]] = None,
+              sensors: Optional[Dict[str, str]] = None) -> None:
     """I rifiuti di s3Dgraphy, chiesti PRIMA di dare un numero di lavoro.
 
     Un modo sconosciuto, `absolute` senza punti, con meno di tre punti visti
@@ -411,7 +469,10 @@ def preflight(*, mode: str, gcps: Any, author: Optional[str]) -> None:
         input_resources=["preflight"],
         output_model=em.produced_model("sha256:" + "0" * 64),
         gcp_set=gcps, author=author, mode=mode,
-        origins=placement_origins(mode) if mode in ("local", "absolute") else None)
+        origins=(origins or placement_origins(mode)
+                 if mode in ("local", "absolute") else None),
+        **(_accepted(em.build_photogrammetry_delta, {"sensors": sensors})
+           if sensors else {}))
     if not trial.get("ok"):
         raise ValueError(trial.get("message") or "refused by s3Dgraphy")
 
@@ -422,6 +483,7 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
           publish: Callable[[bytes, str], Dict[str, Any]],
           apply_delta: Callable[[Job, Dict[str, Any]], None],
           options: Optional[Dict[str, Any]] = None,
+          placement: Optional[Dict[str, Any]] = None,
           engine_version: Optional[str] = None,
           client: Any = None) -> Job:
     """Stage, reconstruct, publish, apply — on a daemon thread.
@@ -442,8 +504,11 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
                           crs=gcps_payload.get("crs"),
                           name=str(gcps_payload.get("name")
                                    or "Ground control points"))
+    # le quattro componenti: quelle del motore, e quelle che dice chi chiama
+    declared = placement_declared(job.mode, placement)
     # i marker, e il modo, verificati prima del 202 (raises ValueError)
-    preflight(mode=job.mode, gcps=gcps, author=job.author)
+    preflight(mode=job.mode, gcps=gcps, author=job.author,
+              origins=declared["origins"], sensors=declared["sensors"])
     job.status = "staging"
     images, resource_ids, acquisition_id = stage_cluster(
         document, cluster_ref, fetch=fetch)
@@ -471,6 +536,7 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
             f"edge was written to it (a unit's number is given by a person, "
             f"never by the node) — create it and link the campaign document"
             for u in missing_subjects]
+        notes.extend(placement_notes(declared["set_aside"]))
         if acquired_from == "series":
             notes.append("no photograph says when it was taken: the campaign "
                          "carries the date the series was closed")
@@ -582,7 +648,12 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
             transform=transform, gcp_set=gcps,
             author=job.author, mode=job.mode,
             acquisition=acquisition_id or None,
-            origins=placement_origins(job.mode),
+            origins=declared["origins"],
+            # il sensore è un dettaglio facoltativo: una libreria che non lo
+            # conosce ancora riceve le sole origini invece di un TypeError
+            **_accepted(em.build_photogrammetry_delta,
+                        {"sensors": declared["sensors"]}
+                        if declared["sensors"] else {}),
             tool={"name": ENGINE_NAME, "version": versione,
                   "task_uuid": task.uuid,
                   "options": {**DEFAULT_OPTIONS, **(options or {})}},
@@ -618,9 +689,15 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
         # scala arbitraria — a Ilici un'unità valeva circa due metri, misurato
         # su due paline. Chi apre quel modello legge metri e sbaglia, a meno
         # che il lavoro non dica che metri non sono.
-        job.result["metric"] = gcps is not None
+        # …e dal 25 dicembre anche una scala dichiarata dal chiamante conta:
+        # una distanza misurata o una scansione LiDAR sono misure vere.
+        from s3dgraphy.nodes.georeferencing_node import (
+            RegistrationTransformNode as _R)
+        job.result["metric"] = (
+            declared["origins"].get("scale") in _R.MEASURED_ORIGINS)
         # …e le quattro componenti, come le dice il grafo
-        job.result["placement"] = placement_origins(job.mode)
+        job.result["placement"] = declared["origins"]
+        job.result["sensors"] = declared["sensors"]
         job.result["subjects"] = subjects
         # che cosa è diventato il modello, e su che cosa poggia la sua data
         for key in ("landing", "placed", "document_id", "rm_id", "epoch_id"):
