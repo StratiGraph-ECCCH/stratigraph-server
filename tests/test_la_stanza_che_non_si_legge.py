@@ -58,7 +58,11 @@ def whoever(monkeypatch):
         def describe(self):
             return "keycloak"
 
-    monkeypatch.setattr(ws_module.authenticator, "settings", Enforcing())
+    # both names of the authenticator: a test elsewhere may have reloaded a
+    # module, and then `ws.authenticator` and `main.authenticator` are two objects
+    gates = {id(a): a for a in (ws_module.authenticator, main_module.authenticator)}
+    for gate in gates.values():
+        monkeypatch.setattr(gate, "settings", Enforcing())
     monkeypatch.setenv("EM_OPERATORS", ANNA)
     # the operator is ANNA by the allow-list alone: the node's register of
     # people is process-wide, and another test may have made somebody «super»
@@ -66,10 +70,11 @@ def whoever(monkeypatch):
     monkeypatch.setattr(people_module, "registry_profile", lambda orcid: None)
 
     def be(orcid):
-        monkeypatch.setattr(ws_module.authenticator, "verify",
-                            lambda token: ({"orcid": orcid} if orcid else {}))
-        monkeypatch.setattr(ws_module.authenticator, "require_token",
-                            lambda request: ({"orcid": orcid} if orcid else {}))
+        for gate in gates.values():
+            monkeypatch.setattr(gate, "verify",
+                                lambda token: ({"orcid": orcid} if orcid else {}))
+            monkeypatch.setattr(gate, "require_token",
+                                lambda request: ({"orcid": orcid} if orcid else {}))
     return be
 
 
@@ -265,7 +270,8 @@ def test_chi_non_e_operatore_non_sente_il_nome_della_stanza(client, su_disco,
         assert answer.headers.get("Retry-After")
     salute = client.get("/v1/health")
     assert "pozzo" not in salute.text.lower()
-    assert client.get("/v1/admin/health", headers=HEAD).status_code == 403
+    assert client.get("/v1/admin/health", headers=HEAD).status_code == 403, (
+        client.get("/v1/admin/whoami", headers=HEAD).json())
     assert client.post("/v1/admin/rooms/pozzo/restore-revision", headers=HEAD,
                        json={"confirm_room_id": "pozzo"}).status_code == 403
 
