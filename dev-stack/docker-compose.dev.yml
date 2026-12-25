@@ -462,6 +462,12 @@ services:
       CANTALOUPE_ENDPOINT_API_ENABLED: "false"
       CANTALOUPE_ENDPOINT_HEALTH_ENABLED: "true"
       # --- the source: the SAME bucket em-server writes to -------------------
+      # Cantaloupe is a SECOND READER of the bucket, with credentials of its own
+      # (MICRO-DTC3). Here they are the dev stack's root pair, because RustFS
+      # in development has one; in production give it a key that can only
+      # READ (s3:GetObject on the bucket's objects): it never writes, and the
+      # decision who may see a picture is the node's (`forward_auth` →
+      # `/v1/iiif-authz` in the Caddyfile), not Cantaloupe's.
       CANTALOUPE_SOURCE_STATIC: "S3Source"
       CANTALOUPE_S3SOURCE_ENDPOINT: "http://rustfs:9000"
       CANTALOUPE_S3SOURCE_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"

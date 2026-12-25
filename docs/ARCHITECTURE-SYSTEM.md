@@ -100,7 +100,11 @@ IIIF manifests for its images.
   rot under you;
 * **IIIF** — an image in the bucket is served by Cantaloupe, addressed by that
   same digest, so there is no second copy of the pixels and no thumbnail
-  pipeline;
+  pipeline. Cantaloupe reads the bucket with **credentials of its own, and
+  read-only ones are enough**; whether a person may see the picture it asks
+  the node first (`forward_auth` → `/v1/iiif-authz`). The bucket itself is
+  private: nobody without a key reads or lists it, and the node checks at start
+  (see DEPLOYMENT, *The bucket is private*);
 * **no session, and nothing durable in the process** — the room documents live
   in Postgres or in a declared folder (`EM_SNAPSHOT_DIR`), the files in the
   object store, and a resumable upload waits in a declared folder until it is
