@@ -12,11 +12,12 @@
  * the four seams at the bottom of `boot.js` are the next four panels waiting for
  * their endpoint.
  *
- * Read-only: there is no action here. A "flush the IIIF cache" button would be
- * gated and confirmed like the archive in Storage, and it is not needed yet — a
- * console that grows actions before somebody asks grows the wrong ones.
+ * Read-mostly: the one action is bringing back an earlier revision of a room
+ * that does not read (MICRO-DTC6), gated by typing the room's name again. A
+ * "flush the IIIF cache" button is not needed yet — a console that grows
+ * actions before somebody asks grows the wrong ones.
  */
-import { api, escapeHtml, register, say } from "../console.js";
+import { api, confirmTyped, escapeHtml, register, say } from "../console.js";
 import { LOCALE, t } from "../i18n.js";
 
 /** The four states, and what each one means to somebody looking at it. Colour is
@@ -72,7 +73,69 @@ async function render(root) {
     if (facts) body.appendChild(facts);
   }
   root.appendChild(table);
+  root.appendChild(roomFaults(report.room_faults, () => render(root)));
   root.appendChild(versions(report.versions));
+}
+
+/** THE ROOMS THAT DO NOT READ (MICRO-DTC6): each open fault with its room, its
+ *  title, since when, the error and what to do — and, when an earlier revision
+ *  still reads, the button that brings it back. The button is the operator's
+ *  gesture: the room's name is typed again, and nothing starts by itself. */
+function roomFaults(faults, again) {
+  const box = document.createElement("section");
+  box.className = "card";
+  box.style.marginBottom = "18px";
+  const open = (faults && faults.open) || [];
+  const past = (faults && faults.history) || [];
+  box.innerHTML = `<h2>${escapeHtml(t("health.faults.title"))}
+      ${open.length ? `<span class="tag bad">${open.length}</span>` : ""}</h2>
+    <p class="muted small">${escapeHtml(t("health.faults.lead"))}</p>`;
+  if (!open.length) {
+    const fine = document.createElement("p");
+    fine.textContent = t("health.faults.none");
+    box.appendChild(fine);
+  }
+  for (const fault of open) {
+    const row = document.createElement("div");
+    row.className = "warn-row";
+    row.style.margin = "10px 0";
+    row.innerHTML = `<p><b>${escapeHtml(fault.title || fault.room)}</b>
+        <span class="mono small">${escapeHtml(fault.room)}</span>
+        · ${escapeHtml(t("health.faults.since"))} ${escapeHtml(fault.since)}
+        · ${escapeHtml(t("health.faults.failures"))}: ${escapeHtml(fault.failures)}</p>
+      <p class="small">${escapeHtml(t("health.faults.error"))}: <span class="mono">${escapeHtml(fault.error)}</span></p>
+      <p class="small">${escapeHtml(t("health.faults.todo"))}: ${escapeHtml(fault.what_to_do)}</p>`;
+    const n = fault.last_readable_revision;
+    if (n !== null && n !== undefined) {
+      const act = document.createElement("button");
+      act.className = "warn";
+      act.textContent = t("health.faults.restore", { n });
+      act.addEventListener("click", async () => {
+        if (!confirmTyped(t("health.faults.restore.what", { n }), fault.room)) return;
+        try {
+          const done = await api.post(
+            `/admin/rooms/${encodeURIComponent(fault.room)}/restore-revision`,
+            { revision: n, confirm_room_id: fault.room });
+          say(done.reads ? t("health.faults.restored", { n, m: done.revision })
+            : t("health.faults.restored.unread", { n }), done.reads ? "info" : "warn");
+          void again();
+        } catch (error) {
+          say(error.message, "error");
+        }
+      });
+      row.appendChild(act);
+    }
+    box.appendChild(row);
+  }
+  if (past.length) {
+    const list = document.createElement("details");
+    list.innerHTML = `<summary>${escapeHtml(t("health.faults.history"))} (${past.length})</summary>
+      <ul class="small">${past.map((f) => `<li><span class="mono">${escapeHtml(f.room)}</span>
+        ${escapeHtml(f.since)} → ${escapeHtml(t("health.faults.closed"))} ${escapeHtml(f.closed)}
+        · ${escapeHtml(f.error)}</li>`).join("")}</ul>`;
+    box.appendChild(list);
+  }
+  return box;
 }
 
 /** WHAT KIND OF NODE THIS IS (30 Oct 2026, `app/node_kind.py`): the kind the

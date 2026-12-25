@@ -1103,6 +1103,14 @@ class RoomGraphTaken(Exception):
                          f"{taken_by!r} is live on it")
 
 
+def _gate_reads(document: Dict[str, Any]) -> None:
+    """Raises if the asset gate could not read this document: the same walk the
+    digest index makes of it (MICRO-DTC6, a revision offered for restore must
+    be one the gate can read)."""
+    from .digest_index import _scan
+    _scan(document)
+
+
 class RoomRegistry:
     """The rooms this instance owns.
 
@@ -1122,6 +1130,15 @@ class RoomRegistry:
                                        else room_store_from_env())
         self._rooms: Dict[str, Room] = {}
         self._lock = asyncio.Lock()
+        #: THE ROOMS THAT DO NOT READ (MICRO-DTC6): a failed read opens a fault
+        #: the operator sees, a read that works again closes it. Per registry,
+        #: so a registry built on another store has its own.
+        from .room_faults import RoomFaults
+        self.faults = RoomFaults(store, title_of=self._title_of,
+                                 readable=_gate_reads)
+
+    def _title_of(self, room_id: str) -> str:
+        return self.descriptor(room_id).title
 
     # ── the durable register ────────────────────────────────────────────────
 
@@ -1342,16 +1359,23 @@ class RoomRegistry:
                 # leggere — riaprirla qui la rimetterebbe in vita di nascosto
                 raise RoomInTrash(room_id, descriptor.trashed_at)
             snapshot = None
-            for ref in descriptor.container_refs or [room_id]:
-                snapshot = self.store.get(ref)
-                if snapshot is not None:
-                    break
-            document = (deep_copy(snapshot) if snapshot
-                        else _empty_container(room_id, descriptor.title))
+            try:
+                for ref in descriptor.container_refs or [room_id]:
+                    snapshot = self.store.get(ref)
+                    if snapshot is not None:
+                        break
+                document = (deep_copy(snapshot) if snapshot
+                            else _empty_container(room_id, descriptor.title))
+            except Exception as exc:
+                # nothing kept: the next read asks the store again, and the
+                # first one that works closes the fault (MICRO-DTC6)
+                self.faults.failed(room_id, exc, origin="store")
+                raise
             # IL REGISTRO ACCOMPAGNA IL DOCUMENTO: sta accanto agli snapshot, e
             # non c'è quando lo store è in memoria (vedi `oplog.journal_for`).
             room = Room(room_id, document, journal=journal_for(self.store, room_id))
             self._rooms[room_id] = room
+            self.faults.read(room_id, origin="store")
             return room
 
     def exists(self, room_id: str) -> bool:
@@ -1377,7 +1401,12 @@ class RoomRegistry:
         op was refused («the graph … is not in this study»), and at shutdown
         the empty copy was saved over the sections. A read must not be the
         birth of a room: only a write (`get`: a session, a seed) opens one."""
-        if not self.exists(room_id):
+        try:
+            there = self.exists(room_id)
+        except Exception as exc:
+            self.faults.failed(room_id, exc, origin="store")
+            raise
+        if not there:
             return None
         return await self.get(room_id)
 

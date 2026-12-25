@@ -620,6 +620,12 @@ class Health(BaseModel):
     #: copy would die with the process, which is the one place that must not be a
     #: surprise.
     blend_backup_store: str = "memory"
+    #: THE ROOMS THAT DO NOT READ (MICRO-DTC6): `ok`, or `degraded` with how
+    #: many. NO NAMES — this route is public; the names, titles and errors are
+    #: on `/v1/admin/health`. `ok` above stays true: the process is up, and a
+    #: probe that restarted it for a broken document would repair nothing.
+    room_reads: Dict[str, Any] = Field(
+        default_factory=lambda: {"state": "ok", "unreadable": 0})
 
 
 #: This node's `.blend` safety archive: the opaque snapshots people deliberately
@@ -1142,7 +1148,25 @@ def health() -> Health:
         keeping=_keeping_health(),
         oplog=_oplog_health(),
         conversations=_conversations_health(),
+        room_reads=_room_reads_health(),
     )
+
+
+def _room_faults():
+    """The faults of the rooms of this node's registry (MICRO-DTC6) — or an
+    empty book, for a registry that keeps none (a stand-in in a test)."""
+    faults = getattr(rooms(), "faults", None)
+    if faults is None:
+        from .room_faults import RoomFaults
+        faults = RoomFaults()
+    return faults
+
+
+def _room_reads_health() -> Dict[str, Any]:
+    """`/v1/health`'s line on the rooms that do not read: a state and a number,
+    never a name (MICRO-DTC6)."""
+    count = _room_faults().count()
+    return {"state": "degraded" if count else "ok", "unreadable": count}
 
 
 def _conversations_health() -> Dict[str, Any]:
@@ -2000,7 +2024,12 @@ async def _serve_asset(room_id: Optional[str], ref: str, request: Request) -> Re
     if meta is None:
         raise HTTPException(status_code=404, detail=f"no asset {ref}")
     if room_id is not None:
-        await _room_to_read(room_id)      # a room never created: 404, not opened
+        try:
+            await _room_to_read(room_id)  # a room never created: 404, not opened
+        except HTTPException as exc:
+            if exc.status_code == 503:
+                raise _repairing() from None
+            raise
 
     # THE NAMED ROOM FIRST, then everybody else — because the store is shared.
     #
@@ -2865,13 +2894,13 @@ async def _rights_seen_anywhere(room_id: str, ref: str, request: Request,
         try:
             rights = await _asset_rights(candidate, ref)
         except Exception as exc:  # noqa: BLE001 — case (iii), fail-closed
-            raise HTTPException(
-                status_code=503,
-                detail=f"cannot verify this asset's rights right now: the room "
-                       f"{candidate!r} has a document that will not read "
-                       f"({type(exc).__name__}). The bytes are not served until "
-                       f"it does — an embargo that cannot be read is not an "
-                       f"embargo that can be ignored.") from None
+            # THE GATE DOES NOT CHANGE (MICRO-DTC6): still 503, still no bytes.
+            # What changes is who learns it: the operator, at once, with the
+            # room's name (`room_faults`); the person asking, a sentence they
+            # can act on — without the name of a room that may not be theirs.
+            _room_faults().failed(candidate, exc, origin="document")
+            raise _repairing() from None
+        _room_faults().read(candidate)
         checked.append(candidate)
         if citing is not None and rights is not None:
             citing[candidate] = rights
@@ -2888,6 +2917,23 @@ async def _rights_seen_anywhere(room_id: str, ref: str, request: Request,
                    f"— until then it is readable by the people working on the "
                    f"study (editor and above)")
     return first
+
+
+#: What somebody asking for a file hears while a room of this node does not
+#: read (MICRO-DTC6): understandable, true (the bytes ARE here — the 404 comes
+#: before), and without the name of the broken room.
+#: In the two languages the node's people read, in one `detail`: the desks show
+#: `detail` as it comes.
+REPAIRING = ("This node is repairing its data: the file is here, try again later. "
+             "(Part of the documentation that says who may read it will not read "
+             "right now, and a file is not served until it can be checked.) — "
+             "Questo nodo sta riparando i suoi dati: il file c'è, riprova più tardi.")
+
+
+def _repairing() -> HTTPException:
+    return HTTPException(status_code=503, detail=REPAIRING,
+                         headers={"Retry-After": "300",
+                                  "X-EM-Repairing": "true"})
 
 
 async def _corpus_gate(ref: str, request: Request, *, door: Optional[str],
@@ -9507,6 +9553,12 @@ class NodeHealthOut(BaseModel):
     #: the `mount` calls that create them (`ENTRANCES`), and held to the app's
     #: real route table by `tests/test_node_map.py`.
     entrances: List[NodeEntrance] = Field(default_factory=list)
+    #: THE ROOMS THAT DO NOT READ (MICRO-DTC6), with their names: `open` (room,
+    #: title, since, failures, the error in one sentence, the last revision
+    #: that reads, what to do) and `history` (the closed ones, newest first).
+    #: Operator-scoped: `/v1/health` says only how many.
+    room_faults: Dict[str, Any] = Field(
+        default_factory=lambda: {"open": [], "history": []})
 
 
 @v1.get("/admin/health", summary="The node's services, and how they are doing (operators)", response_model=NodeHealthOut, tags=["node"])
@@ -9527,10 +9579,125 @@ async def node_health_report(request: Request) -> NodeHealthOut:
     from . import handoff as ho
 
     _require_operator(request)
-    return NodeHealthOut(**node_health(
-        version=__version__, s3dgraphy=_s3dgraphy_version(),
-        asset_store=ASSET_STORE),
-        entrances=[NodeEntrance(**face) for face in entrances(ho.public_base())])
+    report = node_health(version=__version__, s3dgraphy=_s3dgraphy_version(),
+                         asset_store=ASSET_STORE)
+    faults = _room_faults()
+    if faults.count() and report.get("verdict") == "ok":
+        # a room that does not read is a node that answers, but not well
+        report["verdict"] = "degraded"
+    return NodeHealthOut(
+        **report,
+        entrances=[NodeEntrance(**face) for face in entrances(ho.public_base())],
+        room_faults={"open": faults.open_faults(), "history": faults.history()})
+
+
+class RestoreRevisionIn(BaseModel):
+    #: which revision to bring back; empty = the one the fault proposes (the
+    #: newest earlier revision that reads)
+    revision: Optional[int] = None
+    #: the operator names the room again, as for the archive
+    confirm_room_id: str = Field(default="")
+
+
+class RestoreRevisionOut(BaseModel):
+    room: str
+    #: the revision whose bytes were written again
+    restored_from: int
+    #: the NEW revision they became (nothing is deleted: `documents` is append-only)
+    revision: Optional[int] = None
+    sha256: str = ""
+    #: whether the room reads now, by the same readers the gate uses
+    reads: bool = False
+
+
+@v1.post("/admin/rooms/{room_id}/restore-revision",
+         summary="Bring back an earlier revision of a room that does not read (operators)",
+         response_model=RestoreRevisionOut, tags=["node"],
+         responses={400: {"description": "the room was not named again"},
+                    404: {"description": "no such revision"},
+                    409: {"description": "no history, a revision that does not read, "
+                                         "or people connected"}})
+async def restore_room_revision(room_id: str, body: RestoreRevisionIn,
+                                request: Request) -> RestoreRevisionOut:
+    """MICRO-DTC6 · when the current revision of a room does not read and an
+    earlier one does, the operator brings it back **with a gesture of their
+    own**: nothing here starts by itself.
+
+    The bytes of the chosen revision are written AGAIN, as a NEW revision —
+    `documents` is append-only, so the broken revision stays where it is, as
+    evidence, and nothing is deleted. Only a store that keeps a history can do
+    it (the Postgres `documents`); a directory of files cannot, and says so.
+
+    The chosen revision must read by the same walk the asset gate makes; a room
+    with people connected is refused (their copy would be saved over the
+    restore). Afterwards the working copy is dropped and the room is read again:
+    if it reads, its fault closes.
+    """
+    import json
+    _require_operator(request)
+    if body.confirm_room_id != room_id:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"confirm the room by name: send confirm_room_id={room_id!r}. "
+                    f"Bringing back an older state of somebody's study is a gesture, "
+                    f"not a click."))
+    registry = rooms()
+    store = registry.store
+    raw_at = getattr(store, "raw_at", None)
+    if not callable(raw_at) or not callable(getattr(store, "revisions", None)):
+        raise HTTPException(
+            status_code=409,
+            detail=("this node's document store keeps no history "
+                    f"({snapshot_describe(store)}): there is no earlier revision to "
+                    "bring back. Restore the room's document from a backup."))
+    from .room_faults import last_readable_revision
+    from .rooms import _gate_reads
+    revision = body.revision
+    if revision is None:
+        revision = await asyncio.to_thread(
+            last_readable_revision, store, room_id, _gate_reads)
+        if revision is None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"no earlier revision of {room_id!r} reads: restore its "
+                       f"document from a backup of the documents database")
+    found = await asyncio.to_thread(raw_at, room_id, int(revision))
+    if found is None:
+        raise HTTPException(status_code=404,
+                            detail=f"the room {room_id!r} has no revision {revision}")
+    try:
+        document = json.loads(bytes(found[0]).decode("utf-8"))
+        _gate_reads(document)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=409,
+            detail=f"revision {revision} of {room_id!r} does not read either "
+                   f"({type(exc).__name__}): choose another") from None
+    live = registry.peek(room_id)
+    if live is not None and live.members:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"{len(live.members)} connection(s) are open on {room_id!r}: "
+                    f"their working copy would be saved over the restore. Ask "
+                    f"again when the room is empty."))
+    await asyncio.to_thread(store.put, room_id, document)
+    registry.forget(room_id)
+    logging.getLogger("stratigraph.rooms").warning(
+        "room %r: revision %s brought back by an operator, as a new revision",
+        room_id, revision)
+    reads = False
+    try:
+        room = await registry.find(room_id)
+        if room is not None:
+            _gate_reads(room.document)
+            registry.faults.read(room_id)
+            reads = True
+    except Exception as exc:  # noqa: BLE001 — said, not raised: the write is done
+        registry.faults.failed(room_id, exc, origin="document")
+    last = await asyncio.to_thread(raw_at, room_id, None)
+    return RestoreRevisionOut(room=room_id, restored_from=int(revision),
+                              revision=(last[1] if last else None),
+                              sha256=(last[2] if last else ""), reads=reads)
 
 
 def _s3dgraphy_version() -> Optional[str]:

@@ -1,0 +1,201 @@
+"""A room that does not read makes itself heard (MICRO-DTC6, E.D. 25 Dec 2026).
+
+**The gate does not change.** A room whose document will not read is still a
+room that might hold an embargo nobody can see, so every file the node cannot
+clear stays unserved (`main._rights_seen_anywhere`, fail-closed). What changes
+is that the person who looks after the node learns it AT ONCE, with the name of
+the room to repair — instead of learning it from somebody who could not open a
+picture.
+
+One record per FAULT, not per file:
+
+* the first failed read of a room OPENS a fault: one line in the log at level
+  ERROR, an entry here with the room, its title when the register knows it,
+  since when, the error in one sentence, the last revision that still reads
+  (when the store keeps a history: `documents` is append-only) and what to do;
+* the next failures of the same room only count (`failures`), and log nothing;
+* the first read that succeeds again CLOSES it: one line in the log, and the
+  fault moves to `history`, where it stays (bounded: the last `HISTORY` ones).
+
+Who sees what: `/v1/health` is public and says only `degraded` and how many
+(`count`) — never a name. The names, titles and errors are for
+`/v1/admin/health`, behind the operator capability.
+
+**No channel to the operators is invented here.** This node has none today (no
+mail, no webhook): the log line and the admin page are where an operator looks.
+If a channel is ever added, `_opened` is the one place to call it.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional
+
+log = logging.getLogger("stratigraph.rooms")
+
+#: how many closed faults stay in the history
+HISTORY = 50
+#: how many older revisions are tried, newest first, to find one that reads
+REVISIONS_TRIED = 20
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def one_sentence(exc: BaseException) -> str:
+    """The error in one sentence: its kind and its first line, never a trace."""
+    text = " ".join(str(exc).split()).strip("'\"")
+    if len(text) > 200:
+        text = text[:197] + "…"
+    kind = type(exc).__name__
+    return f"{kind}: {text}" if text else kind
+
+
+def last_readable_revision(store: Any, room_id: str,
+                           readable: Optional[Callable[[Dict[str, Any]], Any]] = None
+                           ) -> Optional[int]:
+    """The newest revision BEFORE the current one whose bytes read — or None.
+
+    Only a store that keeps a history can answer (`revisions` and `raw_at`: the
+    Postgres `documents`, append-only). The current revision is skipped: it is
+    the one that does not read. `readable`, when given, is the same reader the
+    gate applies to a document (it raises when the document will not do)."""
+    revisions = getattr(store, "revisions", None)
+    raw_at = getattr(store, "raw_at", None)
+    if not callable(revisions) or not callable(raw_at):
+        return None
+    try:
+        numbers = sorted((int(r["revision"]) for r in revisions(room_id)), reverse=True)
+    except Exception:  # noqa: BLE001 — the history will not list: nothing to offer
+        return None
+    for number in numbers[1:REVISIONS_TRIED + 1]:
+        try:
+            found = raw_at(room_id, number)
+            if found is None:
+                continue
+            document = json.loads(bytes(found[0]).decode("utf-8"))
+            if readable is not None:
+                readable(document)
+            return number
+        except Exception:  # noqa: BLE001 — this one does not read either: older
+            continue
+    return None
+
+
+class RoomFaults:
+    """The faults of the rooms of ONE registry (`RoomRegistry.faults`)."""
+
+    def __init__(self, store: Any = None,
+                 title_of: Optional[Callable[[str], str]] = None,
+                 readable: Optional[Callable[[Dict[str, Any]], Any]] = None) -> None:
+        self.store = store
+        self._title_of = title_of
+        #: the reader a restored revision must pass (set by `main`: the gate's)
+        self.readable = readable
+        self._open: Dict[str, Dict[str, Any]] = {}
+        self._history: List[Dict[str, Any]] = []
+        self._lock = threading.Lock()
+
+    # ── what the readers call ────────────────────────────────────────────────
+
+    def failed(self, room_id: str, exc: BaseException, *, origin: str = "store") -> None:
+        """A read of this room failed. Opens the fault the first time, counts
+        the next ones. Never raises: it is an echo of the failure, not a
+        condition of the answer."""
+        try:
+            with self._lock:
+                fault = self._open.get(room_id)
+                if fault is not None:
+                    fault["failures"] += 1
+                    fault["last_failure"] = _now()
+                    return
+                fault = {"room": room_id, "title": "", "since": _now(),
+                         "last_failure": None, "failures": 1,
+                         "error": one_sentence(exc), "origin": origin,
+                         "last_readable_revision": None, "what_to_do": ""}
+                self._open[room_id] = fault
+            self._describe(fault)
+            self._opened(fault)
+        except Exception:  # noqa: BLE001 — never louder than the fault itself
+            log.exception("room %r: could not record its fault", room_id)
+
+    def read(self, room_id: str, *, origin: Optional[str] = None) -> None:
+        """A read of this room succeeded. Closes its fault, if one is open —
+        and, when `origin` is given, only a fault of that origin (a store read
+        that works says nothing about a document the gate could not read)."""
+        if room_id not in self._open:             # the common case, no lock
+            return
+        with self._lock:
+            fault = self._open.get(room_id)
+            if fault is None or (origin is not None and fault["origin"] != origin):
+                return
+            del self._open[room_id]
+            closed = {**fault, "closed": _now()}
+            self._history.append(closed)
+            del self._history[:-HISTORY]
+        log.warning("room %r reads again (it did not since %s, %d failed reads): "
+                    "the fault is closed", room_id, fault["since"], fault["failures"])
+
+    # ── what the pages ask ───────────────────────────────────────────────────
+
+    def count(self) -> int:
+        return len(self._open)
+
+    def is_open(self, room_id: str) -> bool:
+        return room_id in self._open
+
+    def open_faults(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            return [dict(f) for f in sorted(self._open.values(), key=lambda f: f["since"])]
+
+    def history(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            return [dict(f) for f in reversed(self._history)]
+
+    # ── inside ───────────────────────────────────────────────────────────────
+
+    def _describe(self, fault: Dict[str, Any]) -> None:
+        room_id = fault["room"]
+        if self._title_of is not None:
+            try:
+                title = str(self._title_of(room_id) or "")
+                fault["title"] = "" if title == room_id else title
+            except Exception:  # noqa: BLE001 — a title is a courtesy
+                pass
+        history = getattr(self.store, "revisions", None)
+        if callable(history):
+            try:
+                history(room_id)
+            except Exception:  # noqa: BLE001 — the store itself does not answer
+                fault["what_to_do"] = (
+                    "The document store itself does not answer: check that it is "
+                    "reachable (the database, its credentials). Nothing is to be "
+                    "restored until it answers.")
+                return
+        revision = last_readable_revision(self.store, room_id, self.readable)
+        fault["last_readable_revision"] = revision
+        if revision is not None:
+            fault["what_to_do"] = (
+                f"Revision {revision} still reads: restore it from the operator's "
+                f"page (POST /v1/admin/rooms/{room_id}/restore-revision). It is "
+                f"written as a NEW revision; nothing is deleted.")
+        elif callable(getattr(self.store, "revisions", None)):
+            fault["what_to_do"] = (
+                "No earlier revision of this room reads: restore its document from "
+                "a backup of the documents database, then ask for a file again.")
+        else:
+            fault["what_to_do"] = (
+                "This store keeps no history of the room: repair or replace its "
+                "document file from a backup (or check that the store is "
+                "reachable), then ask for a file again.")
+
+    def _opened(self, fault: Dict[str, Any]) -> None:
+        """The one place a new fault is announced. Today: the log, at ERROR."""
+        log.error("room %r%s does not read since %s — %s. Files the node cannot "
+                  "clear without it are not served until it does. %s",
+                  fault["room"], f" («{fault['title']}»)" if fault["title"] else "",
+                  fault["since"], fault["error"], fault["what_to_do"])
