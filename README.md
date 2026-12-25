@@ -184,6 +184,10 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `PUT /v1/rooms/{room_id}/asset` | Store a file in a room, addressed by its content *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-reference` | On a personal node, put a project's file in the room by reference *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/inventory` | Every asset this room cites, and which ones this node holds *(assets)* | yes |
+| `GET /v1/me/files` | Every file you may read on this node, searchable by its descriptors *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/files` | The files of a room you may read, searchable by their descriptors *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/files/{sha}/readers` | How many participants of this room could not read a file from here *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/objects/{sha}/address` | An address for a big open file that expires in minutes *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/sync-plan` | What this room would send to a peer, and what it would ask for *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/asset-home/{ref}` | Where a file lives, which rooms cite it, and what you may do *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-home/{ref}` | Make this room the file's only home (no bytes travel) *(assets)* | yes |

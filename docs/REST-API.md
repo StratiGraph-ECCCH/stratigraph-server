@@ -1365,6 +1365,119 @@ to touch. Keycloak's token exchange (RFC 8693) was the other road, and it wants
 a confidential client configured on every node, field nodes included. The
 reasoning is written in `app/handoff_tickets.py`.
 
+## The files you may read, and the search by their descriptors
+
+MICRO-DTC2, 25 December 2026. A person sees **everything on this node they may
+read** — not only the files of one room — and looks for it by what the
+descriptors say; then parks it on the shelf and drags it into a scene (EMStudio).
+
+    GET /v1/me/files?q=pod%20nord&kind=photo&limit=50
+    GET /v1/rooms/{room_id}/files?q=…           (the same list, inside a room)
+
+**Who may see what is decided by the gates that exist**, at every request, never
+by an index: the three gates of `GET /v1/rooms/{room_id}/asset/{ref}` in the same
+order — an embargo stated by any room (editor and above pass), the register's
+rights, the room's default (D-C: the participants of the file's home, whoever
+brought it, its declared authors, or anybody once a licence is declared). So:
+
+* **a file you may not read does not appear and is not counted**, not even in
+  the totals;
+* **the exception**: a file under embargo that a room of yours cites appears
+  *closed* (`may_open: false`) with its `embargo` date — your room's document
+  already names it;
+* what a row says about **units, documents, sites and studies comes only from
+  the rooms you can read**; nobody else's room is named, by a row, a total or a
+  `matched`;
+* a file in the bin is not offered; a stamp whose file this node does not know
+  is not a file;
+* a room (or the register) whose document will not read **silences** the files
+  only it could vouch for: `complete: false`, a `note`, and `unread_rooms` names
+  those of *your* rooms. The gate is fail-closed, so one unreadable room can
+  silence many files — the same 503 `GET …/asset/{ref}` would give.
+
+The room's route needs a role in the room (403 otherwise) and lists what its
+graph cites plus what was brought into it (`asset_homes`), each file still
+through its own gates with the room as the door.
+
+**The search.** `q`: every word must be found, accents and case ignored, also
+as the start of a word (`pod` finds «Pòdere»). It looks in the title, the
+description, the file name, the units and documents that cite the file, the site
+(the graph's name) and the study (the room's title), the authors, the software
+and technique from the stamps, and the kind of acquisition. Each row says where
+it found the words: `matched: ["title", "unit"]`. Filters: `kind` (`model`,
+`photo`, `document`, `data`, `other`), `room`, `site`, `author` (an iD or words of
+a name), `license`, `date_from`/`date_to` (`YYYY-MM-DD`), `without_description=true`
+(what still needs describing). Orders: `sort=relevance` (the default with `q`),
+`date` (the default without; newest first), `name`, `size`, each with its natural
+direction and `order=asc|desc` to turn it. `limit` (1–500, 50 by default) and an
+opaque `cursor` that continues the list it came from: keyed on the order and the
+digest, so a file added between two pages neither repeats nor hides a row; a
+cursor from another question is a 400.
+
+    {"scope": "me", "q": "pod nord", "terms": ["pod", "nord"],
+     "sort": "relevance", "order": "desc", "limit": 50,
+     "total": 1, "open": 1, "closed": 0,
+     "by_kind": {"photo": 1}, "by_room": {"scavo": 1},
+     "files": [{"digest": "sha256:…", "title": "Pòdere nord",
+                "description": "Fronte nord, muro di cinta", "filename": "nord.png",
+                "kind": "photo", "media_type": "image/png", "size": 4194304,
+                "date": "2026-05-02T10:00:00Z", "home": "scavo",
+                "study": "Scavo", "site": "Podere Sette", "rooms": ["scavo"],
+                "units": [{"room": "scavo", "id": "us101", "name": "US 101"}],
+                "documents": [{"room": "scavo", "id": "d1", "name": "Rilievo di campagna"}],
+                "authors": [], "license": null, "embargo": null,
+                "stamps": 1, "stamps_agree": null, "software": ["Metashape"],
+                "technique": "fotogrammetria", "acquisition": "photo",
+                "here": true, "may_open": true,
+                "matched": ["title", "description", "filename"], "score": 18}],
+     "next_cursor": null, "complete": true, "unread_rooms": [], "note": "",
+     "index": {"archive": "postgres (file_index, file_index_source)", "refreshed": {…}},
+     "took_ms": 41, "taken_at": "…"}
+
+`totals` are of the whole answer (every page); `by_room` names only rooms you
+can read. `here` (the bytes are on this node) and a missing size are asked of the
+store for the page only; a closed row has `here: null`. `home` is the room the
+bytes live in (F1), said on an open row as `X-EM-Home-Room` already says it.
+
+**The index is derived** (`app/files_index.py`): one row per source and digest
+(`room:<id>`, `@register`, `@stamps`, `@homes`), in Postgres (`file_index`,
+`file_index_source`, created with `CREATE … IF NOT EXISTS`) when the documents
+live there, in memory otherwise. It is rewritten when a room's revision or
+title, the register, a stamp or a home changes, and can be rebuilt from zero; it
+holds words to search and show, never a verdict.
+
+### Using a file in another room: how many could not read it
+
+A file has one home (3 October 2026). Before it goes into a scene of another
+room, a client asks:
+
+    GET /v1/rooms/{room_id}/files/{sha}/readers
+    → {"room_id": "insieme", "ref": "sha256:…", "home": "altra",
+       "home_is_here": false, "cited_here": true,
+       "participants": 2, "cannot_read": 1, "groups_not_counted": 0,
+       "note": "1 of the 2 participants of insieme could not open this file from here: it lives in another room (altra)"}
+
+A number, never a name: each named participant (owner, members, members of the
+granted groups) is judged by the same gates, with the role read and never
+claimed. It warns; it does not refuse (E.D., 25 December: putting a model of
+another site into one's own is a mistake one has the right to make). A digest
+that the room does not cite and that the caller may not read is a 404.
+
+### An address that expires
+
+    POST /v1/rooms/{room_id}/objects/{sha}/address    {"seconds": 300}
+    → {"ref": "sha256:…", "url": "https://bucket…?X-Amz-…", "signed_by": "store",
+       "expires_in": 300, "expires_at": "…", "size": 812345678,
+       "threshold": 33554432, "reason": ""}
+
+On the model of `POST …/recordings/{sha}/address`: signed by the object store,
+for minutes (60–900 seconds), so the bytes do not pass through the node — only
+for a file **open** to the caller through the full gate, **big**
+(`EM_SIGNED_ADDRESS_MIN_BYTES`, 32 MiB by default) and **never under an
+embargo** (a signed address cannot be taken back). Otherwise the answer is the
+node's own route, `signed_by: "node"`, with `reason` saying why (small, embargo,
+a store that does not sign); a caller the gates refuse gets their 403.
+
 ## What a room needs, and what this node holds
 
 `GET /v1/rooms/{room_id}/inventory` answers both halves of one question. It
@@ -1593,6 +1706,10 @@ is the complete one. The node console's own routes are told in
 | `PUT /v1/rooms/{room_id}/asset` | Store a file in a room, addressed by its content *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-reference` | On a personal node, put a project's file in the room by reference *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/inventory` | Every asset this room cites, and which ones this node holds *(assets)* | yes |
+| `GET /v1/me/files` | Every file you may read on this node, searchable by its descriptors *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/files` | The files of a room you may read, searchable by their descriptors *(assets)* | yes |
+| `GET /v1/rooms/{room_id}/files/{sha}/readers` | How many participants of this room could not read a file from here *(assets)* | yes |
+| `POST /v1/rooms/{room_id}/objects/{sha}/address` | An address for a big open file that expires in minutes *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/sync-plan` | What this room would send to a peer, and what it would ask for *(assets)* | yes |
 | `POST /v1/admin/sync/held` | Of these digests, which ones this node holds (operators) *(node)* | yes |
 | `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |
