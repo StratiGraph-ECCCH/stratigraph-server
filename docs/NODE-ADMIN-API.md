@@ -463,6 +463,32 @@ page are where an operator looks.
 all is well). `ok` stays `true`, because the process is up, and an orchestrator
 that restarted it would repair nothing.
 
+**The rooms already broken are found at start-up** (MICRO-DTC7). As soon as
+the node is up, a round in the background reads the document of every room
+with the same read the gate makes, and opens the faults above — the same
+entry, the same `ERROR` line — before anybody asks for a file. It does not
+delay the start nor `/v1/health` (it waits `EM_ROOM_SWEEP_DELAY` seconds,
+default 2, and every read runs in a worker thread); it opens **no working
+copy** (it asks the store for the document and drops it); it goes **one room
+at a time** with a pause between two (`EM_ROOM_SWEEP_PAUSE`, default 0.2 s);
+a document larger than `EM_ROOM_SWEEP_MAX_MB` (default 64 MB) is not read by
+the round but counted as `skipped` — the gate reads it at the first request,
+as before. Measured on copies of two real studies: reading and walking a
+document costs 3.3–4.4 times its size, plus the bytes, so the round stays
+under ~350 MB at worst. A room somebody has open is `live`, and the round
+neither reads nor closes it (the gate reads the working copy). A room that
+reads closes its fault. `EM_ROOM_SWEEP=0` switches it off. `/v1/health` says
+where it is, numbers only:
+
+```json
+"room_reads": {"state": "degraded", "unreadable": 1, "held_files": 0,
+  "sweep": {"state": "done", "rooms": 165, "read": 164, "unreadable": 1,
+            "skipped": 0, "live": 0,
+            "started": "2026-12-25T23:10:02Z", "finished": "2026-12-25T23:10:40Z"}}
+```
+
+`sweep.state` is `waiting`, `running`, `done`, or `off`.
+
 **For the operator**: `GET /v1/admin/health` turns `verdict` to `degraded` and
 lists the rooms in `room_faults`:
 

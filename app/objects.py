@@ -343,7 +343,11 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
 
     **Who may**: editor or above in the room. The old `PUT …/asset` asks only for
     a valid token — anybody could put bytes into any room's name — and that is
-    one of the reasons this door exists.
+    one of the reasons this door exists. **Without a role, only the words**
+    (MICRO-DTC7): whoever may change a file's words (its author, whoever brought
+    it, an editor of its home room) may send its `hints` beside a `dtc` record
+    that names bytes already here — no `file`, no `stamp`, and no act of the
+    record is written.
 
     **Nothing enters the store before the record holds.** A refused deposit
     leaves no orphan bytes, which is the property the test asserts by looking at

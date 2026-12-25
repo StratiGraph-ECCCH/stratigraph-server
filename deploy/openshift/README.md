@@ -296,6 +296,8 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_TRASH_SWEEP` | `app/main.py:156` | `1` (on) |
 | `EM_SYNC_AUTO_LOOP` | `app/main.py:185` | `1` (the driver's automatic round runs, and does nothing until an operator switches it on with `PUT /v1/admin/sync/auto`; `0` = no round at all) |
 | `EM_SCORTA_LOOP` | `app/main.py:191` | `1` (the store's background round runs; `0` = not even the seed from the image — the tests' setting) |
+| `EM_ROOM_SWEEP` | `app/room_sweep.py` | `1` (at start-up a background round reads every room's document as the gate does and opens the faults of the rooms that do not read; `0` = no round, the tests' setting) |
+| `EM_ROOM_SWEEP_PAUSE` / `EM_ROOM_SWEEP_MAX_MB` / `EM_ROOM_SWEEP_DELAY` | `app/room_sweep.py` | `0.2` s between two rooms / `64` MB, a larger document is left to the gate / `2` s before starting |
 | `EM_SCORTA_RESERVE_MB` | `app/scorta.py:237` | `2048` MB stay free for the field's photographs and models, and never less than a tenth of the disk; empty or wrong keeps the default |
 | `EM_SCORTA_PROBE_S` | `app/scorta.py:665` | `300` s between two looks at the network; empty or wrong keeps the default |
 | `EM_SCORTA_FRESH_H` | `app/scorta.py:666` | `6` h institutional, `24` h field: a copy older than this is refreshed; empty or wrong keeps the default |

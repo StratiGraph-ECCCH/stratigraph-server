@@ -305,7 +305,9 @@ the difference, and asks again.
 no longer a bucket object (MICRO-DTC1 put it in an index), so the bytes lane
 no longer carries it: the corpus lane does, in a `stamps` section of its own
 beside the register — bytes in base64, never merged, filed on arrival through
-`stamp_index.dissolve` with the original deposits and `via: sync:<node>` — and
+`stamp_index.dissolve` with the original deposits and `via: sync:<node>`, the
+road each deposit first came by (`origin_via`, since MICRO-DTC7) kept at every
+passage — and
 **before the bytes**, since a stamp is the record of a file and may wait for
 it. The question (`/v1/sync/ask`) asks which stamps the peer holds, so only
 the missing ones (or the ones with a deposit the peer lacks) are sent. An

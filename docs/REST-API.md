@@ -648,7 +648,10 @@ asked. In the zip, one refused digest refuses the request.
 
 `GET …/objects/{sha}/dtc` carries the stamps too: `stamp_ref` (the main place,
 the most recently deposited), `stamps` (all of them, oldest first, with their
-deposits and addresses), `agree` and `disagreements`, `set_stamps` (the stamps
+deposits and addresses; each deposit says `via`, the road it came here by, and
+`origin_via`, the road it **first** came by on whichever node — `upload`,
+`migration`, … — or `null` when that is not known: a deposit written before
+25 December 2026, or one from a node that does not send it; never inferred), `agree` and `disagreements`, `set_stamps` (the stamps
 of sets that name this file) and `words_history` (who changed the file's title
 or description, when, and the text before).
 
@@ -688,7 +691,27 @@ file. `by` is who wrote the words (as declared, when they came in hints) and
   declared (`declared_by`, `declared_at` in `words_history`). `seen` and
   `from` are read by nobody here and not kept. Hints that name another digest
   are refused (`422`; in a deposit, before anything is stored). Editor or
-  above in the room to send them.
+  above in the room to send them — **or whoever may change the file's words**
+  (MICRO-DTC7): an author, whoever brought the bytes, an editor of its home
+  room, with the same right as the act `description`, even without a role in
+  the room. Without a role, **only the words**: on `POST …/hints` the body;
+  on `POST …/objects` a `dtc` part naming bytes the node already holds
+  (`object.sha256`) and the `hints` part, nothing else — no `file`, no
+  `stamp`, and the record's acts are not written (the answer has `acts: {}`
+  and a warning). Anything more, or a caller who may not change the words
+  either, is `403`.
+
+**Between two descriptions the more recent wins** (DTC4, confirmed by E.D. on
+25 December 2026). It is the same rule on every road: hints that come back, a
+delivery from a peer (`s3dgraphy.merge_corpus`, field by field on the
+editorial clocks), the act `description` itself (it is always «now»). **The
+limit is the clocks**: «more recent» compares the moment the words declare
+(`when`, written by the machine that wrote them) with the node's last change
+(the declared moment, or the server's clock). A laptop whose clock runs late
+loses against words written after it on a node with the right time, and one
+whose clock runs early wins against words written later. Nothing corrects a
+clock here; the loser is not lost — it stays in `words_history` (and, after a
+merge, in the merge's `conflicts`).
 
 **Moving the stamps already in a bucket**: `scripts/migra_timbri_nell_indice.py`
 reads the stamps an older node kept as objects (`data.dtc_stamp` on a resource),
@@ -1666,12 +1689,13 @@ The peer receives on three doors signed like `/v1/sync/ask`:
   (measured: `tests/test_il_merge_non_riattribuisce.py`). The same door takes
   the **stamps** (25 Dec 2026, MICRO-DTC5): a `stamps` section beside the
   register — per stamp the bytes in base64, `digest`, `stamp_sha256`, `covers`
-  and its deposits (`room`, `by`, `at`, `via`) — with `words` (the history of
+  and its deposits (`room`, `by`, `at`, `via`, `origin_via`) — with `words` (the history of
   a resource's title and description, entry by entry) and `room`. An envelope
   may carry the register, the stamps, or both; the driver sends the stamps in
   an envelope of their own **before the bytes**. Stamps are never merged: each
   goes to the index as it came, one deposit per original deposit, with
-  `via: sync:<node>`; a stamp whose object is not here yet is accepted and
+  `via: sync:<node>` and the original `origin_via` kept as it came (MICRO-DTC7;
+  a peer that does not send it gives `null`, «not known»); a stamp whose object is not here yet is accepted and
   waits. The whole section is checked first: a stamp that is not the sha256 it
   declares, or that speaks of another digest, refuses the envelope (422) and
   nothing is filed. A register still carrying `data.dtc_stamp` links (a peer

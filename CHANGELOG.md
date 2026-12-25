@@ -6,6 +6,30 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Le quattro risposte di E.D.** (MICRO-DTC7, 25 dic 2026, «ok a tutto
+  comprese proposte» sulle domande di DTC3–DTC6).
+  - *Le stanze rotte si scoprono all'accensione* (`app/room_sweep.py`): appena
+    il nodo è pronto un giro in sottofondo legge il documento di ogni stanza
+    con la lettura del cancello e apre i guasti di DTC6. Non ritarda l'avvio né
+    `/v1/health`, non apre copie di lavoro, una stanza alla volta con una pausa,
+    salta i documenti oltre `EM_ROOM_SWEEP_MAX_MB` (64 MB); `EM_ROOM_SWEEP=0` lo
+    spegne; `/v1/health` dice a che punto è in `room_reads.sweep`, senza nomi.
+  - *La prova generale dei permessi in Postgres*, su una copia dei file della
+    pila e un Postgres a parte: `migrate --dry-run` con
+    `EM_PERMISSIONS_STORE=postgres` spostava davvero le case all'import dei
+    moduli. Corretto: la riga di comando fissa i file prima di importare, e
+    chiude il suo pool.
+  - *Le parole dell'autore*: chi può cambiare le parole di un file (autore, chi
+    l'ha portato, editor della casa) ne manda gli appunti anche senza ruolo
+    nella stanza, con `POST …/objects/{sha}/hints` o come quarta parte del
+    deposito. Solo le parole: né byte, né timbro, né atti del record.
+  - *La strada d'origine di un timbro*: `origin_via` in ogni deposito, sui tre
+    archivi; la colonna si aggiunge senza toccare una riga, e i depositi di
+    prima restano «non nota» (`null`). La sincronizzazione la conserva a ogni
+    passaggio; un nodo che non la manda dà «non nota».
+  - *Regola confermata*: fra due descrizioni vince la più recente, scritta in
+    `docs/REST-API.md` col limite degli orologi.
+
 - **Il timbro viaggia col registro fra campo e centro** (MICRO-DTC5, E.D. 25
   dic 2026, decisione 8 del primo studio). La corsia del corpus della
   sincronizzazione (`POST /v1/sync/corpus`) porta una sezione `stamps` accanto
