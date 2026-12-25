@@ -12,8 +12,10 @@
  * the four seams at the bottom of `boot.js` are the next four panels waiting for
  * their endpoint.
  *
- * Read-mostly: the one action is bringing back an earlier revision of a room
- * that does not read (MICRO-DTC6), gated by typing the room's name again. A
+ * Read-mostly: the actions are bringing back an earlier revision of a room
+ * that does not read (MICRO-DTC6), repairing a room after its diagnosis and
+ * opening again the files a repair kept closed (MICRO-RIP2) — each gated by
+ * typing the room's name again. A
  * "flush the IIIF cache" button is not needed yet — a console that grows
  * actions before somebody asks grows the wrong ones.
  */
@@ -73,7 +75,9 @@ async function render(root) {
     if (facts) body.appendChild(facts);
   }
   root.appendChild(table);
-  root.appendChild(roomFaults(report.room_faults, () => render(root)));
+  root.appendChild(roomFaults(report.room_faults, () => render(root),
+    report.repair_available));
+  root.appendChild(heldFiles(report.held_files, () => render(root)));
   root.appendChild(versions(report.versions));
 }
 
@@ -81,7 +85,7 @@ async function render(root) {
  *  title, since when, the error and what to do — and, when an earlier revision
  *  still reads, the button that brings it back. The button is the operator's
  *  gesture: the room's name is typed again, and nothing starts by itself. */
-function roomFaults(faults, again) {
+function roomFaults(faults, again, canRepair) {
   const box = document.createElement("section");
   box.className = "card";
   box.style.marginBottom = "18px";
@@ -125,8 +129,10 @@ function roomFaults(faults, again) {
       });
       row.appendChild(act);
     }
+    if (canRepair) row.appendChild(repairButton(fault.room, again));
     box.appendChild(row);
   }
+  if (canRepair) box.appendChild(diagnoseAny(again));
   if (past.length) {
     const list = document.createElement("details");
     list.innerHTML = `<summary>${escapeHtml(t("health.faults.history"))} (${past.length})</summary>
@@ -134,6 +140,170 @@ function roomFaults(faults, again) {
         ${escapeHtml(f.since)} → ${escapeHtml(t("health.faults.closed"))} ${escapeHtml(f.closed)}
         · ${escapeHtml(f.error)}</li>`).join("")}</ul>`;
     box.appendChild(list);
+  }
+  return box;
+}
+
+/** REPAIRING A ROOM (MICRO-RIP2): the button under a fault (the DTC6 warning
+ *  leads here), and a field to diagnose any room by its id. */
+function repairButton(room, again) {
+  const wrap = document.createElement("div");
+  const open = document.createElement("button");
+  open.textContent = t("health.repair.open");
+  const panel = document.createElement("div");
+  open.addEventListener("click", async () => {
+    panel.innerHTML = "";
+    try {
+      panel.appendChild(await repairPanel(room, again));
+    } catch (error) {
+      say(error.message, "error");
+    }
+  });
+  wrap.appendChild(open);
+  wrap.appendChild(panel);
+  return wrap;
+}
+
+function diagnoseAny(again) {
+  const form = document.createElement("form");
+  form.style.marginTop = "12px";
+  form.innerHTML = `<label class="small">${escapeHtml(t("health.repair.diagnose"))}
+      <input name="room" class="mono" placeholder="${escapeHtml(t("health.repair.diagnose.placeholder"))}"></label>
+    <button type="submit">${escapeHtml(t("health.repair.open"))}</button>
+    <div class="panel"></div>`;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const room = form.elements.room.value.trim();
+    const panel = form.querySelector(".panel");
+    panel.innerHTML = "";
+    if (!room) return;
+    try {
+      panel.appendChild(await repairPanel(room, again));
+    } catch (error) {
+      say(error.message, "error");
+    }
+  });
+  return form;
+}
+
+/** The diagnosis of one room, its ways back, and the gesture. The confirmation
+ *  carries the diagnosis's `basis` and the chosen way's digest: if the room
+ *  changed meanwhile, the node refuses it and the page says so. */
+async function repairPanel(room, again) {
+  const report = await api.get(`/rooms/${encodeURIComponent(room)}/repair`);
+  const box = document.createElement("div");
+  box.className = "card";
+  box.style.margin = "10px 0";
+  const current = report.current || {};
+  const live = report.live || {};
+  box.innerHTML = `<h3>${escapeHtml(t("health.repair.title", { room: report.title || room }))}</h3>
+    <p class="muted small">${escapeHtml(t("health.repair.lead"))}</p>
+    <p class="small">${escapeHtml(t("health.repair.current"))}:
+      ${current.revision == null ? "" : `rev. ${escapeHtml(current.revision)} ·`}
+      <span class="tag ${current.reads ? "good" : "bad"}">${escapeHtml(t(current.reads
+        ? "health.repair.reads" : "health.repair.unreadable"))}</span>
+      ${current.error ? `<span class="mono">${escapeHtml(current.error)}</span>` : ""}</p>
+    <p class="small">${escapeHtml(t("health.repair.findings"))}:</p>
+    <ul class="small">${(report.findings || []).map((f) => `<li><span class="mono">${escapeHtml(f.code)}</span>
+      (${escapeHtml(f.severity)}) ${escapeHtml(f.message)}</li>`).join("")
+      || `<li>${escapeHtml(t("health.repair.none"))}</li>`}</ul>
+    <p class="small">${escapeHtml(t("health.repair.earlier"))}:
+      ${(report.earlier_revisions || []).map((r) => `rev. ${escapeHtml(r.revision)}
+        <span class="tag ${r.reads ? "good" : "bad"}">${escapeHtml(t(r.reads
+          ? "health.repair.reads" : "health.repair.unreadable"))}</span>`).join(" ")
+        || escapeHtml(t("health.repair.none"))}</p>
+    <p class="small">${escapeHtml(t("health.repair.live"))}: ${escapeHtml(live.open
+      ? t("health.repair.live.open", { members: live.members, unsaved: live.unsaved })
+      : t("health.repair.live.none"))}</p>
+    <h4>${escapeHtml(t("health.repair.methods"))}</h4>`;
+  for (const way of report.methods || []) {
+    const row = document.createElement("div");
+    row.className = way.available ? "" : "muted";
+    row.style.margin = "8px 0";
+    const saved = Object.entries(way.saved || {}).map(([graph, n]) =>
+      `${escapeHtml(graph)}: ${escapeHtml(n.nodes)} / ${escapeHtml(n.edges)}`).join(" · ");
+    row.innerHTML = `<p><b>${escapeHtml(t("health.repair.method." + way.method))}</b>
+        ${way.method === report.recommended
+          ? `<span class="tag good">${escapeHtml(t("health.repair.recommended"))}</span>` : ""}
+        ${way.available ? "" : `<span class="tag muted">${escapeHtml(t("health.repair.unavailable"))}</span>`}</p>
+      ${way.available ? "" : `<p class="small">${escapeHtml(way.why_not)}</p>`}
+      ${(way.notes || []).map((n) => `<p class="small muted">${escapeHtml(n)}</p>`).join("")}
+      ${saved ? `<p class="small">${escapeHtml(t("health.repair.saved"))}: ${saved}</p>` : ""}
+      ${(way.lost || []).length ? `<details class="small"><summary>${escapeHtml(t("health.repair.lost"))}
+        (${way.lost.length})</summary><ul>${way.lost.map((l) => `<li>${escapeHtml(l.what)}</li>`).join("")}</ul></details>` : ""}
+      ${(way.held || []).length ? `<details class="small" open><summary>${escapeHtml(t("health.repair.held"))}
+        (${way.held.length})</summary><ul>${way.held.map((h) => `<li><span class="mono">${escapeHtml(h.digest)}</span>
+        ${escapeHtml(h.why)}</li>`).join("")}</ul></details>` : ""}`;
+    if (way.available) {
+      const act = document.createElement("button");
+      act.className = "warn";
+      act.textContent = t("health.repair.apply");
+      act.addEventListener("click", async () => {
+        if (!confirmTyped(t("health.repair.apply.what"), room)) return;
+        try {
+          await api.post(`/rooms/${encodeURIComponent(room)}/repair/apply`, {
+            confirm_room_id: room, method: way.method,
+            basis: report.basis, sha256: way.sha256,
+          });
+          say(t("health.repair.applied"), "info");
+          void again();
+        } catch (error) {
+          say(error.message, "error");
+        }
+      });
+      row.appendChild(act);
+    }
+    box.appendChild(row);
+  }
+  if ((report.repairs || []).length) {
+    const past = document.createElement("details");
+    past.innerHTML = `<summary>${escapeHtml(t("health.repair.repairs"))} (${report.repairs.length})</summary>
+      <ul class="small">${report.repairs.map((r) => `<li>${escapeHtml(r.at)} · ${escapeHtml(r.by || "—")}
+        (${escapeHtml(r.as)}) · ${escapeHtml(r.method)} · rev. ${escapeHtml(r.from && r.from.revision)}
+        → ${escapeHtml(r.to && r.to.revision)} · ${escapeHtml((r.lost || []).length)}
+        ${escapeHtml(t("health.repair.lost"))}</li>`).join("")}</ul>`;
+    box.appendChild(past);
+  }
+  return box;
+}
+
+/** THE FILES A REPAIR KEEPS CLOSED (MICRO-RIP2): the operator sees the list;
+ *  a person opens a file again by typing the room's name. */
+function heldFiles(held, again) {
+  const box = document.createElement("section");
+  box.className = "card";
+  box.style.marginBottom = "18px";
+  const list = held || [];
+  box.innerHTML = `<h2>${escapeHtml(t("health.repair.held.title"))}
+      ${list.length ? `<span class="tag bad">${list.length}</span>` : ""}</h2>
+    <p class="muted small">${escapeHtml(t("health.repair.held.lead"))}</p>`;
+  if (!list.length) {
+    const fine = document.createElement("p");
+    fine.textContent = t("health.repair.held.none");
+    box.appendChild(fine);
+    return box;
+  }
+  for (const file of list) {
+    const row = document.createElement("div");
+    row.className = "warn-row";
+    row.innerHTML = `<p class="small"><span class="mono">${escapeHtml(file.room)}</span>
+      · <span class="mono">${escapeHtml(file.digest)}</span> · ${escapeHtml(file.since)}
+      — ${escapeHtml(file.why)}</p>`;
+    const act = document.createElement("button");
+    act.textContent = t("health.repair.release");
+    act.addEventListener("click", async () => {
+      if (!confirmTyped(t("health.repair.release.what"), file.room)) return;
+      try {
+        await api.post(`/rooms/${encodeURIComponent(file.room)}/repair/release`,
+          { confirm_room_id: file.room, digests: [file.digest] });
+        say(t("health.repair.released"), "info");
+        void again();
+      } catch (error) {
+        say(error.message, "error");
+      }
+    });
+    row.appendChild(act);
+    box.appendChild(row);
   }
   return box;
 }
