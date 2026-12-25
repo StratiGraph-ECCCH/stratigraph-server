@@ -256,3 +256,15 @@ def _un_indice_dei_timbri_suo(monkeypatch):
     from app import stamp_index as _si
     monkeypatch.setattr(_si, "INDEX", _si.InMemoryStampIndex())
     yield
+
+
+# `app/files_index.py` (MICRO-DTC2) si costruisce al primo uso dall'ambiente,
+# come l'indice dei timbri: con `EM_DOCUMENTS_*` sarebbe il Postgres vivo. Ogni
+# prova ne ha uno suo, in memoria; quelle che vogliono Postgres usano il
+# database di prova.
+@_pytest.fixture(autouse=True)
+def _un_indice_dei_file_suo(monkeypatch):
+    from app import files_index as _fx
+    monkeypatch.setattr(_fx, "INDEX", _fx.InMemoryFilesIndex())
+    monkeypatch.setattr(_fx, "_HEADS", {})
+    yield

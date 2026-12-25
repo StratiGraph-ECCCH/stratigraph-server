@@ -176,6 +176,11 @@ class _Index:
     def count(self) -> Dict[str, int]:  # pragma: no cover
         raise NotImplementedError
 
+    def digests(self) -> List[str]:  # pragma: no cover
+        """Every digest with at least one stamp (`<hex>`), for the derived
+        index of the files (`files_index`) to be rebuilt from zero."""
+        raise NotImplementedError
+
     def get(self, digest: str, stamp_sha256: str) -> Optional[Dict[str, Any]]:
         want = hex_of(stamp_sha256)
         return next((e for e in self.stamps(digest) if e["stamp_sha256"] == want),
@@ -240,6 +245,10 @@ class InMemoryStampIndex(_Index):
     def descriptions(self, digest):
         with self._lock:
             return [dict(e) for e in self._descriptions.get(digest, [])]
+
+    def digests(self):
+        with self._lock:
+            return sorted({d for d, _s in self._stamps})
 
     def count(self):
         with self._lock:
@@ -339,6 +348,10 @@ class DirectoryStampIndex(_Index):
 
     def descriptions(self, digest):
         return list(self._read_json(self._dir(digest) / "descriptions.json", []))
+
+    def digests(self):
+        return sorted(p.name for p in self.root.glob("??/*")
+                      if p.is_dir() and hex_of(p.name) == p.name)
 
     def count(self):
         stamps = deposits = 0
@@ -493,6 +506,12 @@ class PostgresStampIndex(_Index):
             conn.rollback()
         return [dict(r[0]) for r in rows]
 
+    def digests(self):
+        with self._pool.connection() as conn:
+            rows = conn.execute("SELECT DISTINCT digest FROM dtc_stamp ORDER BY digest").fetchall()
+            conn.rollback()
+        return [r[0] for r in rows]
+
     def count(self):
         with self._pool.connection() as conn:
             stamps = conn.execute("SELECT count(*) FROM dtc_stamp").fetchone()[0]
@@ -574,11 +593,21 @@ def dissolve(raw: bytes, *, room: str, who: Optional[str], via: str,
     created, deposited = index().put(
         facts["digest"], stamp_sha, raw, covers=facts["covers"],
         members=facts["members"], room=room, by=who or "", via=via, at=at)
+    try:                                   # the derived index of the files hears it
+        from . import files_index
+        files_index.touch(files_index.STAMPS, facts["digest"])
+    except Exception:  # noqa: BLE001 — an echo, never a condition
+        pass
     return {"digest": facts["digest"], "stamp_sha256": stamp_sha,
             "covers": facts["covers"], "members": facts["members"],
             "created": created, "deposited": deposited,
             "title": facts["title"], "description": facts["description"],
             "stamp": facts["stamp"]}
+
+
+def digests() -> List[str]:
+    """Every digest with a stamp — read only to rebuild a derived index."""
+    return index().digests()
 
 
 def rehydrate(digest: str) -> List[Dict[str, Any]]:

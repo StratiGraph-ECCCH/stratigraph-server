@@ -552,6 +552,7 @@ class ResidentCorpus:
                 written = _marked(build_emjson(theirs)["graph"])
 
             self.store.put(written)
+            _register_changed()
             return report, canonical_digest(written)
 
     def merge(self, incoming: Dict[str, Any], *,
@@ -574,6 +575,7 @@ class ResidentCorpus:
             report = merge_corpus(mine, theirs)
             written = _marked(build_emjson(mine)["graph"])
             self.store.put(written)
+            _register_changed()
             return report, canonical_digest(written)
 
 
@@ -593,6 +595,15 @@ ACTS = ("resource", "acquisition", "derivation", "attribution", "description")
 #: the register grows two entries for one photograph and the second one carries no
 #: rights. (Same trick `dtc.ingest` uses for its stable ids.)
 _RESOURCE_NAMESPACE = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+
+
+def _register_changed() -> None:
+    """The derived index of the files hears that the register was written."""
+    try:
+        from . import files_index
+        files_index.touch(files_index.REGISTER)
+    except Exception:  # noqa: BLE001 — an echo, never a condition
+        pass
 
 
 def resource_id_for(digest: str) -> str:

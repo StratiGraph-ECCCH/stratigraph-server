@@ -309,12 +309,14 @@ class InMemoryAssetHomes(_Homes):
 
     def _save(self, key: str, entry: Dict[str, Any]) -> None:
         self._data[key] = json.loads(json.dumps(entry))
+        _touched(key)
 
     def _keys(self) -> List[str]:
         return list(self._data)
 
     def _drop(self, key: str) -> None:
         self._data.pop(key, None)
+        _touched(key)
 
 
 class DirectoryAssetHomes(_Homes):
@@ -349,6 +351,7 @@ class DirectoryAssetHomes(_Homes):
         tmp = path.with_suffix(".part")
         tmp.write_text(json.dumps(entry, ensure_ascii=False, sort_keys=True), "utf-8")
         tmp.replace(path)
+        _touched(key)
 
     def _keys(self) -> List[str]:
         """Walked, not indexed — two levels, like the asset directory."""
@@ -357,6 +360,17 @@ class DirectoryAssetHomes(_Homes):
 
     def _drop(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
+        _touched(key)
+
+
+def _touched(key: str) -> None:
+    """The derived index of the files (`files_index`) hears that this record
+    changed. Its echo, never a condition: it does not raise."""
+    try:
+        from . import files_index
+        files_index.touch(files_index.HOMES, key)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def asset_homes_from_env(environ: Optional[Dict[str, str]] = None):
