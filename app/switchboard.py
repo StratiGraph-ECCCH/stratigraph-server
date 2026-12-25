@@ -434,9 +434,10 @@ def embargoed_by(document: Optional[Dict[str, Any]], *, today: str = "") -> List
     return names
 
 
-def caveat_for(chosen: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """What travels WITH the answer when the model is not sovereign but the
-    data never left, or None.
+def caveat_for(chosen: Dict[str, Any], *,
+               holders: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
+    """What travels WITH the answer when the model is not sovereign and no
+    gate was owed, or None.
 
     «Girare in locale non basta: un modello non validato è trattato come
     esterno» (E.D., 30 November 2026). Treated how, exactly, is the part worth
@@ -446,16 +447,40 @@ def caveat_for(chosen: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     into the DTC and the count — without the consent gate, which exists for
     data that leave. A gate on every sentence of a field notebook would teach
     people to click through gates, which is how a real warning stops working.
+
+    WHERE THE WEIGHTS RUN CHANGES THE SENTENCE, not the treatment. A `partner`
+    entry (PSNC, since 15 December 2026) is infrastructure of the project: it
+    earns no gate, because the text stays inside the project — but it does
+    leave this node, and saying «nothing left» of it would be false. A sentence
+    about sovereignty that says the false thing is the most expensive defect
+    this switchboard can carry, so `partner` has its own sentence; and with
+    embargoed material in the room it names who deposited it, exactly as
+    :func:`warning_for` does for a third party's service.
     """
     if chosen.get("runs_at") == "external" or chosen.get("sovereign"):
         return None
     why = chosen.get("denied") or ("nobody has validated it with the program "
                                    "that runs it")
-    return {"sovereign": False, "model": chosen["id"],
-            "runs_at": chosen.get("runs_at", ""),
-            "sentence": f"{chosen['id']} runs on this side, so nothing left — "
-                        f"and it is not a sovereign model of StratiGraph: "
-                        f"{why}. What it produced carries that in its DTC"}
+    runs_at = str(chosen.get("runs_at") or "")
+    standing = (f"and it is not a sovereign model of StratiGraph: {why}. "
+                f"What it produced carries that in its DTC")
+    said: Dict[str, Any] = {"sovereign": False, "model": chosen["id"],
+                            "runs_at": runs_at}
+    if runs_at == "partner":
+        provider = chosen.get("provider") or "a partner"
+        said["provider"] = provider
+        said["embargo_holders"] = list(holders or [])
+        sentence = (f"{chosen['id']} runs on {provider}'s platform, a partner "
+                    f"of the project: your text left this node but stayed "
+                    f"within the project's infrastructure — {standing}")
+        if holders:
+            sentence += (f". This room holds material still under embargo, "
+                         f"deposited by {', '.join(holders)}")
+    else:
+        sentence = (f"{chosen['id']} runs on this side, so nothing left — "
+                    f"{standing}")
+    said["sentence"] = sentence
+    return said
 
 
 def warning_for(chosen: Dict[str, Any], *, room: str = "",
@@ -634,7 +659,7 @@ class Switchboard:
             "tokens_out": int(usage.get("completion_tokens") or 0),
             "seconds": round(seconds, 3)})
         return {
-            "caveat": caveat_for(chosen),
+            "caveat": caveat_for(chosen, holders=embargo_holders),
             "answer": answer,
             "answered_by": {"id": chosen["id"], "runs_at": chosen["runs_at"],
                             "sovereign": bool(chosen["sovereign"]),

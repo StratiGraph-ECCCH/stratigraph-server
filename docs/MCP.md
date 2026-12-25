@@ -561,6 +561,11 @@ POST /v1/ask/usage
 {"model": "arc-asr", "role": "transcription", "seconds": 42.5, "room": "basilica-iulia"}
 ```
 
+An engine that runs `at: partner` is not a third party's service and asks for
+no consent, and it is not this node either: what is sent leaves the node and
+stays within the project's infrastructure, which is what the answer's `caveat`
+says in so many words.
+
 The use is counted by the ORCID of the token, the room, the engine and the
 role, in the same ledger as every call. The engine must be on the node's list,
 so that its standing (sovereign or signalled) is the node's and not the

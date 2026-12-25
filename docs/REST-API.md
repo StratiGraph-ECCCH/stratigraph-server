@@ -1081,12 +1081,26 @@ not answer, or answers something that is not an OpenAI-compatible reply, is a
 been validated, with the program that runs it, is not sovereign. It answers
 all the same, and the answer carries a `caveat` saying so — nothing left, and
 nobody has checked this one — which is then written into the DTC of whatever
-it produced and into the count.
+it produced and into the count. That wording belongs to a model whose weights
+run on this node or on the person's own computer (`runs_at: local`, `node`);
+for a partner's platform the sentence is a different one, below.
 
 There is no gate here, and that is deliberate: the gate below exists for data
 that leave, and a gate on every sentence of a field notebook would teach
 people to click through gates, which is how a real warning stops working. A
 sovereign model carries no caveat at all.
+
+### When the model runs on a partner's platform
+
+A model with `runs_at: partner` — an engine on PSNC's platform, say — runs on
+infrastructure of the project rather than on this node. There is no gate,
+because the text does not leave the project; but it does leave this node, and
+the `caveat` says that in its own words: the text left here and stayed within
+the project's infrastructure, and the model is not a sovereign one. If the
+room holds material still under embargo, the sentence names who deposited it,
+as the warning below does for a third party's service. A partner's model that
+has been validated, with the program that runs it, is sovereign and carries no
+sentence at all.
 
 ### When the model is somebody else's service
 
