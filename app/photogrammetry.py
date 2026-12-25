@@ -231,18 +231,169 @@ def subjects_of(subject: Any) -> List[str]:
     return out
 
 
-def _check_subjects(document: Dict[str, Any], subjects: List[str]) -> None:
-    """Un modello legato a un'unità che nella stanza non c'è (o è stata tolta)
-    è un arco verso il niente: si rifiuta prima del 202, e si dice quale."""
+def _check_subjects(document: Dict[str, Any], subjects: List[str]
+                    ) -> Tuple[List[str], List[str]]:
+    """Le unità della serie che ci sono, e quelle nominate che non ci sono.
+
+    IL MODELLO DELLA SERIE (E.D., 23 dic 2026). Un arco verso un nodo che non
+    c'è è una frase senza soggetto: misurato sulla stanza `podere-sette-2026`,
+    `US42 → model` e `US25 → foto` puntavano a unità mai create. Due strade
+    sole, «mai inventare, e mai tacere»: o l'unità si crea quando la stanza lo
+    consente, o il lavoro lo dice. Qui la stanza NON lo consente — il numero di
+    un'unità lo dà una persona, e il nodo non assegna numeri in silenzio
+    (regola del 12 novembre, `numbers.py`) — quindi il lavoro va avanti, non
+    scrive l'arco, e nomina l'unità mancante negli avvisi. Fino al 24 dicembre
+    era un 404 prima del lavoro: la serie su una US non ancora creata non si
+    poteva ricostruire affatto, e il modello era perso per un nome.
+    """
     if not subjects:
-        return
+        return [], []
     nodes, _edges = _live(document)
     present = {str(n.get("id")) for n in nodes if n.get("id")}
-    missing = [s for s in subjects if s not in present]
-    if missing:
-        raise StagingError(
-            f"subject {', '.join(repr(m) for m in missing)} is not in this room: "
-            f"the model would be linked to nothing")
+    return ([s for s in subjects if s in present],
+            [s for s in subjects if s not in present])
+
+
+# ── la data d'acquisizione (MICRO «il modello della serie», 23 dic 2026) ─────
+#
+# «Quando è stato scattato» e «quando il nodo ha ricevuto il file» si somigliano
+# troppo per lasciarle indistinte. In ordine di fiducia: l'istante che il campo
+# ha già scritto (StratiField legge `DateTimeOriginal` e lo mette sull'evento di
+# scatto, `data.taken_at` di un `dtc_acquisition` che ha la foto fra le uscite),
+# poi l'EXIF letto dai byte (Pillow è nell'immagine dal 23 dic), poi la data
+# della serie. Il lavoro dice quale ha usato.
+
+_EXIF_TAG = 36867            # DateTimeOriginal
+_EXIF_OFFSET = 36881         # OffsetTimeOriginal
+_EXIF_IFD = 0x8769
+
+
+def _exif_iso(raw: Any, offset: Any = None) -> Optional[str]:
+    """`2026:12:23 13:40:02` → `2026-12-23T13:40:02` (+ offset, se c'è). Una
+    data storta (`0000:…`) è nessuna data; senza offset nessun fuso inventato."""
+    import re
+    found = re.fullmatch(r"(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})",
+                         str(raw or "").strip())
+    if not found or found.group(1) == "0000" or found.group(2) == "00":
+        return None
+    y, mo, d, h, mi, se = found.groups()
+    off = str(offset or "").strip()
+    return f"{y}-{mo}-{d}T{h}:{mi}:{se}" + (off if re.fullmatch(r"[+-]\d{2}:\d{2}", off) else "")
+
+
+def _exif_of_bytes(blob: bytes) -> Optional[str]:
+    try:
+        import io
+
+        from PIL import Image
+        with Image.open(io.BytesIO(blob)) as img:
+            exif = img.getexif()
+            ifd = exif.get_ifd(_EXIF_IFD) if hasattr(exif, "get_ifd") else {}
+            return _exif_iso(ifd.get(_EXIF_TAG) or exif.get(_EXIF_TAG),
+                             ifd.get(_EXIF_OFFSET))
+    except Exception:                    # no Pillow, not an image, no EXIF
+        return None
+
+
+def acquisition_date(document: Dict[str, Any], resource_ids: List[str],
+                     images: List[Tuple[str, bytes]], acquisition_id: str
+                     ) -> Tuple[Optional[Dict[str, str]], Optional[str]]:
+    """``({start, end}, da dove)`` — da dove è ``field``, ``exif``,
+    ``field+exif`` o ``series``; ``(None, None)`` se nessuna delle tre sa.
+
+    Per ogni foto: l'istante del campo, altrimenti l'EXIF dei suoi byte. La
+    campagna va dal primo all'ultimo scatto. Solo se nessuna foto sa niente,
+    la data della serie (`created_at` del D12): è quando la serie è stata
+    chiusa, non quando è stata scattata, e il lavoro lo dice.
+    """
+    nodes, edges = _live(document)
+    by_id = {n.get("id"): n for n in nodes if n.get("id")}
+    field_at: Dict[str, str] = {}
+    for e in edges:
+        if e.get("edge_type") != "dtc_had_output" or e.get("source") == acquisition_id:
+            continue
+        shot = by_id.get(e.get("source")) or {}
+        if str(shot.get("node_type") or "") != "dtc_acquisition":
+            continue
+        taken = (shot.get("data") or {}).get("taken_at")
+        if taken and e.get("target") in resource_ids:
+            field_at[str(e.get("target"))] = str(taken)
+    for ref in resource_ids:
+        data = (by_id.get(ref) or {}).get("data") or {}
+        exif = ((data.get("source_fields") or {}).get("exif") or {})
+        if ref not in field_at:
+            got = data.get("taken_at") or _exif_iso(exif.get("DateTimeOriginal"),
+                                                     exif.get("OffsetTimeOriginal"))
+            if got:
+                field_at[ref] = str(got)
+    instants: List[str] = []
+    sources = set()
+    for ref, (_name, blob) in zip(resource_ids, images):
+        if ref in field_at:
+            instants.append(field_at[ref])
+            sources.add("field")
+            continue
+        got = _exif_of_bytes(blob)
+        if got:
+            instants.append(got)
+            sources.add("exif")
+    if instants:
+        instants.sort()
+        return ({"start": instants[0], "end": instants[-1]},
+                "+".join(s for s in ("field", "exif") if s in sources))
+    series = by_id.get(acquisition_id) or {}
+    when = (series.get("data") or {}).get("created_at")
+    if when:
+        return {"start": str(when), "end": str(when)}, "series"
+    return None, None
+
+
+def _epoch_for(document: Dict[str, Any], acquired: Any) -> Any:
+    """L'epoca che terrà l'RM di un modello collocato: quella della stanza che
+    copre l'anno degli scatti, o una «Stato attuale» nuova (la regola è di
+    s3Dgraphy, `present_state_epoch`). ``None`` se il documento non si legge."""
+    try:
+        from s3dgraphy.importer.emjson_importer import parse_emjson
+        from s3dgraphy.photogrammetry import present_state_epoch
+        graph, _w = parse_emjson(document)
+        chosen = present_state_epoch(graph, acquired)
+    except Exception as exc:                  # a room the reader cannot open
+        log.warning("epoch for the model not chosen: %s", exc)
+        return None
+    return chosen["node"] or chosen["epoch_id"]
+
+
+def _landing_available() -> bool:
+    """La s3Dgraphy montata sa che cosa diventa il modello (dev237, MICRO «il
+    modello della serie»)? Finché il pin del server non sale alla dev nuova su
+    PyPI, un'immagine può montarne una di prima: allora si chiama la forma di
+    prima, e il lavoro non fallisce per un argomento che la libreria non
+    conosce."""
+    try:
+        from s3dgraphy.photogrammetry import promote_model_to_rm  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+NEW_LANDING = _landing_available()
+
+
+def _accepted(fn: Callable[..., Any], kwargs: Dict[str, Any]) -> Dict[str, Any]:
+    """Solo gli argomenti che `fn` accetta (una libreria di prima ne sa meno)."""
+    import inspect
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return {}
+    if any(p.kind is p.VAR_KEYWORD for p in params.values()):
+        # api.build_photogrammetry_delta passa **kwargs: si chiede alla funzione vera
+        try:
+            from s3dgraphy.photogrammetry import build_photogrammetry_delta as real
+            params = inspect.signature(real).parameters
+        except Exception:
+            return {}
+    return {k: v for k, v in kwargs.items() if k in params}
 
 
 def preflight(*, mode: str, gcps: Any, author: Optional[str]) -> None:
@@ -293,19 +444,39 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
                                    or "Ground control points"))
     # i marker, e il modo, verificati prima del 202 (raises ValueError)
     preflight(mode=job.mode, gcps=gcps, author=job.author)
-    subjects = subjects_of(subject_id)
-    _check_subjects(document, subjects)
     job.status = "staging"
     images, resource_ids, acquisition_id = stage_cluster(
         document, cluster_ref, fetch=fetch)
     job.image_count = len(images)
+    series_node = next((n for n in _live(document)[0]
+                        if n.get("id") == acquisition_id), {}) if acquisition_id else {}
+    named = subjects_of(subject_id)
+    if not named:
+        # la serie dice da sé su quali unità è stata scattata (StratiField:
+        # `data.subjects` del D12): senza un `subject` esplicito valgono quelle
+        named = subjects_of((series_node.get("data") or {}).get("subjects"))
+    subjects, missing_subjects = _check_subjects(document, named)
+    acquired, acquired_from = acquisition_date(document, resource_ids, images,
+                                               acquisition_id)
+    # il documento della campagna porta il nome della serie
+    campaign_name = str(series_node.get("name") or cluster_ref)
     engine = client or NodeODMClient(NODEODM_URL)
 
     gcp_list = gcps.gcp_list() if gcps is not None else None
 
     def _work() -> None:
         job.status = "running"
-        notes: List[str] = []
+        notes: List[str] = [
+            f"unit {u!r} is named by the series but is not in this room: no "
+            f"edge was written to it (a unit's number is given by a person, "
+            f"never by the node) — create it and link the campaign document"
+            for u in missing_subjects]
+        if acquired_from == "series":
+            notes.append("no photograph says when it was taken: the campaign "
+                         "carries the date the series was closed")
+        elif acquired is None:
+            notes.append("no date of acquisition could be read: the campaign "
+                         "document carries none")
         # LA VERSIONE DEL MOTORE (22 dic 2026). `pg.start` l'accettava e
         # nessuno la passava, quindi nella provenienza restava vuota. Si chiede
         # al motore stesso, qui dentro e non nella rotta: chiedere a ODM come
@@ -376,6 +547,31 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
                 crs=gcps.crs if gcps is not None else None, rms=rms,
                 name=("Registration (absolute)" if gcps is not None
                       else "Registration (site frame)"))
+        landing = dict(
+            # IL MODELLO DELLA SERIE (23 dic 2026, regola delle 20:15; le
+            # quattro componenti del 24): la libreria decide che cosa diventa
+            # — collocato, un RM della sua epoca; non collocato, un file del
+            # documento della campagna, senza RM e senza trasformazione. Le
+            # passiamo le unità che ci sono, la data degli scatti, il nome
+            # della serie e l'epoca che terrebbe l'RM (usata solo se il
+            # modello è collocato: un'epoca vuota sarebbe arredamento).
+            subjects=subjects,
+            acquired=acquired,
+            document_name=campaign_name,
+            epoch=_epoch_for(document, acquired) if NEW_LANDING else None,
+            # mesh nuda, nuvola, camere, archivio: sull'atto, non nodi — e
+            # dal 23 dic anche raggiungibili dal documento (model_products)
+            products=[{"role": o["role"], "checksum": o["sha256"],
+                       "url": o.get("url"), "media_type": o.get("media_type"),
+                       "residency": o.get("residency") or "resident",
+                       "name": o.get("filename")}
+                      for o in outputs if o.get("role") != "model"])
+        if not NEW_LANDING:
+            # una s3Dgraphy di prima (il pin resta dov'è finché la dev nuova
+            # non è su PyPI): la forma vecchia, un soggetto e gli altri sotto
+            landing = {"subject": subjects[0] if subjects else None,
+                       **_accepted(em.build_photogrammetry_delta,
+                                   {"products": landing["products"]})}
         run = em.build_photogrammetry_delta(
             input_resources=resource_ids,
             output_model=em.produced_model(
@@ -386,7 +582,6 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
             transform=transform, gcp_set=gcps,
             author=job.author, mode=job.mode,
             acquisition=acquisition_id or None,
-            subject=(subjects[0] if subjects else None),
             origins=placement_origins(job.mode),
             tool={"name": ENGINE_NAME, "version": versione,
                   "task_uuid": task.uuid,
@@ -394,24 +589,23 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
             # QUANTE NE HA USATE DAVVERO, non quante gliene abbiamo date: su
             # Ilici il modello ne ha prese 9 di 19 e ha chiuso «completed».
             image_count=(found.get("images_used") or len(images)),
-            at=_now(), warnings=notes)
+            at=_now(), warnings=notes, **landing)
 
         if not run.get("ok"):
             # the semantic refusal, surfaced with the library's own words
             job.status, job.error = "failed", run.get("message")
             job.finished_at = time.time()
             return
-        # LE ALTRE US (23 dic 2026): la libreria lega il modello a un soggetto;
-        # una serie per più US ne lega uno per ciascuna, con lo stesso arco e la
-        # stessa forma di identificativo, così un nuovo tentativo converge.
-        model_id = run.get("model_id")
-        delta_edges = (run.get("delta") or {}).setdefault("edges", [])
-        for extra in subjects[1:]:
-            delta_edges.append({
-                "id": f"{extra}__has_linked_resource__{model_id}",
-                "source": extra, "target": model_id,
-                "edge_type": "has_linked_resource"})
-
+        if not NEW_LANDING:
+            # LE ALTRE US, nella forma di prima (23 dic 2026): un arco per
+            # ciascuna, con la stessa forma di id, così un tentativo converge
+            model_id = run.get("model_id")
+            delta_edges = (run.get("delta") or {}).setdefault("edges", [])
+            for extra in subjects[1:]:
+                delta_edges.append({
+                    "id": f"{extra}__has_linked_resource__{model_id}",
+                    "source": extra, "target": model_id,
+                    "edge_type": "has_linked_resource"})
         job.detail = run.get("message") or ""
         job.result = {k: run.get(k) for k in
                       ("model_id", "transform_id", "gcp_set_id", "process_id")}
@@ -428,6 +622,12 @@ def start(job: Job, *, document: Dict[str, Any], cluster_ref: str,
         # …e le quattro componenti, come le dice il grafo
         job.result["placement"] = placement_origins(job.mode)
         job.result["subjects"] = subjects
+        # che cosa è diventato il modello, e su che cosa poggia la sua data
+        for key in ("landing", "placed", "document_id", "rm_id", "epoch_id"):
+            job.result[key] = run.get(key)
+        job.result["acquired"] = acquired
+        job.result["acquired_from"] = acquired_from
+        job.result["missing_subjects"] = missing_subjects
         try:
             # AFTER the result is on the job: the applier adds to it, and an
             # assignment afterwards would drop what it wrote (measured).

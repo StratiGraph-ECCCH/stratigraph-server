@@ -4,6 +4,27 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ## Unreleased
 
+### Cambiato
+
+- **Che cosa diventa, nella stanza, il modello di una serie** (MICRO del 26 dic,
+  regola di E.D. del 23 dic alle 20:15, con le quattro componenti del 24;
+  s3Dgraphy dev238). La ricostruzione passa alla libreria le unità della serie,
+  la data degli scatti, il nome della serie e l'epoca: ne esce un documento
+  della campagna (gli scatti come file, le US con `has_documentation`) e, solo
+  se il modello è collocato (`absolute`), un RM delle US, del documento e
+  dell'epoca che copre la data, o di una «Stato attuale» nuova. ODM nudo
+  (`local`) resta un file del documento: niente RM, niente epoca, niente
+  trasformazione. **La data d'acquisizione** in ordine di fiducia — l'istante
+  del campo (`taken_at` sull'evento di scatto), l'EXIF dei byte (Pillow), la
+  data della serie — e `result.acquired_from` dice quale. **Mesh, nuvola,
+  camere e archivio** arrivano come `products` sul D7 (prima restavano solo
+  sul lavoro). **Una US nominata e assente non è più un 404**: il lavoro va
+  avanti, non scrive l'arco, la nomina in `result.missing_subjects` e negli
+  avvisi; senza `subject` valgono le US che la serie stessa nomina. Con una
+  s3Dgraphy di prima (il pin resta a dev235 finché la dev238 non è su PyPI) il
+  server scrive la forma vecchia (`NEW_LANDING`), e le prove della forma nuova
+  si saltano dicendo perché. `tests/test_il_modello_della_serie.py`.
+
 ### Aggiunto
 
 - **La scorta del nodo** (24 dic 2026, MICRO del 27 dic, dopo PT110 di

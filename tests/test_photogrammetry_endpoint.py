@@ -168,6 +168,8 @@ def _await(job_id, timeout=5.0):
 
 # ── 1 · the ordinary run ─────────────────────────────────────────────────────
 
+@pytest.mark.skipif(not pg.NEW_LANDING,
+                    reason="s3Dgraphy senza la biforcazione collocato/documento (dev237)")
 def test_a_local_run_lands_a_model_a_genesis_and_a_placement(engine, room):
     answer = client.post("/v1/photogrammetry",
                          json={"room_id": room.room_id, "cluster": "acq.march",
@@ -187,13 +189,21 @@ def test_a_local_run_lands_a_model_a_genesis_and_a_placement(engine, room):
     model_id = done["result"]["model_id"]
     assert by_id[model_id]["node_type"] == "resource"
     assert by_id[model_id]["data"]["dtc_kind"] == "mesh"
-    assert by_id[done["result"]["transform_id"]]["node_type"] == "registration_transform"
     assert by_id[done["result"]["process_id"]]["node_type"] == "dtc_process"
 
+    # IL MODELLO DELLA SERIE (23 dic 2026): ODM nudo non colloca niente, quindi
+    # il modello è un file del documento della campagna — nessuna
+    # trasformazione, nessun RM, nessuna epoca
+    assert done["result"]["landing"] == "document"
+    assert done["result"]["transform_id"] is None and done["result"]["rm_id"] is None
+    document_id = done["result"]["document_id"]
+    assert by_id[document_id]["node_type"] == "document"
     kinds = {(e["source"], e["edge_type"], e["target"]) for e in section["edges"]}
-    assert (model_id, "has_registration_transform", done["result"]["transform_id"]) in kinds
+    assert not any(k[1] == "has_registration_transform" for k in kinds)
     assert (done["result"]["process_id"], "dtc_had_input", "acq.march") in kinds
-    assert ("US12", "has_linked_resource", model_id) in kinds
+    assert (document_id, "has_linked_resource", model_id) in kinds
+    assert ("US12", "has_documentation", document_id) in kinds
+    assert ("US12", "has_linked_resource", model_id) not in kinds
 
 
 def test_the_produced_bytes_are_in_this_nodes_store_addressed_by_digest(engine, room):

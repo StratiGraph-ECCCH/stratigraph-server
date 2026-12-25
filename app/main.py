@@ -3649,13 +3649,24 @@ async def start_photogrammetry(request: Request,
     without control points, with fewer than three points seen on the photographs
     or without a CRS, control points in `local` mode — s3Dgraphy's own refusals,
     asked with a stand-in model before the engine is called. 404: a cluster this
-    node cannot fully stage, a subject that is not in the room. Refused after,
-    and reported on the job: the engine being down, a run that fails, an archive
-    with no model in it.
+    node cannot fully stage. Refused after, and reported on the job: the engine
+    being down, a run that fails, an archive with no model in it.
 
     The placement declares its four components (scale, levelling, orientation,
     position): `arbitrary` in `local` mode — bare ODM measures none of them —
     and `control` in `absolute`. The job's `result.placement` says the same.
+
+    **What the model becomes** (s3Dgraphy dev238, E.D. 23 Dec 2026): one
+    campaign document for the series, the photographs as its files and the
+    units pointing at it (`has_documentation`). Placed (`absolute`) it is a
+    representation model of the units, of the document and of the epoch that
+    covers the date of the shots (or a new «Stato attuale»); not placed
+    (`local`, bare ODM) it stays a file of the document — no RM, no epoch, no
+    transform. `result.landing`, `document_id`, `rm_id`, `epoch_id`;
+    `result.acquired` and `acquired_from` (`field`, `exif` or `series`). A
+    unit named and not in the room gets no edge and is named in
+    `result.missing_subjects` and the warnings; without `subject`, the units
+    the series itself names.
     """
     from . import photogrammetry as pg
 

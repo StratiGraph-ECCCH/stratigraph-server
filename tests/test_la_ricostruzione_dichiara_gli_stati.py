@@ -21,9 +21,17 @@ import pytest
 pytest.importorskip("fastapi", reason="needs the [dev] extra")
 pytest.importorskip("s3dgraphy", reason="s3dgraphy not importable")
 
+from app import photogrammetry as pg  # noqa: E402
 from tests.test_photogrammetry_endpoint import (  # noqa: E402,F401
     _await, client, engine, live_loop, room,
 )
+
+#: la forma nuova vuole s3Dgraphy dev237 (MICRO «il modello della serie»): con
+#: una di prima — il pin resta dov'è finché la dev non è su PyPI — il server
+#: scrive la forma vecchia, e queste prove non hanno niente da misurare
+nuova_forma = pytest.mark.skipif(
+    not pg.NEW_LANDING,
+    reason="s3Dgraphy senza la biforcazione collocato/documento (dev237)")
 
 
 def _graph_of(room):
@@ -55,16 +63,20 @@ def _gcps(seen: int = 3, crs="EPSG:32633"):
 
 # ── 1 · le quattro componenti ────────────────────────────────────────────────
 
+@nuova_forma
 def test_in_modo_locale_ODM_dichiara_le_quattro_arbitrary(engine, room):
+    """Il lavoro le dichiara. Il grafo, dal MICRO «il modello della serie» (23
+    dic 2026), non scrive una trasformazione che non direbbe niente di vero:
+    il modello non collocato è un file del documento della campagna."""
     done = _run(room, subject="US12", mode="local")
-    by_id = {n["id"]: n for n in room.document["graphs"]["main"]["nodes"]}
-    data = by_id[done["result"]["transform_id"]]["data"]
-    for component in ("scale", "levelling", "orientation", "position"):
-        assert data[f"{component}_origin"] == "arbitrary", component
+    assert done["result"]["transform_id"] is None
+    assert not any(n["node_type"] == "registration_transform"
+                   for n in room.document["graphs"]["main"]["nodes"])
     assert done["result"]["placement"] == {
         "scale": "arbitrary", "levelling": "arbitrary",
         "orientation": "arbitrary", "position": "arbitrary"}
     assert done["result"]["metric"] is False
+    assert done["result"]["landing"] == "document"
 
 
 def test_in_modo_assoluto_le_quattro_vengono_dai_punti(engine, room):
@@ -76,27 +88,32 @@ def test_in_modo_assoluto_le_quattro_vengono_dai_punti(engine, room):
     assert set(done["result"]["placement"].values()) == {"control"}
 
 
+@nuova_forma
 def test_la_libreria_rilegge_le_origini_dal_grafo_della_stanza(engine, room):
     import s3dgraphy.api as em
 
     done = _run(room, subject="US12", mode="local")
     graph = _graph_of(room)
-    origins = em.placement_origins_of(graph, done["result"]["transform_id"])
-    assert origins == {"scale": "arbitrary", "levelling": "arbitrary",
-                       "orientation": "arbitrary", "position": "arbitrary"}
     assert not em.is_placed(graph, done["result"]["model_id"])
+    assert not em.is_metric(graph, done["result"]["model_id"])
+    placed = _run(room, mode="absolute", gcps=_gcps())
+    graph = _graph_of(room)
+    origins = em.placement_origins_of(graph, placed["result"]["transform_id"])
+    assert set(origins.values()) == {"control"}
+    assert em.is_placed(graph, placed["result"]["model_id"])
 
 
 # ── 2 · più US, un modello ───────────────────────────────────────────────────
 
+@nuova_forma
 def test_subject_come_lista_lega_il_modello_a_ciascuna_US(engine, room):
     section = room.document["graphs"]["main"]
     section["nodes"].append({"id": "US13", "node_type": "US", "name": "US 13"})
     done = _run(room, subject=["US12", "US13", "US12"], mode="local")
-    model_id = done["result"]["model_id"]
-    links = [(e["source"], e["target"]) for e in section["edges"]
-             if e["edge_type"] == "has_linked_resource" and e["target"] == model_id]
-    assert sorted(links) == [("US12", model_id), ("US13", model_id)]
+    document_id = done["result"]["document_id"]
+    links = [e["source"] for e in section["edges"]
+             if e["edge_type"] == "has_documentation" and e["target"] == document_id]
+    assert sorted(links) == ["US12", "US13"]
     assert done["result"]["subjects"] == ["US12", "US13"]
     # UN modello solo
     models = [n for n in section["nodes"]
@@ -109,12 +126,17 @@ def test_una_stringa_resta_una_US(engine, room):
     assert done["result"]["subjects"] == ["US12"]
 
 
-def test_una_US_che_non_c_e_e_404_prima_del_lavoro(engine, room):
-    answer = client.post("/v1/photogrammetry",
-                         json={"room_id": room.room_id, "cluster": "acq.march",
-                               "subject": ["US12", "US999"], "mode": "local"})
-    assert answer.status_code == 404
-    assert "US999" in answer.json()["detail"]
+@nuova_forma
+def test_una_US_che_non_c_e_e_detta_negli_avvisi_e_non_ha_archi(engine, room):
+    """IL MODELLO DELLA SERIE (23 dic 2026): fino al 24 era un 404, e la serie
+    su una US non ancora creata non si ricostruiva. Ora il lavoro va avanti,
+    non scrive l'arco verso il niente, e nomina l'unità mancante."""
+    done = _run(room, subject=["US12", "US999"], mode="local")
+    assert done["result"]["subjects"] == ["US12"]
+    assert done["result"]["missing_subjects"] == ["US999"]
+    assert any("US999" in w for w in done["result"]["warnings"])
+    section = room.document["graphs"]["main"]
+    assert not any("US999" in (e["source"], e["target"]) for e in section["edges"])
 
 
 # ── 3 · i marker verificati prima del 202 ────────────────────────────────────
