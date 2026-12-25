@@ -92,6 +92,8 @@ def node(monkeypatch):
     corpus = ResidentCorpus(InMemoryCorpusStore())
     monkeypatch.setattr(main_module, "RESIDENT", corpus)
     monkeypatch.setattr(asset_homes, "ASSET_HOMES", InMemoryAssetHomes())
+    from app import stamp_index
+    monkeypatch.setattr(stamp_index, "INDEX", stamp_index.InMemoryStampIndex())
 
     store = InMemorySnapshotStore()
     store.put("scavo", document("scavo"))
@@ -420,7 +422,11 @@ def test_a_stamp_is_bound_to_its_object_and_the_story_then_carries_it(
     told = client.get(f"/v1/rooms/scavo/objects/{ref}/dtc", headers=HEAD)
     assert told.json()["stamp_ref"] == stamp_ref, \
         "one read of the story carries the stamp, which is the whole point"
-    assert node["assets"].head(stamp_ref) is not None, "the stamp's bytes are kept"
+    # MICRO-DTC1: the bucket keeps only bytes of files; the stamp is in the index
+    assert node["assets"].head(stamp_ref) is None, "the stamp is not in the bucket"
+    sent = bound.request.content
+    assert stamp_ref == "sha256:" + hashlib.sha256(sent).hexdigest(), \
+        "stamp_ref is the sha256 of the bytes RECEIVED, not of a re-dump"
 
 
 def test_binding_the_same_stamp_twice_is_one_binding(client, node, whoever):
@@ -435,17 +441,22 @@ def test_binding_the_same_stamp_twice_is_one_binding(client, node, whoever):
     assert second.json()["stamp_ref"] == first.json()["stamp_ref"]
 
 
-def test_another_stamp_over_one_already_there_is_refused(client, node, whoever):
-    """A stamp is a dated statement: replacing one in silence would make the
-    register say the first was never made."""
+def test_another_stamp_over_one_already_there_stays_beside_it(client, node, whoever):
+    """Until 25 Dec 2026 this was a 409. Two stamps that contradict each other
+    are a discovery, not a conflict (dtcstamp): both stay, and the node says
+    they disagree without choosing."""
     whoever(CARLA)
     ref = deposit(client, record()).json()["ref"]
-    client.post(f"/v1/rooms/scavo/objects/{ref}/stamp", headers=HEAD,
-                json=_stamp_for(ref))
+    first = client.post(f"/v1/rooms/scavo/objects/{ref}/stamp", headers=HEAD,
+                        json=_stamp_for(ref))
     other = client.post(f"/v1/rooms/scavo/objects/{ref}/stamp", headers=HEAD,
                         json=_stamp_for(ref, how={"dtc_kind": "download"}))
-    assert other.status_code == 409, other.text
-    assert "erratum" in other.json()["detail"]
+    assert other.status_code == 200, other.text
+    assert other.json()["stamps"] == 2 and other.json()["agree"] is False
+    told = client.get(f"/v1/rooms/scavo/objects/{ref}/dtc", headers=HEAD).json()
+    assert [s["stamp_ref"] for s in told["stamps"]] == [
+        first.json()["stamp_ref"], other.json()["stamp_ref"]]
+    assert told["agree"] is False and told["disagreements"]
 
 
 def test_a_stamp_that_speaks_for_another_file_is_refused(client, node, whoever):

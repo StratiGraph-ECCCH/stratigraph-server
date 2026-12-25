@@ -586,7 +586,7 @@ class ResidentCorpus:
 #: bytes registers them here first — which is also the moment StratiGraph Server can check
 #: that the bytes really are in its store, so the register describes assets this
 #: instance holds rather than assets somebody described.
-ACTS = ("resource", "acquisition", "derivation", "attribution")
+ACTS = ("resource", "acquisition", "derivation", "attribution", "description")
 
 #: The namespace for a resource id derived from its digest. Deterministic and
 #: SHARED: two clients registering the same file must land on the same node, or
@@ -644,7 +644,74 @@ def _perform(em: Any, graph: Any, act: str, payload: Dict[str, Any], *,
             embargo=payload.get("embargo"), at=payload.get("at"),
             author_name=payload.get("author_name"),
             reason=payload.get("reason"))
+    if kind == "description":
+        checksum = payload.get("checksum") or payload.get("digest")
+        if not checksum:
+            raise ValueError("a description needs the `checksum` of the asset")
+        return _describe_resource(graph, str(checksum), payload, author=author)
     raise ValueError(f"unknown act {act!r}: this endpoint performs {', '.join(ACTS)}")
+
+
+def _placeholder_name(name: Any, digest: str, node_id: str) -> bool:
+    """Whether a resource's name says nothing: empty, the id, or the
+    `<12 hex>…` this register writes when nobody gave one."""
+    text = str(name or "").strip()
+    return not text or text == node_id or text == f"{digest[:12]}…"
+
+
+def _describe_resource(graph: Any, checksum: str, payload: Dict[str, Any], *,
+                       author: Optional[str]) -> Dict[str, Any]:
+    """The act `description` (E.D., 25 Dec 2026): the title and the description
+    of a file, on its resource node — `name`, and `data.description` where a
+    ResourceNode keeps it — and nowhere else: no new field in `data`.
+
+    ONE entry per digest: the register is per node and content-addressed, so
+    changing it through one room changes it for everybody who reads it. A study
+    that wants words of its own writes them in its own graph.
+
+    `only_if_empty` (set by the server when a stamp arrives, never by a
+    caller): a word is written only where the resource has none — a stamp is a
+    record, and it does not overwrite what somebody has since written.
+
+    → `{resource_id, digest, before, after, filled, changed}`; `before` is the
+    text the history keeps. Who signs is the token (`stamp_modified`).
+    """
+    from s3dgraphy.editorial import stamp_modified
+
+    digest = _digest_of(checksum)
+    node = next((n for n in graph.nodes
+                 if _digest_of((getattr(n, "data", None) or {}).get("checksum"))
+                 == digest), None)
+    if node is None:
+        raise LookupError(f"no resource with sha256:{digest} in this node's register: "
+                          f"a file is described after it is registered")
+    data = getattr(node, "data", None)
+    if not isinstance(data, dict):
+        data = {}
+        node.data = data
+    name_was = str(getattr(node, "name", "") or "")
+    desc_was = str(data.get("description") or getattr(node, "description", "") or "")
+    before = {"name": "" if _placeholder_name(name_was, digest, node.node_id) else name_was,
+              "description": desc_was}
+    only_if_empty = bool(payload.get("only_if_empty"))
+    filled: Dict[str, str] = {}
+    name = payload.get("name")
+    if isinstance(name, str) and name.strip():
+        if not (only_if_empty and before["name"]) and name.strip() != name_was:
+            node.name = name.strip()
+            filled["name"] = node.name
+    description = payload.get("description")
+    if isinstance(description, str) and (description.strip() or not only_if_empty):
+        if not (only_if_empty and before["description"]) and description.strip() != desc_was:
+            data["description"] = description.strip()
+            node.description = description.strip()
+            filled["description"] = description.strip()
+    if filled:
+        stamp_modified(node, by=author, at=payload.get("at"))
+    after = {"name": filled.get("name", before["name"]),
+             "description": filled.get("description", before["description"])}
+    return {"resource_id": node.node_id, "digest": digest, "before": before,
+            "after": after, "filled": filled, "changed": bool(filled)}
 
 
 def _register_resource(graph: Any, checksum: str, payload: Dict[str, Any], *,

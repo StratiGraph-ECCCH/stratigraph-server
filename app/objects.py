@@ -35,6 +35,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .assets import asset_ref_valid
@@ -95,6 +96,9 @@ class ObjectDeposit(BaseModel):
     #: what the depositor should know although nothing was refused — the acts'
     #: own warnings, gathered (e.g. «author without ORCID: kept by name»)
     warnings: List[str] = Field(default_factory=list)
+    #: the stamp that came with the bytes (the optional third part `stamp`),
+    #: as `POST …/objects/{sha}/stamp` answers it; absent when none came
+    stamp: Optional[Dict[str, Any]] = None
 
 
 class ObjectStory(BaseModel):
@@ -109,9 +113,21 @@ class ObjectStory(BaseModel):
     size: Optional[int] = None
     #: the room these bytes came in through (F1)
     home: Optional[str] = None
-    #: the stamp bound to this object, when one has been. Absent until the
-    #: stamp route exists: a field that was always null would be a promise.
+    #: the stamp in the main place (`<file>.stamp.json` when rehydrated): the
+    #: one most recently deposited. A place, not a verdict — read `stamps`.
     stamp_ref: Optional[str] = None
+    #: EVERY stamp this node keeps for these bytes, oldest deposit first:
+    #: `{stamp_ref, covers, deposits: [{room, by, at, via}], address}`
+    stamps: List[Dict[str, Any]] = Field(default_factory=list)
+    #: whether they say the same thing (`dtcstamp.compare_stamps`); null with
+    #: fewer than two. Two that disagree both stay: nothing chooses.
+    agree: Optional[bool] = None
+    #: where they differ: `{path, mine, theirs, mine_says, theirs_says}`
+    disagreements: List[Dict[str, Any]] = Field(default_factory=list)
+    #: the stamps of SETS (`digest_covers: members`) that name this file
+    set_stamps: List[Dict[str, Any]] = Field(default_factory=list)
+    #: the history of the file's title and description: who, when, before, after
+    words_history: List[Dict[str, Any]] = Field(default_factory=list)
     #: the register's slice about this digest — the shape `GET /v1/corpus` gives
     corpus: Dict[str, Any] = Field(default_factory=dict)
     #: what made it and what it went on to make, the walk `GET
@@ -358,6 +374,7 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
             detail=f"depositing in {room_id} takes editor or above")
 
     upload = None
+    stamp_raw: Optional[bytes] = None
     if content_type == "multipart/form-data":
         form = await request.form()
         items = list(form.multi_items())
@@ -377,6 +394,13 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
         upload = form.get("file")
         if upload is not None and isinstance(upload, str):
             upload = None
+        # THE THIRD PART, optional (25 Dec 2026): the `.stamp.json` that sits
+        # beside the file, as bytes. Read whole (a stamp is kilobytes) and
+        # checked against the file's digest BEFORE the bytes enter the store.
+        part = form.get("stamp")
+        if part is not None:
+            stamp_raw = (part.encode("utf-8") if isinstance(part, str)
+                         else await part.read())
     elif content_type == "application/json":
         try:
             record = await request.json()
@@ -449,6 +473,7 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                     detail=(f"the bytes that arrived are sha256:{digest}, not the "
                             f"sha256:{wanted} the record declares — nothing was "
                             f"stored; send them again"))
+            _stamp_holds(stamp_raw, f"sha256:{digest}")
             info = await _store_file(temp, digest, size, media_type)
         finally:
             temp.unlink(missing_ok=True)
@@ -473,6 +498,7 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
                 detail=(f"this node holds no {ref}: send the bytes in the same "
                         f"request (the `file` part) — a record about bytes that "
                         f"are not here describes nothing"))
+        _stamp_holds(stamp_raw, ref)
         created = False
         size = int((held or {}).get("size") or 0) if isinstance(held, dict) else 0
         if not size:
@@ -572,10 +598,33 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
         for said in (report or {}).get("warnings") or []:
             if isinstance(said, str) and said not in warnings:
                 warnings.append(said)
+    stamped = (_dissolve_here(stamp_raw, ref, room_id, who, via="upload").model_dump()
+               if stamp_raw is not None else None)
     return ObjectDeposit(ref=ref, created=created, size=size,
                          media_type=media_type, home=home,
                          acquisition_id=lot if isinstance(lot, str) else None,
-                         responsible=responsible, acts=acts, warnings=warnings)
+                         responsible=responsible, acts=acts, warnings=warnings,
+                         stamp=stamped)
+
+
+def _stamp_holds(raw: Optional[bytes], ref: str) -> None:
+    """The third part of a deposit is a stamp OF THESE BYTES, or the deposit is
+    refused before anything is stored."""
+    if raw is None:
+        return
+    from . import stamp_index
+
+    try:
+        facts = stamp_index.read_facts(raw)
+    except stamp_index.StampRefused as exc:
+        raise HTTPException(status_code=422,
+                            detail=f"the `stamp` part: {exc} — nothing was stored") from None
+    if facts["digest"] != stamp_index.hex_of(ref):
+        raise HTTPException(
+            status_code=422,
+            detail=(f"the `stamp` part speaks for sha256:{facts['digest']} and the "
+                    f"bytes are {ref}: a stamp travels with the file it names — "
+                    f"nothing was stored"))
 
 
 async def get_object_story(room_id: str, sha: str, request: Request) -> ObjectStory:
@@ -636,50 +685,178 @@ async def get_object_story(room_id: str, sha: str, request: Request) -> ObjectSt
 
     home = homes_module.ASSET_HOMES.home(ref)
     told = {"graph": slice_} if not isinstance(slice_, dict) else slice_
+    kept, agree, found, sets, words = _stamps_told(room_id, digest)
     return ObjectStory(
         ref=ref, room=room_id, held=held is not None,
         media_type=(held or {}).get("media_type") if isinstance(held, dict) else None,
         size=(held or {}).get("size") if isinstance(held, dict) else None,
-        home=home, stamp_ref=_stamp_of(told, ref),
+        home=home, stamp_ref=kept[-1]["stamp_ref"] if kept else None,
+        stamps=kept, agree=agree, disagreements=found, set_stamps=sets,
+        words_history=words,
         corpus=told, neighbourhood=walk, version=version)
 
 
-class StampBound(BaseModel):
-    """What the node answers once a stamp speaks for an object."""
+def _stamp_address(room_id: str, digest: str, stamp_sha: str) -> str:
+    return f"/v1/rooms/{room_id}/objects/sha256:{digest}/stamp/sha256:{stamp_sha}"
 
-    ref: str = Field(description="the object the stamp is about")
-    stamp_ref: str = Field(description="the stamp, stored as an object of its own")
-    created: bool = Field(description="false when this node already held the stamp's bytes")
-    bound: bool = Field(description="false when the link was already there: binding twice is not an error")
+
+def _stamp_row(room_id: str, entry: Dict[str, Any]) -> Dict[str, Any]:
+    return {"stamp_ref": f"sha256:{entry['stamp_sha256']}",
+            "digest": f"sha256:{entry['digest']}",
+            "covers": entry.get("covers") or "artifact",
+            "size": len(entry.get("raw") or b""),
+            "deposits": list(entry.get("deposits") or []),
+            "address": _stamp_address(room_id, entry["digest"], entry["stamp_sha256"])}
+
+
+def _stamps_told(room_id: str, digest: str):
+    """The index's part of a story: the stamps, whether they agree, the sets
+    that name the file, and the history of its words. An index that will not
+    read is a 503, like the register: «unknown» is not «none»."""
+    from . import stamp_index
+
+    try:
+        entries = stamp_index.rehydrate(digest)
+        agree, found = stamp_index.agreement(entries)
+        sets = stamp_index.index().sets_naming(stamp_index.hex_of(digest))
+        words = stamp_index.index().descriptions(stamp_index.hex_of(digest))
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 — whatever an index fails with
+        raise HTTPException(
+            status_code=503,
+            detail=(f"this node cannot read its stamp index right now ({exc}): "
+                    f"the stamps of sha256:{digest} are unknown, which is not the "
+                    f"same as none")) from None
+    return ([_stamp_row(room_id, e) for e in entries], agree, found,
+            [_stamp_row(room_id, e) for e in sets], words)
+
+
+class StampBound(BaseModel):
+    """What the node answers once a stamp has been dissolved into its index."""
+
+    ref: str = Field(description="the object (or the set) the stamp is about")
+    stamp_ref: str = Field(description="sha256 of the stamp's bytes AS RECEIVED: its key in the index")
+    created: bool = Field(description="false when this node already kept these exact bytes")
+    bound: bool = Field(description="false when this person had already brought this stamp through this room: nothing was added")
+    #: `artifact` (one file) or `members` (a set of files, a folder)
+    covers: str = "artifact"
+    #: how many stamps this node now keeps for the same digest
+    stamps: int = 1
+    #: whether they say the same thing (`dtcstamp.compare_stamps`); null with one
+    agree: Optional[bool] = None
+    #: a set's stamp: the members it names that this node holds
+    members_here: List[str] = Field(default_factory=list)
+    #: what the depositor should know although nothing was refused
+    note: Optional[str] = None
+    #: the words the stamp gave the resource, when its title or description were
+    #: empty (`self.label`, `self.description`): `{name?, description?}`
+    filled: Dict[str, str] = Field(default_factory=dict)
+
+
+def _stamp_refusal(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=422, detail=str(exc))
+
+
+def _fill_words(ref: str, said: Dict[str, Any], who: Optional[str]) -> Dict[str, str]:
+    """`self.label` and `self.description` give the resource its title and its
+    description **only where they are empty** (E.D., 25 Dec 2026). The stamp is
+    a signed, immutable record; the words a reader searches by live on the
+    node's resource, and once somebody has written them a stamp does not
+    overwrite them. Through the register's own act, `description`."""
+    from . import main as main_module
+
+    title, description = said.get("title"), said.get("description")
+    if not title and not description:
+        return {}
+    try:
+        report, _version = main_module.RESIDENT.append(
+            "description", {"checksum": ref, "name": title,
+                            "description": description, "only_if_empty": True},
+            author=who)
+    except (LookupError, ValueError):
+        return {}                     # no resource to fill: a set, or bytes not described
+    filled = {k: v for k, v in ((report or {}).get("filled") or {}).items() if v}
+    if filled:
+        _note_words(ref, report, who, via="stamp")
+    return filled
+
+
+def _note_words(ref: str, report: Dict[str, Any], who: Optional[str], *, via: str) -> None:
+    """The history of a resource's words: who, when, the text before."""
+    from . import stamp_index
+
+    entry = {"by": who or "", "at": stamp_index._now(), "via": via,
+             "before": report.get("before") or {}, "after": report.get("after") or {}}
+    stamp_index.index().note_description(stamp_index.hex_of(ref), entry)
+
+
+def _dissolve_here(raw: bytes, ref: str, room_id: str, who: Optional[str], *,
+                   via: str) -> StampBound:
+    """One stamp into the index, its words onto the resource, and the answer."""
+    from . import main as main_module
+    from . import stamp_index
+
+    try:
+        got = stamp_index.dissolve(raw, room=room_id, who=who, via=via, expect=ref)
+    except stamp_index.StampRefused as exc:
+        raise _stamp_refusal(exc) from None
+    kept = stamp_index.rehydrate(ref)
+    agree, _found = stamp_index.agreement(kept)
+    here: List[str] = []
+    note = None
+    if got["covers"] == stamp_index.MEMBERS:
+        here = [f"sha256:{m}" for m in got["members"]
+                if main_module.ASSET_STORE.head(f"sha256:{m}") is not None]
+        if not here:
+            note = ("none of the files this stamp names is on this node: it is "
+                    "kept, and it will speak for them when they arrive")
+    filled = _fill_words(ref, got, who) if got["covers"] != stamp_index.MEMBERS else {}
+    if agree is False:
+        note = ((note + " — ") if note else "") + (
+            f"this node keeps {len(kept)} stamps for {ref} and they do not say the "
+            f"same thing: both stay, GET …/objects/{{sha}}/dtc says where they differ")
+    return StampBound(ref=ref, stamp_ref=f"sha256:{got['stamp_sha256']}",
+                      created=got["created"], bound=got["deposited"],
+                      covers=got["covers"], stamps=len(kept), agree=agree,
+                      members_here=here, note=note, filled=filled)
+
+
+def _covers_of(raw: bytes) -> Optional[str]:
+    from . import stamp_index
+
+    try:
+        return stamp_index.read_facts(raw)["covers"]
+    except stamp_index.StampRefused:
+        return None
 
 
 async def post_object_stamp(room_id: str, sha: str, request: Request) -> StampBound:
-    """Bind an already-emitted stamp to the object it speaks for.
+    """Dissolve an already-emitted stamp into this node's index.
 
     The stamp is a `.stamp.json` somebody else emitted — EM Tools, 3DSC, the
     EMStudio bridge — and the node does not make one: emitting is the tool's
-    act, and a server that re-emitted would be signing a statement it did not
-    witness. What the node does is keep the bytes and write the LINK, so that
-    one read of the object's story carries the stamp with it instead of leaving
-    a client to guess which file in the store speaks for which object.
+    act. What the node does is KEEP THE BYTES AS THEY CAME, in its index
+    (`app/stamp_index.py`, decision of E.D. 25 Dec 2026), and nowhere else:
+    not in the bucket, and never re-serialized. `stamp_ref` is the sha256 of
+    those bytes.
 
     **Accepted by digest.** The stamp says which object it is about
-    (`self.digest`); if that is not the object in the path, it is refused. A
-    stamp cannot be filed against the wrong file by a typo in a URL.
+    (`self.digest`); if that is not the object in the path, it is refused.
 
-    **Idempotent, and it does not overwrite.** The same stamp twice is one
-    binding and `bound: false` the second time. A DIFFERENT stamp on an object
-    that already has one is `409`: a stamp is a dated statement, and replacing
-    one in silence would make the register say that the first was never made.
-    An erratum is a new stamp on a new object, which is what dtcstamp says too.
+    **Two different stamps for one object both stay** — a contradiction is a
+    discovery, not a conflict: no 409. The answer says how many the node keeps
+    and whether they agree. The same stamp again from the same person through
+    the same room adds nothing (`bound: false`).
+
+    **A set's stamp** (`digest_covers: members`) is taken without an object of
+    that digest — a folder has no bytes of its own — and is linked to the
+    members it names; when none of them is here, the answer says so.
 
     **Who may**: editor or above in the room, as for a deposit.
     """
-    import hashlib
-    import json as _json
-
     from . import main as main_module
-    from .main import CorpusAct, _acting_role, _record_home
+    from .main import _acting_role
 
     _acl, _room, role, who = await _acting_role(room_id, request)
     if role is None or not getattr(role, "can_write", False):
@@ -692,80 +869,17 @@ async def post_object_stamp(room_id: str, sha: str, request: Request) -> StampBo
         raise HTTPException(status_code=400,
                             detail=f"not an asset reference: {ref!r} "
                                    f"(expected 'sha256:<hex>')")
-    digest = ref.split(":", 1)[1]
-    if main_module.ASSET_STORE.head(ref) is None:
-        raise HTTPException(
-            status_code=404,
-            detail=(f"this node holds no {ref}: a stamp speaks for an object, "
-                    f"so the object comes first"))
-
     raw = await request.body()
     if not raw:
         raise HTTPException(status_code=400, detail="the body is the stamp, and it is empty")
-    try:
-        stamp = _json.loads(raw)
-    except ValueError as exc:
-        raise HTTPException(status_code=400,
-                            detail=f"the stamp is not JSON: {exc}") from None
-    if not isinstance(stamp, dict) or not isinstance(stamp.get("self"), dict):
+    covers = _covers_of(raw)
+    if covers != "members" and main_module.ASSET_STORE.head(ref) is None:
         raise HTTPException(
-            status_code=422,
-            detail="a stamp has a `self` block saying which object it is about")
-    said = str((stamp.get("self") or {}).get("digest") or "").strip()
-    said_hex = said.split(":", 1)[1] if said.startswith("sha256:") else said
-    if not said_hex:
-        raise HTTPException(
-            status_code=422,
-            detail="the stamp's `self.digest` is empty: a stamp that does not "
-                   "say which object it is about cannot be bound to one")
-    if said_hex.lower() != digest.lower():
-        raise HTTPException(
-            status_code=422,
-            detail=(f"this stamp speaks for sha256:{said_hex} and the object in "
-                    f"the path is {ref}: a stamp is filed against the file it "
-                    f"names, never against the one a URL names"))
-
-    # THE LINK FIRST, as a question: a stamp already bound and different is a
-    # refusal, and a refusal must not leave new bytes behind.
-    story = main_module.RESIDENT.read_slice([digest])
-    already = _stamp_of(story if isinstance(story, dict) else {}, ref)
-
-    body = _json.dumps(stamp, ensure_ascii=False, sort_keys=True,
-                       separators=(",", ":")).encode("utf-8")
-    stamp_digest = hashlib.sha256(body).hexdigest()
-    stamp_ref = f"sha256:{stamp_digest}"
-    if already and already != stamp_ref:
-        raise HTTPException(
-            status_code=409,
-            detail=(f"{ref} already has a stamp ({already}) and this is another "
-                    f"one ({stamp_ref}): a stamp is a dated statement, so an "
-                    f"erratum is a new stamp on a new object, not a quiet "
-                    f"replacement"))
-
-    kept = main_module.ASSET_STORE.put(body, "application/json")
-    _record_home(str(kept.get("ref") or stamp_ref), room_id, who)
-
-    def act(**fields: Any) -> Dict[str, Any]:
-        one = CorpusAct(**fields)
-        try:
-            report, _version = main_module.RESIDENT.append(
-                one.act, one.model_dump(exclude_none=True), author=who)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from None
-        except LookupError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from None
-        return report or {}
-
-    # the stamp is a file of this node too: the register knows it exists…
-    act(act="resource", checksum=stamp_ref, media_type="application/json",
-        residency="resident", size=len(body), scope="stamp",
-        name=f"stamp of {digest[:12]}…")
-    # …and the object carries the link to it
-    act(act="resource", checksum=ref, dtc_stamp=stamp_ref)
-
-    return StampBound(ref=ref, stamp_ref=stamp_ref,
-                      created=bool(kept.get("created", True)),
-                      bound=already != stamp_ref)
+            status_code=404,
+            detail=(f"this node holds no {ref}: a stamp speaks for an object, "
+                    f"so the object comes first (a set's stamp, "
+                    f"`digest_covers: members`, is the exception)"))
+    return _dissolve_here(raw, ref, room_id, who, via="upload")
 
 
 def _stamp_of(slice_: Dict[str, Any], ref: str) -> Optional[str]:
@@ -797,6 +911,202 @@ def _stamp_of(slice_: Dict[str, Any], ref: str) -> Optional[str]:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
+
+
+# ── REHYDRATE: the stamps come back out, byte for byte ────────────────────────
+
+#: The most digests one zip is asked for. A room's whole shelf comes in pages.
+MAX_STAMPS_PER_ZIP = 1000
+
+
+async def _stamp_gate(room_id: str, digests: List[str], request: Request) -> None:
+    """Who may read a stamp: who may read the story (`…/dtc`, a role in the
+    room) AND, file by file, whoever the FILE's own gates let through — the
+    embargo, the register's rights, the room's default (D-C). A stamp names
+    people and says where bytes came from; under embargo it follows the bytes.
+    For a set, every member it names is asked. No new rule: the gates of
+    `GET …/asset/{ref}`, called in the same order."""
+    from . import main as main_module
+
+    _acl, _room, role, _who = await main_module._acting_role(room_id, request)
+    if role is None:
+        raise HTTPException(
+            status_code=403,
+            detail=f"the stamps of the files in {room_id} are for the people of that room")
+    await main_module._room_to_read(room_id)
+    for digest in digests:
+        ref = f"sha256:{digest}"
+        citing: Dict[str, Dict[str, Any]] = {}
+        rights = await main_module._rights_seen_anywhere(room_id, ref, request,
+                                                         citing=citing)
+        rights = await main_module._corpus_gate(ref, request, door=room_id,
+                                                room_rights=rights)
+        await main_module._participants_gate(room_id, ref, request,
+                                             rights=rights, citing=citing)
+
+
+def _gated_digests(entries: List[Dict[str, Any]], digest: str) -> List[str]:
+    out = [digest]
+    for e in entries:
+        for member in e.get("members") or []:
+            if member not in out:
+                out.append(member)
+    return out
+
+
+def _ref_hex(sha: str) -> str:
+    from . import stamp_index
+
+    h = stamp_index.hex_of(sha)
+    if not h:
+        raise HTTPException(status_code=400,
+                            detail=f"not an asset reference: {sha!r} "
+                                   f"(expected 'sha256:<hex>')")
+    return h
+
+
+def _safe_asset_name(name: Any, digest: str) -> str:
+    text = str(name or "").strip()
+    if not text:
+        return digest
+    if ("/" in text or "\\" in text or text.startswith(".")
+            or any(ord(c) < 32 for c in text)):
+        raise HTTPException(
+            status_code=422,
+            detail=f"{text!r} is not a file name: a name, not a path, and not hidden")
+    return text
+
+
+async def get_object_stamp(room_id: str, sha: str, request: Request,
+                           name: Optional[str] = None):
+    """The stamp of a file, **byte for byte as it was deposited**.
+
+    One stamp: its bytes (`application/json`), the `.stamp.json` to put beside
+    the file. **Several** (two that contradict each other, say): `300 Multiple
+    Choices` with the list — every stamp with its address, and the name each
+    takes on disk by dtcstamp's rule (`<file>.stamp.json` for the most recently
+    deposited, `<file>.stamp.json.also-<h8>` for the others; `?name=` is the
+    file's name, the digest otherwise) and whether they agree. None: 404.
+
+    **Who may**: as `…/dtc`, and the file's own gates (`_stamp_gate`).
+    """
+    from fastapi.responses import JSONResponse, Response
+    from . import stamp_index
+
+    digest = _ref_hex(sha)
+    entries = stamp_index.rehydrate(digest)
+    await _stamp_gate(room_id, _gated_digests(entries, digest), request)
+    if not entries:
+        raise HTTPException(status_code=404,
+                            detail=f"this node keeps no stamp for sha256:{digest}")
+    if len(entries) == 1:
+        e = entries[0]
+        return Response(content=e["raw"], media_type="application/json",
+                        headers={"X-Stamp-Ref": f"sha256:{e['stamp_sha256']}",
+                                 "ETag": f'"sha256:{e["stamp_sha256"]}"'})
+    main = _safe_asset_name(name, digest) + stamp_index.STAMP_SUFFIX
+    layout = stamp_index.sidecar_layout(main, [e["raw"] for e in entries])
+    by_bytes = {bytes(e["raw"]): e for e in entries}
+    agree, found = stamp_index.agreement(entries)
+    rows = []
+    for file_name, raw in layout:
+        row = _stamp_row(room_id, by_bytes[bytes(raw)])
+        row["name"] = file_name
+        rows.append(row)
+    return JSONResponse(status_code=300, content={
+        "ref": f"sha256:{digest}", "agree": agree, "disagreements": found,
+        "stamps": rows})
+
+
+async def get_object_stamp_one(room_id: str, sha: str, stamp: str,
+                               request: Request):
+    """One of the stamps of a file, by its own sha256: its bytes."""
+    from fastapi.responses import Response
+    from . import stamp_index
+
+    digest = _ref_hex(sha)
+    wanted = _ref_hex(stamp)
+    entries = stamp_index.rehydrate(digest)
+    await _stamp_gate(room_id, _gated_digests(entries, digest), request)
+    e = next((e for e in entries if e["stamp_sha256"] == wanted), None)
+    if e is None:
+        raise HTTPException(status_code=404,
+                            detail=f"this node keeps no stamp sha256:{wanted} "
+                                   f"for sha256:{digest}")
+    return Response(content=e["raw"], media_type="application/json",
+                    headers={"X-Stamp-Ref": f"sha256:{wanted}",
+                             "ETag": f'"sha256:{wanted}"'})
+
+
+class StampsWanted(BaseModel):
+    """The stamps of several files, in one zip."""
+
+    digests: List[str] = Field(description="`sha256:<hex>` of each file")
+    #: the file's name for each digest (`{digest: "nord.png"}`): the stamp is
+    #: written `nord.png.stamp.json`. Without it, the digest's hex.
+    names: Dict[str, str] = Field(default_factory=dict)
+
+
+async def post_room_stamps(room_id: str, request: Request, wanted: StampsWanted):
+    """Many files' stamps → one zip, named as dtcstamp names them beside a file.
+
+    For each digest: `<name>.stamp.json` (the most recently deposited) and
+    `<name>.stamp.json.also-<h8>` for the others, each byte for byte. A digest
+    this node keeps no stamp for is left out and counted in `X-Stamps-Absent`.
+    **Any** digest the caller may not read refuses the whole request, naming it:
+    in doubt, nothing leaves.
+    """
+    import io
+    import zipfile
+
+    from fastapi.responses import Response
+    from . import stamp_index
+
+    if not wanted.digests:
+        raise HTTPException(status_code=422, detail="`digests` is empty: nothing to give back")
+    if len(wanted.digests) > MAX_STAMPS_PER_ZIP:
+        raise HTTPException(
+            status_code=413,
+            detail=f"{len(wanted.digests)} digests: one zip carries up to "
+                   f"{MAX_STAMPS_PER_ZIP}; ask in pages")
+    names = {stamp_index.hex_of(k): v for k, v in (wanted.names or {}).items()}
+    digests: List[str] = []
+    for d in wanted.digests:
+        h = _ref_hex(d)
+        if h not in digests:
+            digests.append(h)
+    found = {d: stamp_index.rehydrate(d) for d in digests}
+    gated: List[str] = []
+    for d in digests:
+        for g in _gated_digests(found[d], d):
+            if g not in gated:
+                gated.append(g)
+    await _stamp_gate(room_id, gated, request)
+
+    buffer = io.BytesIO()
+    used: Dict[str, str] = {}
+    absent = 0
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for d in digests:
+            entries = found[d]
+            if not entries:
+                absent += 1
+                continue
+            main = _safe_asset_name(names.get(d), d) + stamp_index.STAMP_SUFFIX
+            for file_name, raw in stamp_index.sidecar_layout(
+                    main, [e["raw"] for e in entries]):
+                if file_name in used and used[file_name] != d:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"two files would write {file_name!r} "
+                               f"(sha256:{used[file_name]} and sha256:{d}): give "
+                               f"them different names")
+                used[file_name] = d
+                zf.writestr(file_name, bytes(raw))
+    return Response(content=buffer.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition":
+                             f'attachment; filename="{room_id}-stamps.zip"',
+                             "X-Stamps-Absent": str(absent)})
 
 
 def dtc_profile() -> Dict[str, Any]:
@@ -852,7 +1162,28 @@ def mount(token_router: APIRouter) -> None:
     token_router.add_api_route(
         "/rooms/{room_id}/objects/{sha}/stamp", post_object_stamp, methods=["POST"],
         response_model=StampBound, tags=["assets"],
-        summary="Bind an already-emitted stamp to the object it speaks for")
+        summary="Dissolve an already-emitted stamp into the node's index, byte for byte")
+    token_router.add_api_route(
+        "/rooms/{room_id}/objects/{sha}/stamp", get_object_stamp, methods=["GET"],
+        tags=["assets"], response_class=Response,
+        responses={200: {"description": "the stamp, byte for byte as deposited",
+                         "content": {"application/json": {}}},
+                   300: {"description": "several stamps: the list, each with its address and its name beside the file"},
+                   404: {"description": "this node keeps no stamp for these bytes"}},
+        summary="The stamp of a file, byte for byte (several: the list)")
+    token_router.add_api_route(
+        "/rooms/{room_id}/objects/{sha}/stamp/{stamp}", get_object_stamp_one,
+        methods=["GET"], tags=["assets"],
+        response_class=Response,
+        responses={200: {"description": "the stamp, byte for byte as deposited",
+                         "content": {"application/json": {}}}},
+        summary="One of the stamps of a file, by its own sha256")
+    token_router.add_api_route(
+        "/rooms/{room_id}/stamps", post_room_stamps, methods=["POST"],
+        tags=["assets"], response_class=Response,
+        responses={200: {"description": "a zip of `.stamp.json` (and `.also-<h8>`)",
+                         "content": {"application/zip": {}}}},
+        summary="The stamps of many files, in one zip, named as beside the file")
     token_router.add_api_route(
         "/rooms/{room_id}/objects/{sha}/dtc", get_object_story, methods=["GET"],
         response_model=ObjectStory, tags=["assets"],

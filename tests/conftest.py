@@ -241,3 +241,18 @@ def _il_contatore_del_blocco_riparte(monkeypatch):
     except Exception:  # noqa: BLE001
         pass
     yield
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# L'INDICE DEI TIMBRI — uno nuovo, in memoria, a ogni prova
+# ══════════════════════════════════════════════════════════════════════════
+#
+# `app/stamp_index.py` si costruisce al primo uso dall'ambiente: con
+# `EM_DOCUMENTS_*` nell'ambiente di chi lancia le prove sarebbe il Postgres
+# vivo. Qui non succede mai: ogni prova ne ha uno suo, in memoria, e le prove
+# che vogliono Postgres usano il database di prova (`documents_dsn`).
+@_pytest.fixture(autouse=True)
+def _un_indice_dei_timbri_suo(monkeypatch):
+    from app import stamp_index as _si
+    monkeypatch.setattr(_si, "INDEX", _si.InMemoryStampIndex())
+    yield

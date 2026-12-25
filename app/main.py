@@ -2938,7 +2938,7 @@ class CorpusAct(BaseModel):
     to learn two shapes.
     """
 
-    act: str = Field(description="acquisition | derivation | attribution")
+    act: str = Field(description="resource | acquisition | derivation | attribution | description")
     #: acquisition: the files (ids **or** digests) and how the lot is described
     resources: Optional[List[str]] = None
     acquisition_id: Optional[str] = None
@@ -2968,6 +2968,9 @@ class CorpusAct(BaseModel):
     embargo: Optional[str] = None
     reason: Optional[str] = None
     at: Optional[str] = None
+    #: description (25 Dec 2026): the words a file is searched by — `name` is
+    #: its title, this its description. One entry per digest, on the resource.
+    description: Optional[str] = None
 
 
 class CorpusAppendOut(BaseModel):
@@ -3100,8 +3103,8 @@ def corpus_neighbourhood(
 
 
 @v1.post("/corpus/append", summary="One documentation act on the node's corpus", response_model=CorpusAppendOut, tags=["corpus"])
-def append_corpus(request: Request,
-                  act: CorpusAct = Body(...)) -> CorpusAppendOut:
+async def append_corpus(request: Request,
+                        act: CorpusAct = Body(...)) -> CorpusAppendOut:
     """Perform one documentation act on the resident corpus.
 
     **Who may**: any authenticated caller (the router's dependency). The corpus
@@ -3111,10 +3114,21 @@ def append_corpus(request: Request,
     else's name. A finer rule (a role over the register) is a decision about
     curation, not a line of code, and it is not invented here.
 
+    **…except `description`** (E.D., 25 Dec 2026), which changes the words
+    every room reads for one file: editor or above in the file's HOME room,
+    whoever brought the bytes in, or one of its declared authors — the gates
+    that already exist (`asset_homes`, the register's authors,
+    `_role_without_bootstrap`), and nobody else. The text before is kept,
+    with who changed it and when.
+
     Idempotent, like the acts themselves: the same acquisition twice is one lot,
     and a client that retries after a timeout does not double anything.
     """
+    from starlette.concurrency import run_in_threadpool
+
     who = _caller(request)
+    if str(act.act).strip().lower() == "description":
+        await _may_describe(str(act.checksum or ""), who, request)
     # A RESIDENT file is one this instance HOLDS. Checking it here is what makes
     # the register a description of the store rather than of somebody's intention:
     # a digest nobody uploaded would sit in the corpus carrying a licence for
@@ -3134,16 +3148,64 @@ def append_corpus(request: Request,
                     detail=f"no asset {ref} in this instance's store: register a "
                            f"file after uploading it (or declare it "
                            f"`residency: reference` if the bytes live elsewhere)")
+    payload = act.model_dump(exclude_none=True)
+    payload.pop("only_if_empty", None)       # the server's flag, never a caller's
     try:
-        report, version = RESIDENT.append(act.act,
-                                         act.model_dump(exclude_none=True),
-                                         author=who)
+        report, version = await run_in_threadpool(
+            RESIDENT.append, act.act, payload, author=who)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     except LookupError as exc:
         # the library's way of saying "that file is not in here"
         raise HTTPException(status_code=404, detail=str(exc)) from None
+    if str(act.act).strip().lower() == "description" and (report or {}).get("changed"):
+        from . import objects as objects_module
+        objects_module._note_words(str(act.checksum), report, who, via="act")
     return CorpusAppendOut(act=act.act, report=report, version=version, by=who)
+
+
+async def _may_describe(ref: str, who: Optional[str], request: Request) -> None:
+    """Who may change a file's words: editor+ in its home room, whoever brought
+    it, one of its authors. Dev mode has no identities and passes, as
+    everywhere. In doubt, no."""
+    if not asset_ref_valid(ref):
+        raise HTTPException(status_code=400,
+                            detail=f"not an asset reference: {ref!r} "
+                                   f"(expected 'sha256:<hex>')")
+    if not authenticator.settings.enforcing:
+        return
+    me = _identity_of(request)
+    if not me:
+        raise HTTPException(status_code=403,
+                            detail="changing a file's words takes an identity")
+    from . import asset_homes
+    try:
+        homes = asset_homes.ASSET_HOMES.homes(_digest_of(ref))
+        home = asset_homes.ASSET_HOMES.home(_digest_of(ref))
+    except Exception:  # noqa: BLE001 — a record that will not read grants nothing
+        homes, home = {}, None
+    if any(me in (people or []) for people in homes.values()):
+        return
+    try:
+        rights = RESIDENT.rights_for(_digest_of(ref)) or {}
+    except Exception:  # noqa: BLE001 — unread register: no author known
+        rights = {}
+    if me in {str(a.get("orcid") or "").strip() for a in rights.get("authors") or []}:
+        return
+    if home:
+        try:
+            role = await _role_without_bootstrap(home, me, request)
+        except Exception:  # noqa: BLE001 — a room that will not read grants nothing
+            role = None
+        if role is not None and role.can_write:
+            return
+    raise HTTPException(
+        status_code=403,
+        detail=("a file's title and description are changed by an editor (or "
+                "above) of the room it lives in"
+                + (f" ({home})" if home else "")
+                + ", by whoever brought it, or by one of its authors: the words "
+                  "are one for every room that reads them"))
 
 
 @v1.post("/corpus/merge", summary="Fold a project's file corpus into the node's corpus", response_model=CorpusAppendOut, tags=["corpus"])
