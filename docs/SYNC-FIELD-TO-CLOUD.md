@@ -301,6 +301,19 @@ automatic round (policy 1) switched by an operator with
 `PUT /v1/admin/sync/auto`. No register of transfers: the driver asks, sends
 the difference, and asks again.
 
+**Since 25 December 2026 the stamps travel too** (MICRO-DTC5). The stamp is
+no longer a bucket object (MICRO-DTC1 put it in an index), so the bytes lane
+no longer carries it: the corpus lane does, in a `stamps` section of its own
+beside the register — bytes in base64, never merged, filed on arrival through
+`stamp_index.dissolve` with the original deposits and `via: sync:<node>` — and
+**before the bytes**, since a stamp is the record of a file and may wait for
+it. The question (`/v1/sync/ask`) asks which stamps the peer holds, so only
+the missing ones (or the ones with a deposit the peer lacks) are sent. An
+older peer, which does not know the section, still receives files, register
+and room, and the report says how many stamps stayed home; from an older peer,
+the stamps it still sends as objects are taken from the bucket like the
+migration does.
+
 For this pair D1 is decided **documents**: shipping operations needs a cursor
 per peer, which is the register this design refuses. The graph is merged node
 by node with `s3dgraphy.crdt.merge_payloads` on the section dictionaries, so

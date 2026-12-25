@@ -6,6 +6,19 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il timbro viaggia col registro fra campo e centro** (MICRO-DTC5, E.D. 25
+  dic 2026, decisione 8 del primo studio). La corsia del corpus della
+  sincronizzazione (`POST /v1/sync/corpus`) porta una sezione `stamps` accanto
+  al registro: i byte del timbro in base64, digest, sha256, `covers`, i
+  depositi; e `words`, la storia delle parole voce per voce. Mai fusi: chi
+  riceve li passa a `stamp_index.dissolve` con `via: sync:<nodo>` e i depositi
+  d'origine. Partono prima dei byte, in una busta propria; la domanda
+  `POST /v1/sync/ask` chiede quali timbri il pari ha già (e con quali
+  depositi), così rifare la consegna non aggiunge niente. Verso un pari vecchio
+  i timbri restano a casa e il resoconto lo dice (`stamps.left_home`); da un
+  pari vecchio, i timbri che manda come oggetti si prendono dal bucket come fa
+  la migrazione (`stamp_index.dissolve_links`, che ora la migrazione usa).
+
 - **Permessi in Postgres, bucket privato per regola** (MICRO-DTC3, E.D. 25
   dic 2026, decisioni 2, 3, 4, 6, 7 del primo studio). Le ACL per stanza e le
   case degli asset passano in `room_acl` e `asset_home`, dietro le interfacce

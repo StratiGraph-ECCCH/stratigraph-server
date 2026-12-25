@@ -1618,6 +1618,15 @@ with a different word inside the envelope. The route sits outside `/admin`
 deliberately: the door *is* the signature, and putting it behind the operators
 as well would ask for two things from a caller who has one.
 
+Since 25 December 2026 (MICRO-DTC5) the same question can carry `stamps`
+(pairs `[digest, stamp_sha256]`) and `words` (digests): the answer then adds
+`stamps` — the ones kept here, each with the `[room, by]` of its deposits —
+and `words` — per digest, the keys of the history entries kept here. A stamp
+is sent only when it is missing there, or carries a deposit the peer has not
+heard of; delivering again adds nothing. An older node ignores the two keys
+and its answer has no `stamps`: the driver then keeps the stamps home, goes on
+with files, register and room, and says how many stayed (`stamps.left_home`).
+
 Replaying a signed envelope is not defended against, and the reason is worth
 saying: sending the same question twice returns the same answer about a
 possession the sender already knew. Nothing moves and nothing is learnt. The
@@ -1628,7 +1637,8 @@ carries content that verifies itself.
 
 `POST /v1/rooms/{room_id}/sync?peer=<name>` delivers a room to a peer now
 (trigger policy 2, by hand; for whoever manages the room, or an operator). It
-asks the peer what it holds, sends the difference **smallest file first**, then
+asks the peer what it holds, sends the stamps the peer lacks (the `stamps`
+part of the report), then the difference **smallest file first**, then
 the corpus section of those files, then the room's graph — and asks again, so
 `plan_after.to_send` is what the peer says is still missing, not what this
 node believes it sent. Run again after a failure, it resumes from the
@@ -1642,7 +1652,20 @@ The peer receives on three doors signed like `/v1/sync/ask`:
   answers `stored: false` and touches nothing.
 * `POST /v1/sync/corpus` — the corpus section with rights and provenance,
   merged like `POST /v1/corpus/merge`. The original attributor is kept
-  (measured: `tests/test_il_merge_non_riattribuisce.py`).
+  (measured: `tests/test_il_merge_non_riattribuisce.py`). The same door takes
+  the **stamps** (25 Dec 2026, MICRO-DTC5): a `stamps` section beside the
+  register — per stamp the bytes in base64, `digest`, `stamp_sha256`, `covers`
+  and its deposits (`room`, `by`, `at`, `via`) — with `words` (the history of
+  a resource's title and description, entry by entry) and `room`. An envelope
+  may carry the register, the stamps, or both; the driver sends the stamps in
+  an envelope of their own **before the bytes**. Stamps are never merged: each
+  goes to the index as it came, one deposit per original deposit, with
+  `via: sync:<node>`; a stamp whose object is not here yet is accepted and
+  waits. The whole section is checked first: a stamp that is not the sha256 it
+  declares, or that speaks of another digest, refuses the envelope (422) and
+  nothing is filed. A register still carrying `data.dtc_stamp` links (a peer
+  older than the stamp index) has those stamps taken from the bucket, like the
+  migration (`links` in the answer).
 * `POST /v1/sync/room` — the room's em.json container. **Refused (409) while it
   cites bytes this node lacks** that the sender did not declare `absent` (the
   *nowhere* family): bytes first is enforced here. A new room is born with its
