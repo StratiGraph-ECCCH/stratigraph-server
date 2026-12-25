@@ -42,7 +42,8 @@ import logging
 import hashlib
 import os
 import pathlib
-from typing import Any, Dict, List, Optional, Union
+import uuid
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from fastapi import APIRouter, Body, FastAPI, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -625,7 +626,7 @@ class Health(BaseModel):
     #: on `/v1/admin/health`. `ok` above stays true: the process is up, and a
     #: probe that restarted it for a broken document would repair nothing.
     room_reads: Dict[str, Any] = Field(
-        default_factory=lambda: {"state": "ok", "unreadable": 0})
+        default_factory=lambda: {"state": "ok", "unreadable": 0, "held_files": 0})
 
 
 #: This node's `.blend` safety archive: the opaque snapshots people deliberately
@@ -1166,7 +1167,10 @@ def _room_reads_health() -> Dict[str, Any]:
     """`/v1/health`'s line on the rooms that do not read: a state and a number,
     never a name (MICRO-DTC6)."""
     count = _room_faults().count()
-    return {"state": "degraded" if count else "ok", "unreadable": count}
+    # MICRO-RIP2: and how many files a repair keeps closed — a number, no names
+    held = len(_repair_book().held())
+    return {"state": "degraded" if count or held else "ok", "unreadable": count,
+            "held_files": held}
 
 
 def _conversations_health() -> Dict[str, Any]:
@@ -2885,6 +2889,10 @@ async def _rights_seen_anywhere(room_id: str, ref: str, request: Request,
     gate needs exactly that («whose participants may read these bytes», «did
     any of them publish it») — so it is collected here rather than walked twice.
     """
+    # MICRO-RIP2 · A FILE A REPAIR KEPT CLOSED stays closed, for everybody,
+    # until a person decides: the repair lost what said who may read it.
+    if _repair_book().is_held(_digest_of(ref)):
+        raise _repairing()
     first: Optional[Dict[str, Any]] = None
     checked: List[str] = []
     # `room_id` None (MICRO-DTC2, «my files»): no door was named — every room
@@ -9559,6 +9567,11 @@ class NodeHealthOut(BaseModel):
     #: Operator-scoped: `/v1/health` says only how many.
     room_faults: Dict[str, Any] = Field(
         default_factory=lambda: {"open": [], "history": []})
+    #: THE FILES A REPAIR KEEPS CLOSED (MICRO-RIP2), with their room, why and
+    #: since when — until a person decides (`POST /v1/rooms/{id}/repair/release`)
+    held_files: List[Dict[str, Any]] = Field(default_factory=list)
+    #: whether this node's s3Dgraphy has the repairer (`s3dgraphy.repair`)
+    repair_available: bool = False
 
 
 @v1.get("/admin/health", summary="The node's services, and how they are doing (operators)", response_model=NodeHealthOut, tags=["node"])
@@ -9582,13 +9595,16 @@ async def node_health_report(request: Request) -> NodeHealthOut:
     report = node_health(version=__version__, s3dgraphy=_s3dgraphy_version(),
                          asset_store=ASSET_STORE)
     faults = _room_faults()
-    if faults.count() and report.get("verdict") == "ok":
-        # a room that does not read is a node that answers, but not well
+    held = _repair_book().held()
+    if (faults.count() or held) and report.get("verdict") == "ok":
+        # a room that does not read is a node that answers, but not well — and
+        # so is one keeping files closed after a repair (MICRO-RIP2)
         report["verdict"] = "degraded"
     return NodeHealthOut(
         **report,
         entrances=[NodeEntrance(**face) for face in entrances(ho.public_base())],
-        room_faults={"open": faults.open_faults(), "history": faults.history()})
+        room_faults={"open": faults.open_faults(), "history": faults.history()},
+        held_files=held, repair_available=room_repair.repairer() is not None)
 
 
 class RestoreRevisionIn(BaseModel):
@@ -9698,6 +9714,312 @@ async def restore_room_revision(room_id: str, body: RestoreRevisionIn,
     return RestoreRevisionOut(room=room_id, restored_from=int(revision),
                               revision=(last[1] if last else None),
                               sha256=(last[2] if last else ""), reads=reads)
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# REPAIRING A ROOM (MICRO-RIP2) — the diagnosis, the preview, the gesture
+# ══════════════════════════════════════════════════════════════════════════
+#
+# The repairer is s3Dgraphy's (`s3dgraphy.repair`, MICRO-RIP1); the node says
+# where the room lives, proposes a way back and asks a person to confirm it.
+# See `app/room_repair.py`. Nothing here starts by itself, and nothing is
+# deleted: the repair is a NEW revision, the damaged one stays (in `documents`,
+# or copied aside for a directory).
+
+from . import room_repair
+
+#: The node's record of repairs, and of the files they keep closed (point 5).
+REPAIR_BOOK = room_repair.RepairBook.from_env()
+
+
+def _repair_book() -> "room_repair.RepairBook":
+    return REPAIR_BOOK
+
+
+async def _may_repair(room_id: str, request: Request) -> Tuple[Optional[str], str]:
+    """Who may diagnose and repair this room: the node's operator, or whoever
+    MANAGES it (admin, owner). Read from the grants, never from the document —
+    which is the thing that may not read. → (who, as)."""
+    principal = authenticator.require_token(request)
+    who = None if principal.get("em_dev_mode") else identity_of(principal)
+    if ops.is_operator(principal):
+        return who, "operator"
+    acl = load_acl(room_id)
+    role = acl.role_for(who, groups_of=groups().expander()) if who else None
+    if role is not None and role.can_manage:
+        return who, role.value
+    raise HTTPException(status_code=403, detail=(
+        "diagnosing and repairing a room is for the node's operator and for "
+        "whoever manages the room (its admins, its owner)"))
+
+
+def _repair_module_or_501():
+    if room_repair.repairer() is None:
+        raise HTTPException(status_code=501, detail=room_repair.unavailable_sentence())
+
+
+def _room_to_repair(room_id: str):
+    registry = rooms()
+    descriptor = registry.descriptor(room_id)
+    if descriptor.trashed_at:
+        raise HTTPException(status_code=410, detail=(
+            f"the room {room_id!r} is in this node's trash: restore it first"))
+    if descriptor.implicit and registry.peek(room_id) is None:
+        try:
+            there = registry.has_container(room_id)
+        except Exception:  # noqa: BLE001 — a store that does not answer at all
+            there = True
+        if not there:
+            raise HTTPException(status_code=404, detail=f"no room {room_id!r} here")
+    return registry
+
+
+async def _examine(room_id: str, *, method: Optional[str] = None,
+                   choices: Optional[Dict[str, str]] = None,
+                   at: Optional[str] = None) -> Dict[str, Any]:
+    registry = _room_to_repair(room_id)
+    try:
+        report = await asyncio.to_thread(room_repair.examine, registry, room_id,
+                                         method=method, choices=choices, at=at)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    book = _repair_book()
+    report["held"] = book.held(room_id)
+    report["repairs"] = book.repairs(room_id)[:10]
+    return report
+
+
+class RepairPreviewIn(BaseModel):
+    #: `live`, `replay` or `repair`; empty = the one the node recommends
+    method: Optional[str] = None
+    #: the repairer's choices, by fault key or code (`s3dgraphy.repair`)
+    choices: Dict[str, str] = Field(default_factory=dict)
+
+
+class RepairApplyIn(RepairPreviewIn):
+    #: the person names the room again — a gesture, not a click
+    confirm_room_id: str = ""
+    #: the basis the preview was made on (`basis` of the preview, as it came)
+    basis: Dict[str, Any] = Field(default_factory=dict)
+    #: the digest of the proposal the person saw (`proposal.sha256`)
+    sha256: str = ""
+
+
+class RepairReleaseIn(BaseModel):
+    confirm_room_id: str = ""
+    #: the files to open again; empty = every file this room's repairs hold
+    digests: Optional[List[str]] = None
+    #: why — kept in the book with who and when
+    note: str = ""
+
+
+_REPAIR_RESPONSES = {
+    403: {"description": "neither the node's operator nor a manager of the room"},
+    404: {"description": "no such room"},
+    501: {"description": "this node's s3Dgraphy has no repairer yet"},
+}
+
+
+@v1.get("/rooms/{room_id}/repair",
+        summary="Diagnose a room: its faults, the revisions that read, what a repair would save and lose",
+        tags=["rooms"], responses=_REPAIR_RESPONSES)
+async def diagnose_room(room_id: str, request: Request,
+                        method: Optional[str] = None) -> Dict[str, Any]:
+    """MICRO-RIP2 · point 1. For the node's operator and for whoever manages the
+    room. WRITES NOTHING.
+
+    The answer: the current document (revision, digest, whether the gate reads
+    it), the repairer's findings (`s3dgraphy.repair.diagnose`), the open fault
+    of the room if any, the earlier revisions and whether each reads, the
+    working copy in memory, the three ways back (`live`, `replay`, `repair`) each
+    with what it would save (`saved`: nodes and edges per graph), what it would
+    lose (`lost`, `remnants`), the files it would keep closed (`held`) or why it
+    is not available (`why_not`), the recommended one, the `proposal` (the
+    recommended or the asked `method`) and the `basis` a confirmation must
+    carry. Also the files this room's past repairs keep closed and its last
+    repairs."""
+    await _may_repair(room_id, request)
+    _repair_module_or_501()
+    return room_repair.public(await _examine(room_id, method=method))
+
+
+@v1.post("/rooms/{room_id}/repair/preview",
+         summary="Preview a repair of a room with a method and choices (writes nothing)",
+         tags=["rooms"], responses=_REPAIR_RESPONSES)
+async def preview_room_repair(room_id: str, body: RepairPreviewIn,
+                              request: Request) -> Dict[str, Any]:
+    """MICRO-RIP2 · point 2, the preview: the same answer as the diagnosis, for
+    the method and the repairer's choices asked. Nothing is written."""
+    await _may_repair(room_id, request)
+    _repair_module_or_501()
+    return room_repair.public(await _examine(room_id, method=body.method,
+                                             choices=body.choices))
+
+
+@v1.post("/rooms/{room_id}/repair/apply",
+         summary="Apply a previewed repair: a new revision, confirmed by a person",
+         tags=["rooms"],
+         responses={**_REPAIR_RESPONSES,
+                    400: {"description": "the room was not named again"},
+                    409: {"description": "the room changed since the preview, or "
+                                         "the proposal is not available"}})
+async def apply_room_repair(room_id: str, body: RepairApplyIn,
+                            request: Request) -> Dict[str, Any]:
+    """MICRO-RIP2 · points 2, 4, 5. A person confirms what they previewed.
+
+    * The confirmation carries the preview's `basis` and the proposal's
+      `sha256`: if the room changed meanwhile (another revision, an operation
+      in the working copy, somebody who opened it) or the proposal is not the
+      one that was seen, it is REFUSED (409) — preview again.
+    * The repaired document is written as a NEW revision; the damaged one stays
+      (in `documents`; for a directory, copied aside first, `damaged`).
+    * The working copy in memory is RETIRED: it no longer saves, and the people
+      in the room are told (`room_repaired`) and closed out (4409) — opening the
+      room again gives the repaired document, and their histories from before
+      the repair are not replayed onto it (the repair is a compaction point).
+    * Files whose rights the repair lost stay CLOSED until a person decides
+      (`held`, `POST …/repair/release`).
+    * Who, when, what: in the node's book of repairs (`GET /v1/admin/repairs`).
+    """
+    who, as_ = await _may_repair(room_id, request)
+    _repair_module_or_501()
+    if body.confirm_room_id != room_id:
+        raise HTTPException(status_code=400, detail=(
+            f"confirm the room by name: send confirm_room_id={room_id!r}. "
+            f"Replacing the document of somebody's study is a gesture, not a click."))
+    if not body.basis or not body.sha256:
+        raise HTTPException(status_code=400, detail=(
+            "a repair is confirmed against its preview: send the preview's "
+            "`basis` and the proposal's `sha256`"))
+    registry = _room_to_repair(room_id)
+    live = registry.peek(room_id)
+    lock = live.lock if live is not None else contextlib.nullcontext()
+    async with lock:
+        report = await _examine(room_id, method=body.method, choices=body.choices,
+                                at=str(body.basis.get("at") or "") or None)
+        if not room_repair.same_basis(report["basis"], body.basis):
+            raise HTTPException(status_code=409, detail=(
+                "the room changed since the preview (another revision, an "
+                "operation in the working copy, or somebody opened it): preview "
+                "again and confirm what you see then"))
+        proposal = report.get("proposal") or {}
+        if not proposal.get("available"):
+            raise HTTPException(status_code=409, detail=(
+                f"the method {proposal.get('method') or body.method!r} is not "
+                f"available: {proposal.get('why_not') or 'nothing to propose'}"))
+        if proposal.get("sha256") != body.sha256:
+            raise HTTPException(status_code=409, detail=(
+                "the proposal is no longer the one previewed: preview again"))
+        document = proposal["_document"]
+        store = registry.store
+        ref = report["container"]
+        at = report["basis"]["at"]
+        blob, _rev, _sha = await asyncio.to_thread(room_repair.current_bytes, store, ref)
+        damaged_copy = await asyncio.to_thread(room_repair.keep_damaged, store, ref,
+                                               blob, at)
+        await asyncio.to_thread(store.put, ref, document)
+        last = None
+        raw_at = getattr(store, "raw_at", None)
+        if callable(raw_at):
+            last = await asyncio.to_thread(raw_at, ref, None)
+        revision = last[1] if last else None
+        written_sha = last[2] if last else room_repair.sha256(
+            room_repair.serialise(document))
+        # ── the room alive (point 4): the old copy no longer saves ───────────
+        retired_members = 0
+        if live is not None:
+            live.retired = {"at": at, "by": who, "revision": revision,
+                            "method": proposal["method"]}
+            retired_members = len(live.members)
+            live.unsaved = 0
+        _ws.KEEPER.forget(room_id)
+        _ws.WATCHER.forget(room_id)
+        registry.forget(room_id)
+        registry.repaired_upto[room_id] = at
+        from .oplog import journal_for
+        journal = journal_for(store, room_id)
+        if journal is not None:
+            try:
+                journal.mark_compacted(at, at=at)
+            except Exception as exc:  # noqa: BLE001 — said, the write is done
+                logging.getLogger("stratigraph.rooms").warning(
+                    "room %r: could not mark the repair in its log: %s", room_id, exc)
+    DIGEST_INDEX.forget(room_id)
+    # the people in the old copy are told, and closed out
+    if live is not None:
+        for socket in list(live.sockets.values()):
+            await _ws.say_repaired(socket, live)
+    # the room reads again?
+    reads = False
+    try:
+        room = await registry.find(room_id)
+        if room is not None:
+            from .rooms import _gate_reads
+            _gate_reads(room.document)
+            registry.faults.read(room_id)
+            reads = True
+    except Exception as exc:  # noqa: BLE001 — said, not raised: the write is done
+        registry.faults.failed(room_id, exc, origin="document")
+    entry = {
+        "id": uuid.uuid4().hex[:12], "room": room_id, "at": at,
+        "by": who, "as": as_, "method": proposal["method"],
+        "from": {"revision": report["current"]["revision"],
+                 "sha256": report["current"]["sha256"]},
+        "to": {"revision": revision, "sha256": written_sha},
+        "reference_revision": report.get("reference_revision"),
+        "damaged_copy": damaged_copy,
+        "actions": proposal.get("actions") or [],
+        "lost": proposal.get("lost") or [],
+        "remnants": len(proposal.get("remnants") or []),
+        "notes": proposal.get("notes") or [],
+        "held": [h["digest"] for h in proposal.get("held") or []],
+        "retired_members": retired_members,
+        "reads": reads,
+    }
+    _repair_book().record(entry, proposal.get("held") or [])
+    logging.getLogger("stratigraph.rooms").warning(
+        "room %r repaired by %s (%s), method %s: revision %s → %s, %d lost, "
+        "%d file(s) kept closed", room_id, who or "dev", as_, proposal["method"],
+        report["current"]["revision"], revision, len(entry["lost"]),
+        len(entry["held"]))
+    return {**entry, "held": proposal.get("held") or []}
+
+
+@v1.post("/rooms/{room_id}/repair/release",
+         summary="Open again files a repair kept closed (a person decides)",
+         tags=["rooms"],
+         responses={403: _REPAIR_RESPONSES[403],
+                    400: {"description": "the room was not named again"}})
+async def release_held_files(room_id: str, body: RepairReleaseIn,
+                             request: Request) -> Dict[str, Any]:
+    """MICRO-RIP2 · point 5. The files a repair kept closed open again when a
+    person decides — the operator or a manager of the room, naming the room
+    again. Who, when and why stay in the book."""
+    who, as_ = await _may_repair(room_id, request)
+    if body.confirm_room_id != room_id:
+        raise HTTPException(status_code=400, detail=(
+            f"confirm the room by name: send confirm_room_id={room_id!r}"))
+    released = _repair_book().release(room_id, body.digests, by=who, note=body.note)
+    logging.getLogger("stratigraph.rooms").warning(
+        "room %r: %d file(s) kept closed by a repair opened again by %s (%s)",
+        room_id, len(released), who or "dev", as_)
+    return {"room": room_id, "released": released,
+            "still_held": [h["digest"] for h in _repair_book().held(room_id)]}
+
+
+@v1.get("/admin/repairs", summary="The repairs of this node's rooms, and the files they keep closed (operators)",
+        tags=["node"])
+async def node_repairs(request: Request) -> Dict[str, Any]:
+    """MICRO-RIP2 · point 5: the operator sees every file a repair keeps
+    closed, every repair (who, when, which method, from which revision to
+    which, what was lost) and every decision to open files again."""
+    _require_operator(request)
+    book = _repair_book()
+    return {"available": room_repair.repairer() is not None,
+            "unavailable": ("" if room_repair.repairer() is not None
+                            else room_repair.unavailable_sentence()),
+            "book": book.describe(), "held": book.held(),
+            "repairs": book.repairs(), "releases": book.releases()}
 
 
 def _s3dgraphy_version() -> Optional[str]:

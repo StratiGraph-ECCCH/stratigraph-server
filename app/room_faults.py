@@ -119,6 +119,7 @@ class RoomFaults:
                          "last_readable_revision": None, "what_to_do": ""}
                 self._open[room_id] = fault
             self._describe(fault)
+            self._point_to_the_repair(fault)
             self._opened(fault)
         except Exception:  # noqa: BLE001 — never louder than the fault itself
             log.exception("room %r: could not record its fault", room_id)
@@ -192,6 +193,19 @@ class RoomFaults:
                 "This store keeps no history of the room: repair or replace its "
                 "document file from a backup (or check that the store is "
                 "reachable), then ask for a file again.")
+
+    def _point_to_the_repair(self, fault: Dict[str, Any]) -> None:
+        """MICRO-RIP2: the warning leads to the diagnosis and the repair, when
+        this node's s3Dgraphy has the repairer."""
+        try:
+            from .room_repair import repairer
+            if repairer() is None:
+                return
+        except Exception:  # noqa: BLE001
+            return
+        fault["what_to_do"] = (fault["what_to_do"] + " " if fault["what_to_do"] else "") + (
+            f"Or diagnose and repair it: GET /v1/rooms/{fault['room']}/repair "
+            f"(the operator's page, Node Health, proposes it).")
 
     def _opened(self, fault: Dict[str, Any]) -> None:
         """The one place a new fault is announced. Today: the log, at ERROR."""
