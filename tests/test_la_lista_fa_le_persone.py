@@ -10,8 +10,8 @@ from app.people import InMemoryPeopleStore, People, Person
 
 LIST = """
 accredited:
-  - orcid: 0000-0002-1825-0097
-    name: Dev User
+  - orcid: 0000-0000-0000-001X
+    name: Test editor A
     profile: super
   - orcid: 0000-0003-1111-1112
     name: Editor Uno
@@ -43,14 +43,14 @@ def test_applying_makes_people_profiles_and_teams_and_removes_nothing():
         "restauro", "Restauro", ["0000-0001-5109-3700"]))
     said = apply(accredited.parse(LIST), people, groups)
     everyone = people.all()
-    assert everyone["0000-0002-1825-0097"].profile == "super"
+    assert everyone["0000-0000-0000-001X"].profile == "super"
     assert everyone["0000-0003-1111-1112"].profile == "creator"
     # senza `profile:` resta quello della console
     assert everyone["0000-0003-2222-2221"].profile == "creator"
     assert everyone["0000-0003-2222-2221"].name == "Editor Due"
     team = groups.get(team_id("Squadra Templu Mare"))
     assert team.members == ["0000-0003-1111-1112", "0000-0003-2222-2221"]
-    assert team.owner == "0000-0002-1825-0097"
+    assert team.owner == "0000-0000-0000-001X"
     # la squadra che c'era tiene chi c'era
     assert groups.get("restauro").members == ["0000-0001-5109-3700", "0000-0003-1111-1112"]
     assert said["people_added"] == 2 and said["teams_added"] == 1

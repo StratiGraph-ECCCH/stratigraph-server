@@ -34,7 +34,7 @@ Giulia is `dev` (iD `0000-0002-1825-0097`, the iD ORCID itself uses in its
 documentation), Tommaso is `editor2` (`0000-0003-2222-2221`), Hanna is
 `outsider` (`0000-0003-3333-3330`). The two last iDs have a valid check digit
 and belong to nobody. That is why, in the answers below, the `name` the token
-carries is the realm's (`Dev User`, `Editor Due`, `Outsider Nessuno`) and not
+carries is the realm's (`Test editor A`, `Editor Due`, `Outsider Nessuno`) and not
 theirs: the node shows the name the identity provider gives it.
 
 `$NODE` is `https://em.localhost:8443/em`; `$GIULIA`, `$TOMMASO` and `$HANNA`
@@ -110,7 +110,7 @@ curl -s -H "Authorization: Bearer $GIULIA" $NODE/v1/whoami
 ```
 
 ```json
-{"orcid": "0000-0002-1825-0097", "name": "Dev User", "enforcing": true,
+{"orcid": "0000-0000-0000-001X", "name": "Test editor A", "enforcing": true,
  "auth_mode": "node_password", "attested_by": "em.localhost:8443",
  "accredited": true, "profile": "super", "may_create": true}
 ```

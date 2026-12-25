@@ -26,7 +26,7 @@ anything else with the line number — a list of who may enter must not be read
 «more or less»::
 
     accredited:
-      - orcid: 0000-0002-1825-0097
+      - orcid: 0000-0000-0000-001X
         name: Josiah Carberry
 
 Every iD is checked with its ISO 7064 11,2 check digit: a mistyped iD is a

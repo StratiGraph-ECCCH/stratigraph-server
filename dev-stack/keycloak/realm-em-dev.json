@@ -399,12 +399,12 @@
       "username": "dev",
       "enabled": true,
       "emailVerified": true,
-      "firstName": "Dev",
+      "firstName": "Test editor A",
       "lastName": "User",
       "email": "dev@em.local",
       "attributes": {
         "orcid": [
-          "0000-0002-1825-0097"
+          "0000-0000-0000-001X"
         ]
       },
       "credentials": [

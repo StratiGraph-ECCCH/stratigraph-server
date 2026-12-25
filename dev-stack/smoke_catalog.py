@@ -191,7 +191,7 @@ def main() -> int:
     try:
         public_doc = build_study(
             "sarmizegetusa-2026", "Sarmizegetusa 2026", "Emanuel Demetrescu",
-            "0000-0002-1825-0097", "CC-BY-4.0", "public",
+            "0000-0002-5065-7970", "CC-BY-4.0", "public",
             ("hdt_sarm", "Sarmizegetusa HDT", twin_iri),
             ("hc1_sarm", "Sarmizegetusa Regia"), ("US 1", "US 2"),
             (45.62, 23.31), remove_last=True)
@@ -218,7 +218,7 @@ def main() -> int:
     ok("…the card was DERIVED, not supplied",
        registered["public"]["card"]["license"] == "CC-BY-4.0"
        and registered["public"]["card"]["authors"][0]["orcid"]
-       == "0000-0002-1825-0097",
+       == "0000-0002-5065-7970",
        registered["public"]["card"]["license"])
     ok("…and the restricted one says restricted",
        registered["restricted"]["card"]["visibility"] == "restricted")

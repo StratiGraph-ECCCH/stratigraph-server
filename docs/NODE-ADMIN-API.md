@@ -300,7 +300,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
   "people": [
     {"orcid": "0000-0000-0000-0415", "name": "Prova Quarantuno", "profile": "creator",
      "verified": false, "test": true, "groups": []},
-    {"orcid": "0000-0002-1825-0097", "name": "Dev User", "profile": "super",
+    {"orcid": "0000-0000-0000-001X", "name": "Test editor A", "profile": "super",
      "verified": false, "test": false, "groups": []}
   ],
   "groups": [],
@@ -327,7 +327,7 @@ in (`refused`). Before the sending node was on the trust list:
   "people": [
     {"orcid": "0000-0000-0000-0415", "name": "Prova Quarantuno", "proposed": "creator",
      "current": "creator", "verified": false, "test": true, "groups": [], "refused": null},
-    {"orcid": "0000-0002-1825-0097", "name": "Dev User", "proposed": "super",
+    {"orcid": "0000-0000-0000-001X", "name": "Test editor A", "proposed": "super",
      "current": "super", "verified": false, "test": false, "groups": [], "refused": null}
   ],
   "groups": []

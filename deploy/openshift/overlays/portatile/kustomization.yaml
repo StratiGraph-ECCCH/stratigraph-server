@@ -39,7 +39,7 @@ patches:
       # (DEV_OPERATOR_ORCID): without an operator nobody can make an editor
       - op: replace
         path: /data/EM_OPERATORS
-        value: 0000-0002-1825-0097
+        value: 0000-0000-0000-001X
   - target:
       kind: Route
     patch: |-

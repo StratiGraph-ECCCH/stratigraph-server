@@ -50,9 +50,9 @@ def test_la_lista_si_legge_e_normalizza_l_iD():
     entries = acc.parse(
         "# commento\naccredited:\n"
         f"  - orcid: https://orcid.org/{A.lower()}\n    name: Persona A\n"
-        "  - orcid: '0000-0002-1825-0097'   \n    name: \"Dev User\"\n")
+        "  - orcid: '0000-0000-0000-001X'   \n    name: \"Test editor A\"\n")
     assert entries == [{"orcid": A, "name": "Persona A"},
-                       {"orcid": "0000-0002-1825-0097", "name": "Dev User"}]
+                       {"orcid": "0000-0000-0000-001X", "name": "Test editor A"}]
 
 
 @pytest.mark.parametrize("text,piece", [
@@ -71,7 +71,7 @@ def test_una_lista_scritta_male_e_rifiutata_con_la_ragione(text, piece):
 
 def test_la_lista_del_dev_stack_si_legge():
     ids = [e["orcid"] for e in acc.load(str(DEV / "accredited.yaml"))]
-    assert "0000-0002-1825-0097" in ids and B not in ids
+    assert "0000-0000-0000-001X" in ids and B not in ids
 
 
 def test_senza_lista_nessuno_e_accreditato_e_non_il_contrario(tmp_path):
@@ -402,10 +402,10 @@ def test_offline_password_due_voci_diverse_non_cambiano_niente(kc):
 
 @needs_tools
 def test_accredit_crea_aggiorna_e_non_raddoppia(kc, tmp_path):
-    kc.add("dev", "0000-0002-1825-0097")
+    kc.add("dev", "0000-0000-0000-001X")
     lista = tmp_path / "a.yaml"
     lista.write_text(f"accredited:\n  - orcid: {A}\n    name: Persona Accreditata\n"
-                     "  - orcid: 0000-0002-1825-0097\n    name: Dev User\n",
+                     "  - orcid: 0000-0000-0000-001X\n    name: Test editor A\n",
                      encoding="utf-8")
     first = _run("accredit.sh", str(lista), kc=kc)
     assert first.returncode == 0, first.stderr

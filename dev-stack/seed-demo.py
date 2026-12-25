@@ -312,7 +312,7 @@ def main() -> int:
             "code": "PORTICO-2026",
             "doc": build_study(
                 graph_id="portico-2026", title="Portico · campagna 2026",
-                author="Emanuel Demetrescu", orcid="0000-0002-1825-0097",
+                author="Emanuel Demetrescu", orcid="0000-0002-5065-7970",
                 units=[("US1", "US 1 · muro",
                         "Muro in opus mixtum, due filari conservati."),
                        ("US2", "US 2 · soglia",

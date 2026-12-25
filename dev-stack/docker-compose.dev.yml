@@ -864,7 +864,7 @@ services:
       # provenance of every study on the instance, so it is a CURATION read and
       # off by default. Here the dev user is the curator, which is what lets
       # `smoke_corpus_resident.py` measure the whole read as well as the slice.
-      EM_CORPUS_CURATORS: "${DEV_CURATOR_ORCID:-0000-0002-1825-0097}"
+      EM_CORPUS_CURATORS: "${DEV_CURATOR_ORCID:-0000-0000-0000-001X}"
       # …and who looks after the NODE, which is a different job from owning a
       # room in it: the node console (`/admin`) and the cross-room API are behind
       # this capability, and an owner cannot grant it to themselves (there is no
@@ -872,7 +872,7 @@ services:
       # default identity, so a laptop stack has one of each without a realm edit.
       # In a real deployment prefer the realm role: EM_OPERATOR_ROLE (default
       # `em-operator`), granted in Keycloak by whoever administers the realm.
-      EM_OPERATORS: "${DEV_OPERATOR_ORCID:-0000-0002-1825-0097}"
+      EM_OPERATORS: "${DEV_OPERATOR_ORCID:-0000-0000-0000-001X}"
       # --- the people of the node (30 Oct 2026, app/people.py) --------------
       # Who may CREATE rooms and groups: `editors` (a person starts as a user and
       # is given the node editor profile in the console) or `anyone`.

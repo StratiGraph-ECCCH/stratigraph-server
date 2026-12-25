@@ -15,9 +15,11 @@
 # DEV STACK: test iDs only, none of them a real person. On a real node this file
 # is the manager's, and it holds no secret (an iD and a name are public).
 accredited:
-  # the seeded `dev` user's iD (ORCID's own documentation iD, Josiah Carberry)
-  - orcid: 0000-0002-1825-0097
-    name: Dev User
+  # the seeded `dev` user. «Test editor A», an iD of the reserved block that
+  # ORCID does not issue: a test identity names itself as one, and points at
+  # nobody — not even at ORCID's documentation person (E.D., 25 Dec 2026)
+  - orcid: 0000-0000-0000-001X
+    name: Test editor A
     profile: super
   # the two editors of the room-signature proofs (realm users editor, editor2)
   - orcid: 0000-0003-1111-1112
