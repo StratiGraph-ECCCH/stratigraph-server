@@ -160,7 +160,7 @@ def build(package_path: str) -> dict:
     return {
         "about": "MICRO-PT110 · the common fixture of the training's contract (tools/training_contract.py): the same answers from EMStudio's bridge (/training/…) and the StratiGraph node (/v1/training/…). No sealed solution is written here.",
         "engine": T.ENGINE_VERSION,
-        "package": {"id": PATH_ID, "sha256": sha, "bytes": len(raw), "release": "training-2026-12-23"},
+        "package": {"id": PATH_ID, "sha256": sha, "bytes": len(raw), "release": "training-2026-12-25"},
         "cases": cases,
     }
 

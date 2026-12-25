@@ -41,6 +41,12 @@ VENDOR = Path(scorta.__file__).resolve().parent / "vendor"
 SEED = VENDOR / "scorta" / "seed"
 PKG = (SEED / "training" / "vr2dch-2027.emtraining").read_bytes()
 PKG_SHA = hashlib.sha256(PKG).hexdigest()
+#: la release del pacchetto nel seme, LETTA dal seme: scriverla a mano qui
+#: significava rompere questa prova a ogni pubblicazione di em-training (è
+#: successo il 25 dicembre, passando da training-2026-12-23 alla -25)
+PKG_RELEASE = json.loads(
+    (SEED / "training" / "catalogo.json").read_text(encoding="utf-8")
+)["paths"][0]["release"]
 VOC = SEED / "vocabularies" / "iccd-ra-materia-2018-09.emvocab.zip"
 ANNA = "0000-0002-1825-0097"
 
@@ -247,7 +253,7 @@ def test_a_sha256_that_does_not_match_leaves_the_old_copy_standing(node, net):
     rep = node.post("/v1/admin/scorta/update", json={"id": "training:vr2dch-2027"}).json()
     hole = _missing(rep, "training:vr2dch-2027")
     assert hole["code"] == "sha256_mismatch" and "old copy stays" in hole["why"]
-    assert hole["keeps"] == "release training-2026-12-23"
+    assert hole["keeps"] == f"release {PKG_RELEASE}"
     # the old copy is served, and the newer one online is said
     assert node.get("/v1/training/vr2dch-2027.emtraining").content == PKG
     (p,) = node.get("/v1/training/catalog").json()["paths"]
