@@ -3,8 +3,10 @@
 Decided by E.D. on 15 December 2026 (NIGHT MCP4), on the five-decision rationale
 of that morning: a **sample** is a `SampleNode` (crmsci:S13) tied by
 `sampled_from` to a unit, a cut or a find, never to a virtual one; a **single
-find** is an SF (or RSF) of its unit; a **bag** is not a node at all — it is
-counts by container, class and part on the unit it documents.
+find** is an SF (or RSF) of its unit. The **bag** was first counts on the
+unit; since 23 December 2026 (s3Dgraphy, «il sacchetto diventa un nodo») it is
+a `FindsBagNode` `collected_from` its unit, holding its counts by class and
+part, and a piece taken out of it is `taken_out_of` the bag.
 
 **The shape of what gets written is s3Dgraphy's, not this server's.**
 `s3dgraphy.sampling` already renders A31–A42 as operations on a graph:
@@ -68,8 +70,19 @@ def working_copy(nodes: Dict[str, Dict[str, Any]], edges: List[Dict[str, Any]],
     from s3dgraphy import api as em
 
     keep: Set[str] = set(wanted)
+    # THE BAGS OF A NAMED UNIT COME WITH IT. Since the bag became a node
+    # (s3Dgraphy, E.D. 23 Dec 2026) its counts live on the bag, not on the
+    # unit: a copy without the bags would let the library make again a bag
+    # that is already written — an `add_node` of a node the room has — and a
+    # count that changes would not read as a change (a proposal that should be
+    # delicate would pass as normal).
     for edge in edges:
-        if _is_property_edge(edge) and str(edge.get("source") or "") in wanted:
+        if (str(edge.get("edge_type") or edge.get("type") or "") == "collected_from"
+                and str(edge.get("target") or "") in wanted):
+            keep.add(str(edge.get("source") or ""))
+    owners = set(keep)
+    for edge in edges:
+        if _is_property_edge(edge) and str(edge.get("source") or "") in owners:
             keep.add(str(edge.get("target") or ""))
     taken = [dict(nodes[nid]) for nid in keep if nid in nodes]
     inside = {str(n.get("id")) for n in taken}
@@ -149,7 +162,7 @@ def write_with(library_call: Callable[[Any], Any], nodes: Dict[str, Dict[str, An
 # They read as the phrasebook says them (A31–A42), and each one is a thin wrap
 # around the library function that already knows the shape. The only one with
 # code of its own is the find that was never in a bag: the library's
-# `find_out_of_bag` writes `from_container` by definition, and a find nobody
+# `find_out_of_bag` ties the find to a bag by definition, and a find nobody
 # took out of a bag has no bag to declare — so that case builds the node from
 # the library's OWN classes instead, and the edge with the id convention the
 # whole ecosystem uses (`source__type__target`).
