@@ -1026,6 +1026,23 @@ class RoomInTrash(Exception):
         self.trashed_at = trashed_at
 
 
+class RoomUnreadable(Exception):
+    """A room whose document will not open (MICRO-DTC8, point 3): the store
+    raised, or the bytes are not a document. Raised by `RoomRegistry.get` IN
+    PLACE of the store's own exception (which stays as `__cause__`), so that the
+    door can say it in a way a client RECOGNISES — distinct from the network
+    (the socket drops, 1006/1011) and from permissions (4401/4403, 401/403):
+    the socket sends `room_unreadable` and closes with 4503, the HTTP routes
+    answer 503 with `X-EM-Room-Unreadable: true`. Whoever may repair it (the
+    node's operator, a manager of the room) is told so, and where."""
+
+    def __init__(self, room_id: str, cause: BaseException):
+        super().__init__(f"the room {room_id!r} does not open: "
+                         f"{type(cause).__name__}")
+        self.room_id = room_id
+        self.cause = cause
+
+
 #: A room with no descriptor is not an error: every room that existed before this
 #: record did is exactly that, and it must keep working. `implicit()` is what it
 #: means — one container, named after the room, nothing declared.
@@ -1402,7 +1419,8 @@ class RoomRegistry:
                 # nothing kept: the next read asks the store again, and the
                 # first one that works closes the fault (MICRO-DTC6)
                 self.faults.failed(room_id, exc, origin="store")
-                raise
+                # …and the door can say it (MICRO-DTC8, point 3)
+                raise RoomUnreadable(room_id, exc) from exc
             # IL REGISTRO ACCOMPAGNA IL DOCUMENTO: sta accanto agli snapshot, e
             # non c'è quando lo store è in memoria (vedi `oplog.journal_for`).
             room = Room(room_id, document, journal=journal_for(self.store, room_id))

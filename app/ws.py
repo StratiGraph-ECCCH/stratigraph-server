@@ -32,7 +32,7 @@ import json
 import logging
 import time
 import uuid
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
@@ -45,7 +45,7 @@ from . import keeping
 from . import holds as holds_module
 from . import numbers as numbers_module
 from . import presence
-from .rooms import RoomInTrash, RoomRegistry, now_iso
+from .rooms import RoomInTrash, RoomRegistry, RoomUnreadable, now_iso
 from .store import store_from_env
 from .wire import WIRE, WireError, envelope, read
 
@@ -549,6 +549,12 @@ async def room_socket(websocket: WebSocket, room_id: str,
         await websocket.close(code=4410, reason=(
             f"room in the trash since {exc.trashed_at}")[:120])
         return
+    except RoomUnreadable:
+        # MICRO-DTC8, punto 3 · la stanza non si apre: un segnale suo, che non
+        # è né la rete né i permessi — a chi ne ha diritto (le concessioni, non
+        # il documento, che è proprio ciò che non si legge)
+        await _say_unreadable(websocket, room_id, author, claims)
+        return
 
     # ── the door ────────────────────────────────────────────────────────────
     # Authentication said WHO; this says WHETHER, and they are different
@@ -587,6 +593,11 @@ async def room_socket(websocket: WebSocket, room_id: str,
                             # broken app rather than as a room you may only read.
                             "role": role.value,
                             "can_write": role.can_write,
+                            # MICRO-DTC8, punto 3 · la stanza si apre, ma ha un
+                            # guasto aperto (un documento che il cancello non
+                            # legge, o diritti che non si leggono): detto alla
+                            # porta, con chi può ripararla. None quando non c'è.
+                            "room_fault": _fault_at_the_door(room_id, author, claims),
                             # P4.3 · the compaction point this room has passed.
                             # A client whose own base is OLDER than this cannot
                             # safely replay its history — what it would re-assert
@@ -1368,6 +1379,81 @@ def replay_onto_scratch(room_id: str, document: Dict[str, Any], rows: list
                     f"{body.get('op')} {body.get('id') or body.get('node_id') or ''}: "
                     f"{outcome.get('reason', '')}".strip())
     return room.document, applied, refused, refusals
+
+
+#: MICRO-DTC8, point 3 · the close code of a room whose document does not
+#: open: as the HTTP 503 the routes answer. Distinct from the network (1006,
+#: 1011) and from permissions (4401, 4403): a client offers a repair to whoever
+#: may make it (`may_repair` in the frame before it).
+UNREADABLE_CLOSE = 4503
+
+UNREADABLE_SENTENCE = (
+    "This room does not open: its document will not read, and it needs a repair. "
+    "Nothing has been lost from the node's records of it. — Questa stanza non si "
+    "apre: il suo documento non si legge e va riparato.")
+
+
+def may_repair(room_id: str, author: Optional[str], claims: Dict[str, Any]
+               ) -> Tuple[bool, bool]:
+    """(is a member or the operator, may repair) — from the grants and the
+    node's operators, never from the document."""
+    if claims.get("em_dev_mode"):
+        return True, True
+    from . import operators as ops
+    try:
+        if ops.is_operator(claims):
+            return True, True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        role = load_acl(room_id).role_for(author, groups_of=groups().expander()) \
+            if author else None
+    except Exception:  # noqa: BLE001 — the grants do not read: no promise
+        return False, False
+    return role is not None, bool(role is not None and role.can_manage)
+
+
+def unreadable_frame(room_id: str, repairer: bool) -> Dict[str, Any]:
+    return envelope("room_unreadable", {
+        "room": room_id, "code": "room_unreadable", "detail": UNREADABLE_SENTENCE,
+        "may_repair": repairer,
+        "repair": f"/v1/rooms/{room_id}/repair" if repairer else None},
+        source="em-server")
+
+
+def _fault_at_the_door(room_id: str, author: Optional[str],
+                       claims: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    try:
+        faults = getattr(ROOMS, "faults", None)
+        if faults is None or not faults.is_open(room_id):
+            return None
+        origin = next((f["origin"] for f in faults.open_faults()
+                       if f["room"] == room_id), None)
+        if origin is None:
+            return None
+        repairer = may_repair(room_id, author, claims)[1]
+        return {"origin": origin, "may_repair": repairer,
+                "repair": f"/v1/rooms/{room_id}/repair" if repairer else None}
+    except Exception:  # noqa: BLE001 — a courtesy, never a condition of the join
+        return None
+
+
+async def _say_unreadable(websocket: WebSocket, room_id: str,
+                          author: Optional[str], claims: Dict[str, Any]) -> None:
+    member, repairer = may_repair(room_id, author, claims)
+    try:
+        if not member:
+            # a stranger hears what a stranger hears at any closed door
+            code = access.refusal_code(author)
+            await websocket.close(code=code, reason=(
+                "not a member of this room" if code == 4403
+                else "this room needs a signed-in member"))
+            return
+        await _send(websocket, unreadable_frame(room_id, repairer))
+        await websocket.close(code=UNREADABLE_CLOSE,
+                              reason="room does not open: it needs a repair")
+    except Exception:  # noqa: BLE001 — a socket already gone
+        pass
 
 
 #: MICRO-RIP2 · the close code of a working copy retired by a repair: the room

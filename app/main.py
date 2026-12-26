@@ -93,7 +93,7 @@ from . import oplog as oplog_module
 from . import reach as reach_module
 from . import conversation as chat
 from . import roomview
-from .rooms import RoomDescriptor, RoomGraphTaken, RoomInTrash
+from .rooms import RoomDescriptor, RoomGraphTaken, RoomInTrash, RoomUnreadable
 from . import trash as trash_module
 from . import vocabularies as vocabularies_module
 from .store import describe as snapshot_describe
@@ -389,6 +389,38 @@ async def _room_in_trash(_request: Request, exc: RoomInTrash):
         f"does not open. Its owner or the node's operator can take it back "
         f"(POST /v1/rooms/{exc.room_id}/restore) until "
         f"{trash_module.purge_after(exc.trashed_at)}.")})
+
+
+def room_unreadable_response(request: Request, room_id: str) -> JSONResponse:
+    """MICRO-DTC8, point 3 · a room whose document does not open, said so a
+    client RECOGNISES it: 503, `X-EM-Room-Unreadable: true`, `code:
+    room_unreadable` — distinct from the network and from 401/403. A member
+    learns whether they may repair it (`may_repair`, from the grants and the
+    node's operators, never from the document) and where; somebody with no
+    grant hears what they heard before: that the room cannot be told now."""
+    claims: Dict[str, Any] = {}
+    author = None
+    try:
+        claims = authenticator.require_token(request) or {}
+        author = None if claims.get("em_dev_mode") else identity_of(claims)
+    except Exception:  # noqa: BLE001 — no identity: a stranger
+        claims = {}
+    member, repairer = _ws.may_repair(room_id, author, claims)
+    if not member:
+        return JSONResponse(status_code=503, headers={"Retry-After": "300"}, content={
+            "detail": f"cannot tell whether the room {room_id!r} exists right "
+                      f"now: its store will not read"})
+    return JSONResponse(
+        status_code=503,
+        headers={"Retry-After": "300", "X-EM-Room-Unreadable": "true"},
+        content={"detail": _ws.UNREADABLE_SENTENCE, "code": "room_unreadable",
+                 "room": room_id, "may_repair": repairer,
+                 "repair": f"/v1/rooms/{room_id}/repair" if repairer else None})
+
+
+@app.exception_handler(RoomUnreadable)
+async def _room_unreadable(request: Request, exc: RoomUnreadable):
+    return room_unreadable_response(request, exc.room_id)
 
 
 @app.exception_handler(RoomGraphTaken)
@@ -2044,6 +2076,9 @@ async def _serve_asset(room_id: Optional[str], ref: str, request: Request) -> Re
     if room_id is not None:
         try:
             await _room_to_read(room_id)  # a room never created: 404, not opened
+        except RoomUnreadable:
+            # a FILE is asked: the sentence of DTC6, without the room's name
+            raise _repairing() from None
         except HTTPException as exc:
             if exc.status_code == 503:
                 raise _repairing() from None
@@ -2801,6 +2836,8 @@ async def _room_to_read(room_id: str):
     born by `POST /v1/rooms`, or by a session that writes."""
     try:
         room = await rooms().find(room_id)
+    except RoomUnreadable:
+        raise                  # said by its handler (MICRO-DTC8, point 3)
     except Exception as exc:  # noqa: BLE001 — fail-closed, as `_asset_rights`
         raise HTTPException(
             status_code=503,
