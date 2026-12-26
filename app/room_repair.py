@@ -810,6 +810,41 @@ class RepairBook:
                 self._save()
         return released
 
+    # ── the files a damaged embargo keeps closed (MICRO-DTC8, point 1) ─────
+
+    def hold_damage(self, room_id: str, fingerprint: str, digests: Iterable[str], *,
+                    why: str, at: Optional[str] = None,
+                    findings: Optional[List[Dict[str, Any]]] = None) -> Optional[int]:
+        """A read found pieces that carry rights and do not read: these files
+        stay closed until a person decides. → how many were closed, or None
+        when this damage (its `fingerprint`) was already met: what a person
+        decided on it then (`release`) is not undone by the next read."""
+        at = at or _now()
+        with self._lock:
+            seen = self._data.setdefault("damage", {}).setdefault(room_id, {})
+            if fingerprint in seen:
+                return None
+            wanted = sorted({_norm(d) for d in digests if _norm(d)})
+            seen[fingerprint] = {"at": at, "files": len(wanted), "why": why,
+                                 "findings": list(findings or [])[:10]}
+            mine = self._data["held"].setdefault(room_id, {})
+            for digest in wanted:
+                mine.setdefault(digest, {"digest": digest, "why": why, "since": at,
+                                         "repair": None, "damage": fingerprint})
+            if not mine:
+                self._data["held"].pop(room_id, None)
+            self._save()
+        return len(wanted)
+
+    def damages(self, room_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Every damage met, newest first: room, fingerprint, when, how many files."""
+        with self._lock:
+            rows = [{"room": room, "fingerprint": fp, **entry}
+                    for room, entries in (self._data.get("damage") or {}).items()
+                    if room_id is None or room == room_id
+                    for fp, entry in entries.items()]
+        return sorted(rows, key=lambda r: r.get("at") or "", reverse=True)
+
     def releases(self, room_id: Optional[str] = None) -> List[Dict[str, Any]]:
         with self._lock:
             rows = [dict(r) for r in self._data.get("releases") or []

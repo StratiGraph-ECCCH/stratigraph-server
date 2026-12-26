@@ -102,21 +102,39 @@ class RoomFaults:
 
     # ── what the readers call ────────────────────────────────────────────────
 
-    def failed(self, room_id: str, exc: BaseException, *, origin: str = "store") -> None:
+    def failed(self, room_id: str, exc: BaseException, *, origin: str = "store",
+               extra: Optional[Dict[str, Any]] = None) -> None:
         """A read of this room failed. Opens the fault the first time, counts
         the next ones. Never raises: it is an echo of the failure, not a
-        condition of the answer."""
+        condition of the answer.
+
+        MICRO-DTC8 · between `rights` and the other origins, the new one
+        replaces the open fault (it goes to the history, `replaced_by`): a
+        document whose rights do not read is a document that reads, so a
+        `document` or `store` fault open before it is over — and the reverse.
+        `store` and `document` still count on one fault, as in DTC6. `extra` is kept on the fault
+        (the findings and the files kept closed, for `rights`)."""
         try:
             with self._lock:
                 fault = self._open.get(room_id)
-                if fault is not None:
+                if fault is not None and (fault["origin"] == origin or "rights" not in
+                                          (fault["origin"], origin)):
                     fault["failures"] += 1
                     fault["last_failure"] = _now()
+                    if extra:
+                        fault.update({k: v for k, v in extra.items()
+                                      if k not in ("held",) or v})
                     return
+                if fault is not None:
+                    del self._open[room_id]
+                    self._history.append({**fault, "closed": _now(),
+                                          "replaced_by": origin})
+                    del self._history[:-HISTORY]
                 fault = {"room": room_id, "title": "", "since": _now(),
                          "last_failure": None, "failures": 1,
                          "error": one_sentence(exc), "origin": origin,
-                         "last_readable_revision": None, "what_to_do": ""}
+                         "last_readable_revision": None, "what_to_do": "",
+                         **(extra or {})}
                 self._open[room_id] = fault
             self._describe(fault)
             self._point_to_the_repair(fault)
@@ -127,12 +145,18 @@ class RoomFaults:
     def read(self, room_id: str, *, origin: Optional[str] = None) -> None:
         """A read of this room succeeded. Closes its fault, if one is open —
         and, when `origin` is given, only a fault of that origin (a store read
-        that works says nothing about a document the gate could not read)."""
+        that works says nothing about a document the gate could not read).
+
+        MICRO-DTC8 · a fault of origin `rights` is closed only by a read that
+        says so (`origin="rights"`: the finder found nothing): that the
+        document reads is exactly what such a fault is about."""
         if room_id not in self._open:             # the common case, no lock
             return
         with self._lock:
             fault = self._open.get(room_id)
             if fault is None or (origin is not None and fault["origin"] != origin):
+                return
+            if fault["origin"] == "rights" and origin != "rights":
                 return
             del self._open[room_id]
             closed = {**fault, "closed": _now()}
@@ -161,6 +185,9 @@ class RoomFaults:
 
     def _describe(self, fault: Dict[str, Any]) -> None:
         room_id = fault["room"]
+        if fault["origin"] == "rights":
+            self._describe_rights(fault)
+            return
         if self._title_of is not None:
             try:
                 title = str(self._title_of(room_id) or "")
@@ -194,6 +221,27 @@ class RoomFaults:
                 "document file from a backup (or check that the store is "
                 "reachable), then ask for a file again.")
 
+    def _describe_rights(self, fault: Dict[str, Any]) -> None:
+        """MICRO-DTC8 · the document reads, but pieces that say who may read a
+        file do not: which files are kept closed, and how they open again."""
+        room_id = fault["room"]
+        if self._title_of is not None:
+            try:
+                title = str(self._title_of(room_id) or "")
+                fault["title"] = "" if title == room_id else title
+            except Exception:  # noqa: BLE001
+                pass
+        held = fault.get("held")
+        closed = (f"{held} file(s) of it are kept closed" if held
+                  else "its files were kept closed when this damage was first met")
+        fault["what_to_do"] = (
+            f"The room reads, but pieces that say who may read its files do not "
+            f"(an embargo, a licence, the link to a file): {closed} until a person "
+            f"decides. Put the rights right in the room (EMStudio, or a repair), "
+            f"then open the files again: POST /v1/rooms/{room_id}/repair/release "
+            f"(the operator's page, Node Health, lists them). The fault closes by "
+            f"itself at the first read that finds nothing missing.")
+
     def _point_to_the_repair(self, fault: Dict[str, Any]) -> None:
         """MICRO-RIP2: the warning leads to the diagnosis and the repair, when
         this node's s3Dgraphy has the repairer."""
@@ -209,6 +257,12 @@ class RoomFaults:
 
     def _opened(self, fault: Dict[str, Any]) -> None:
         """The one place a new fault is announced. Today: the log, at ERROR."""
+        if fault["origin"] == "rights":
+            log.error("room %r%s: pieces that carry rights do not read since %s "
+                      "— %s. %s", fault["room"],
+                      f" («{fault['title']}»)" if fault["title"] else "",
+                      fault["since"], fault["error"], fault["what_to_do"])
+            return
         log.error("room %r%s does not read since %s — %s. Files the node cannot "
                   "clear without it are not served until it does. %s",
                   fault["room"], f" («{fault['title']}»)" if fault["title"] else "",

@@ -154,6 +154,12 @@ class DigestIndex:
             # the gate, and never a condition of this answer.
             from . import digest_rights
             digest_rights.photograph(room_id, revision, instance, built)
+            # …and what it passed over (MICRO-DTC8): an embargo, a licence, a
+            # link to a file that does not read opens a fault and keeps the
+            # files closed. Once per revision, like the walk; never a
+            # condition of this answer (it never raises).
+            from . import rights_damage
+            rights_damage.observed(room_id, room.document, closure=False, room=room)
             return built
 
 

@@ -2923,6 +2923,10 @@ async def _rights_seen_anywhere(room_id: str, ref: str, request: Request,
             _room_faults().failed(candidate, exc, origin="document")
             raise _repairing() from None
         _room_faults().read(candidate)
+        # MICRO-DTC8 · reading this room may have just found that what said
+        # who may read this file does not read: closed, from this request on
+        if _repair_book().is_held(_digest_of(ref)):
+            raise _repairing()
         checked.append(candidate)
         if citing is not None and rights is not None:
             citing[candidate] = rights
@@ -9748,6 +9752,58 @@ REPAIR_BOOK = room_repair.RepairBook.from_env()
 
 def _repair_book() -> "room_repair.RepairBook":
     return REPAIR_BOOK
+
+
+# ── MICRO-DTC8, point 1 · an embargo that does not read does not vanish ──────
+#
+# `rights_damage` finds, in a document that READS, the pieces that say who may
+# read a file and that the gate's walk passes over. Found where the gate reads a
+# room (`digest_index`) and by the start-up round. Here: the fault of DTC6, of
+# origin `rights`, and the files kept closed in the book of repairs — the files
+# involved, or, when they cannot be known, every file of the room (those its
+# document names and those whose home is the room). A person opens them again
+# (`POST …/repair/release`); the same damage met again does not close them a
+# second time (its fingerprint is in the book).
+
+from . import rights_damage
+
+
+def _files_of_the_room(room_id: str, document: Any) -> set:
+    files = set(rights_damage.room_digests(document))
+    try:
+        homes = _homes_now()
+        for digest in homes.digests():
+            try:
+                if room_id in homes.rooms_of(digest):
+                    files.add(digest)
+            except Exception:  # noqa: BLE001 — one record: the others count
+                continue
+    except Exception as exc:  # noqa: BLE001 — the homes do not list: said
+        logging.getLogger("stratigraph.rooms").warning(
+            "room %r: the homes of the files do not list (%s): only the files its "
+            "document names are kept closed", room_id, exc)
+    return files
+
+
+def _report_rights_damage(room_id: str, damage: Any, *, document: Any = None,
+                          faults: Any = None) -> None:
+    faults = faults if faults is not None else _room_faults()
+    if damage is None:
+        faults.read(room_id, origin="rights")
+        return
+    digests = set(damage.digests)
+    if damage.whole_room:
+        digests |= _files_of_the_room(room_id, document)
+    findings = damage.as_dict()["findings"]
+    closed = _repair_book().hold_damage(room_id, damage.fingerprint, digests,
+                                        why=damage.summary(), findings=findings)
+    faults.failed(room_id, rights_damage.RightsUnreadable(damage), origin="rights",
+                  extra={"findings": findings[:10], "fingerprint": damage.fingerprint,
+                         "whole_room": damage.whole_room,
+                         "held": closed if closed is not None else 0})
+
+
+rights_damage.set_reporter(_report_rights_damage)
 
 
 async def _may_repair(room_id: str, request: Request) -> Tuple[Optional[str], str]:

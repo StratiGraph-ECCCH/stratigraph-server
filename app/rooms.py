@@ -303,6 +303,9 @@ class Room:
         #: lazily read, see the `embargo` property. `_UNREAD` and not None
         #: because "no embargo" is an answer worth remembering too.
         self._embargo: Any = _UNREAD
+        #: MICRO-DTC8 · what the library raised when this room read its
+        #: study's embargo — None when it read (or was never asked)
+        self.embargo_error: Optional[BaseException] = None
         #: Bumped on every write to this room's document. The digest index
         #: (`app/digest_index.py`) watches it, and that is the whole design: an
         #: index that expired on a TIMER would be a *cache of an embargo*, and an
@@ -375,8 +378,11 @@ class Room:
         try:
             from s3dgraphy.study import study_metadata
             self._embargo = study_metadata(self.document).get("embargo")
-        except Exception:      # an unreadable container declares no embargo
+        except Exception as exc:  # an unreadable container declares no embargo…
             self._embargo = None
+            # …and that is no longer silent (MICRO-DTC8): the gate's echo
+            # (`rights_damage.observed`) finds it here and opens a fault
+            self.embargo_error = exc
         return self._embargo
 
     # ── membership ───────────────────────────────────────────────────────────

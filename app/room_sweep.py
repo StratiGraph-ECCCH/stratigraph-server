@@ -78,7 +78,7 @@ class RoomSweep:
         self._lock = threading.Lock()
         self._state: Dict[str, Any] = {"state": "off" if not enabled() else "waiting",
                                        "rooms": 0, "read": 0, "unreadable": 0,
-                                       "skipped": 0, "live": 0,
+                                       "rights": 0, "skipped": 0, "live": 0,
                                        "started": None, "finished": None}
 
     def said(self) -> Dict[str, Any]:
@@ -138,7 +138,8 @@ def room_ids(registry: Any) -> List[str]:
 def sweep_one(registry: Any, room_id: str, *, max_bytes: Optional[int] = None) -> str:
     """Read ONE room as the gate would, without opening it. → what happened:
     `read`, `unreadable`, `skipped` (too big, or in the bin, or no document),
-    `live` (a working copy is open: the gate reads that)."""
+    `live` (a working copy is open: the gate reads that), `rights` (it reads,
+    but pieces that carry rights do not: MICRO-DTC8)."""
     from .rooms import _gate_reads
     if registry.peek(room_id) is not None:
         return "live"
@@ -172,12 +173,20 @@ def sweep_one(registry: Any, room_id: str, *, max_bytes: Optional[int] = None) -
         _gate_reads(document)
     except Exception as exc:  # noqa: BLE001 — the gate would refuse: a fault
         registry.faults.failed(room_id, exc, origin="document")
-        return "unreadable"
-    finally:
         del document
+        return "unreadable"
     # it reads. A fault opened earlier closes — unless a copy went live meanwhile
     if registry.peek(room_id) is None:
         registry.faults.read(room_id)
+        # MICRO-DTC8 · and what the gate's walk passes over: the pieces that
+        # carry rights and do not read open a fault of origin `rights`, and
+        # keep the files closed (the study's own embargo asked of the library
+        # here: the round has the time the gate has not)
+        from . import rights_damage
+        if rights_damage.observed(room_id, document, faults=registry.faults) is not None:
+            del document
+            return "rights"
+    del document
     return "read"
 
 
@@ -194,8 +203,8 @@ async def run(registry: Any, sweep: Optional[RoomSweep] = None, *,
     if delay:
         await asyncio.sleep(delay)
     ids = await asyncio.to_thread(room_ids, registry)
-    sweep._set(state="running", rooms=len(ids), read=0, unreadable=0, skipped=0,
-               live=0, started=_now(), finished=None)
+    sweep._set(state="running", rooms=len(ids), read=0, unreadable=0, rights=0,
+               skipped=0, live=0, started=_now(), finished=None)
     for number, room_id in enumerate(ids):
         try:
             outcome = await asyncio.to_thread(sweep_one, registry, room_id,
@@ -208,6 +217,7 @@ async def run(registry: Any, sweep: Optional[RoomSweep] = None, *,
             await asyncio.sleep(pause)
     sweep._set(state="done", finished=_now())
     said = sweep.said()
-    log.info("room sweep: %d rooms, %d read, %d unreadable, %d skipped, %d live",
-             said["rooms"], said["read"], said["unreadable"], said["skipped"], said["live"])
+    log.info("room sweep: %d rooms, %d read, %d unreadable, %d with rights that "
+             "do not read, %d skipped, %d live", said["rooms"], said["read"],
+             said["unreadable"], said["rights"], said["skipped"], said["live"])
     return said
