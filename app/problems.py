@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import itertools
 import json
 import logging
 import os
@@ -68,6 +69,12 @@ ENV_PEOPLE_DAYS = "EM_PROBLEMS_PEOPLE_DAYS"
 ENV_DIR = "EM_PROBLEMS_DIR"
 ENV_CLIENTS = "EM_PROBLEMS_CLIENTS"
 ENV_SWITCH = "EM_PROBLEMS"
+#: MICRO-DTC9 · the tools' reports: how long they stay, how big, how often
+ENV_CLIENT_DAYS = "EM_PROBLEMS_CLIENT_DAYS"
+ENV_CLIENT_BYTES = "EM_PROBLEMS_CLIENT_MAX_BYTES"
+ENV_CLIENT_RATE = "EM_PROBLEMS_CLIENT_RATE"
+ENV_CLIENT_NODE_RATE = "EM_PROBLEMS_CLIENT_NODE_RATE"
+ENV_CLIENT_WINDOW = "EM_PROBLEMS_CLIENT_WINDOW"
 
 KINDS = ("http", "log", "room_fault", "sync", "lifecycle", "client")
 LEVELS = ("INFO", "WARNING", "ERROR", "CRITICAL")
@@ -116,7 +123,16 @@ def enabled() -> bool:
 
 
 def clients_enabled() -> bool:
-    return os.environ.get(ENV_CLIENTS, "0").strip() == "1"
+    """MICRO-DTC9 · the tools' reports are ON by default (E.D., 26 Dec 2026,
+    8:41: «Concordo su tutto»); `EM_PROBLEMS_CLIENTS=0` switches them off."""
+    return os.environ.get(ENV_CLIENTS, "1").strip() != "0"
+
+
+def client_keep_days() -> int:
+    """How long a tool's report stays, from its last time (30 days: the same
+    as a person's internal id, so a report never outlives the id that lets its
+    sender take it back)."""
+    return _int_env(ENV_CLIENT_DAYS, 30)
 
 
 # ── no secrets ───────────────────────────────────────────────────────────────
@@ -151,6 +167,110 @@ def scrub(text: Any, limit: int = MESSAGE_MAX) -> str:
     if len(out) > limit:
         out = out[: limit - 1] + "…"
     return out
+
+
+# ── what a TOOL sends: also no disk paths, no addresses (MICRO-DTC9) ──────────
+#
+# EMStudio already cleans its report (PT127, point 6). The node does it again,
+# because a tool is not the only thing that can call a public route, and
+# because «the tool promised» is not a guarantee the node can show. A path or
+# an address becomes `<path>` / `<address>`; when its last piece is a CODE
+# file (`main.py`, `bundle.js:12:3`) that piece stays, because it is where the
+# error is and it names nobody's work. Anything else — `scavo.graphml`, a
+# folder, a host — goes.
+
+CODE_FILES = {"py", "pyc", "js", "mjs", "cjs", "ts", "tsx", "jsx", "mts", "cts",
+              "rs", "vue", "svelte", "go", "java", "kt", "c", "cc", "cpp", "h",
+              "hpp", "cs", "swift", "rb", "php", "lua", "wasm"}
+_CODE_TAIL = re.compile(r"([\w.-]+)\.([A-Za-z0-9]{1,6})((?::\d+){0,2})$")
+
+
+def _keep_code(found: str, token: str) -> str:
+    tail = re.split(r"[\\/]", found.split("?")[0].split("#")[0].rstrip("/\\"))[-1]
+    m = _CODE_TAIL.search(tail)
+    if m and m.group(2).lower() in CODE_FILES:
+        return f"{token}/{m.group(0)}"
+    return token
+
+
+_CLIENT_SCRUB = [
+    # addresses with a scheme: http(s), ws(s), file, ftp — and what follows
+    (re.compile(r"(?i)\b(?:https?|wss?|file|ftp|blob|app|tauri|asset)://[^\s\"'<>()\[\]{}]*"),
+     lambda m: _keep_code(m.group(0), "<address>")),
+    # Windows paths: C:\\…, C:/…, \\\\server\\share
+    (re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\)[^\s\"'<>|*?]*"),
+     lambda m: _keep_code(m.group(0), "<path>")),
+    # absolute and home paths with at least two pieces: /Users/x/…, ~/…
+    (re.compile(r"(?<![\w.~<>/-])(?:~/(?:%(seg)s/)*%(seg)s|/(?:%(seg)s/)+(?:%(seg)s)?)"
+                r"(?::\d+){0,2}" % {"seg": r"[^\s/\"'<>:()\[\]{},;]+"}),
+     lambda m: _keep_code(m.group(0), "<path>")),
+    # what is left of a path cut by a space: a piece with a slash and a file name
+    (re.compile(r"(?<![\w<>/.-])[\w.-]+(?:[\\/][\w .-]*?)*[\\/][\w-][\w .-]*\.[A-Za-z]\w{0,7}\b"
+                r"(?::\d+){0,2}"),
+     lambda m: _keep_code(m.group(0), "<path>")),
+    # network addresses
+    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b"), lambda m: "<address>"),
+    (re.compile(r"(?i)\b(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\b"), lambda m: "<address>"),
+    # long opaque strings: keys, session tokens, signatures
+    (re.compile(r"\b[A-Za-z0-9_+/=-]{40,}\b"), lambda m: "<token>"),
+]
+
+
+def scrub_client(text: Any, limit: int = MESSAGE_MAX) -> str:
+    """A tool's text: what `scrub` blanks, and disk paths, addresses and long
+    opaque strings too (MICRO-DTC9, point 2). Cut to `limit` AFTER cleaning,
+    so a cut can never leave half a secret behind."""
+    out = "" if text is None else str(text)
+    for pattern, replacement in _CLIENT_SCRUB:
+        out = pattern.sub(replacement, out)
+    out = scrub(out, 10 ** 6)
+    if len(out) > limit:
+        out = out[: limit - 1] + "…"
+    return out
+
+
+class ClientLimiter:
+    """How often a tool may report: per person and for the whole node, in a
+    sliding window (MICRO-DTC9, point 2). In memory: a node that restarts
+    forgets the count, which is the generous side of a limit."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._seen: Dict[str, List[float]] = {}
+        self._node: List[float] = []
+
+    @staticmethod
+    def limits() -> Dict[str, int]:
+        return {"per_person": _int_env(ENV_CLIENT_RATE, 30),
+                "per_node": _int_env(ENV_CLIENT_NODE_RATE, 600),
+                "window_seconds": _int_env(ENV_CLIENT_WINDOW, 600)}
+
+    def admit(self, who: str, now: Optional[float] = None) -> Optional[int]:
+        """None when the report may go in (and it is counted); else the
+        seconds after which it may."""
+        lim = self.limits()
+        now = time.monotonic() if now is None else now
+        floor = now - lim["window_seconds"]
+        with self._lock:
+            mine = [t for t in self._seen.get(who, []) if t > floor]
+            self._node = [t for t in self._node if t > floor]
+            for times, most in ((mine, lim["per_person"]), (self._node, lim["per_node"])):
+                if len(times) >= most:
+                    return max(1, int(times[0] - floor) + 1)
+            mine.append(now)
+            self._node.append(now)
+            self._seen[who] = mine
+            if len(self._seen) > 10000:              # a bound on the bookkeeping
+                self._seen = {k: v for k, v in self._seen.items() if v and v[-1] > floor}
+        return None
+
+    def forget(self) -> None:
+        with self._lock:
+            self._seen.clear()
+            self._node.clear()
+
+
+LIMITER = ClientLimiter()
 
 
 #: what makes two messages the same problem: numbers, hex runs, quoted values
@@ -207,7 +327,8 @@ def fingerprint_of(*parts: Any) -> str:
 def event(kind: str, level: str, message: str, *, key: str = "", route: str = "",
           logger: str = "", trace: str = "", status: Optional[int] = None,
           person: Optional[str] = None, detail: Optional[Dict[str, Any]] = None,
-          at: Optional[datetime] = None) -> Dict[str, Any]:
+          at: Optional[datetime] = None,
+          person_id: Optional[str] = None) -> Dict[str, Any]:
     """One occurrence. `key` is what groups it (defaults to the shape of the
     message); the case number comes from kind, logger, route and key."""
     message = scrub(message)
@@ -216,7 +337,7 @@ def event(kind: str, level: str, message: str, *, key: str = "", route: str = ""
     return {"fingerprint": fp, "case": case_number(fp), "kind": kind,
             "level": level if level in LEVELS else "ERROR", "logger": logger,
             "route": route, "message": message, "trace": scrub(trace, TRACE_MAX),
-            "status": status, "person": person,
+            "status": status, "person": person, "person_id": person_id,
             "detail": {k: scrub(v, 300) if isinstance(v, str) else v
                        for k, v in (detail or {}).items()},
             "at": at or _now()}
@@ -248,6 +369,10 @@ class _Store:
         raise NotImplementedError
 
     def salt(self) -> bytes:  # pragma: no cover
+        raise NotImplementedError
+
+    def delete_sender(self, sender: str) -> int:  # pragma: no cover
+        """MICRO-DTC9 · every tool report this internal id sent, gone."""
         raise NotImplementedError
 
 
@@ -321,13 +446,15 @@ class MemoryStore(_Store):
                     return dict(e)
         return None
 
-    def prune(self, *, keep_days, max_entries, people_days):
+    def prune(self, *, keep_days, max_entries, people_days, client_days=None):
         now = _now()
         dropped = 0
+        client_days = client_days or keep_days
         with self._lock:
             for fp, e in list(self._entries.items()):
                 last = _parse(e.get("last_seen")) or now
-                if last < now - timedelta(days=keep_days):
+                days = client_days if e.get("kind") == "client" else keep_days
+                if last < now - timedelta(days=days):
                     del self._entries[fp]
                     dropped += 1
                     continue
@@ -344,6 +471,17 @@ class MemoryStore(_Store):
 
     def salt(self):
         return self._salt
+
+    def delete_sender(self, sender):
+        with self._lock:
+            gone = [fp for fp, e in self._entries.items()
+                    if e.get("kind") == "client"
+                    and (e.get("detail") or {}).get("sender") == sender]
+            for fp in gone:
+                del self._entries[fp]
+            if gone:
+                self._after_merge()
+        return len(gone)
 
 
 class FileStore(MemoryStore):
@@ -501,12 +639,16 @@ class PostgresStore(_Store):
             conn.commit()
         return self.get(case)
 
-    def prune(self, *, keep_days, max_entries, people_days):
+    def prune(self, *, keep_days, max_entries, people_days, client_days=None):
         from psycopg.types.json import Jsonb  # type: ignore
         with self._pool.connection() as conn:
             dropped = conn.execute(
                 "DELETE FROM node_problems WHERE last_seen < now() - make_interval(days => %s)",
                 (keep_days,)).rowcount
+            dropped += conn.execute(
+                "DELETE FROM node_problems WHERE kind = 'client' "
+                "AND last_seen < now() - make_interval(days => %s)",
+                (client_days or keep_days,)).rowcount
             dropped += conn.execute(
                 "DELETE FROM node_problems WHERE fingerprint IN (SELECT fingerprint FROM "
                 "node_problems ORDER BY last_seen DESC OFFSET %s)", (max_entries,)).rowcount
@@ -531,6 +673,13 @@ class PostgresStore(_Store):
                 conn.commit()
             self._salt = bytes(row[0])
         return self._salt
+
+    def delete_sender(self, sender):
+        with self._pool.connection() as conn:
+            gone = conn.execute("DELETE FROM node_problems WHERE kind = 'client' "
+                                "AND detail->>'sender' = %s", (sender,)).rowcount
+            conn.commit()
+        return int(gone or 0)
 
 
 def store_from_env(environ: Optional[Dict[str, str]] = None) -> _Store:
@@ -574,6 +723,15 @@ class Register:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._start = start
+        #: MICRO-DTC9 · senders who took their consent back, and when: a report
+        #: of theirs still in the queue (or in a batch the writer holds) at that
+        #: moment is never written
+        self._withdrawn: Dict[str, int] = {}
+        #: every occurrence gets a number in order as it is queued
+        self._seq = itertools.count(1)
+        self._last_seq = 0
+        #: one writer at a time, and a withdrawal waits for the batch in hand
+        self._writing = threading.Lock()
 
     @property
     def store(self) -> _Store:
@@ -586,6 +744,8 @@ class Register:
     # the one thing the node calls, from anywhere, never blocking
     def record(self, occurrence: Dict[str, Any]) -> None:
         try:
+            with self._lock:
+                self._last_seq = occurrence["seq"] = next(self._seq)
             self._queue.put_nowait(occurrence)
         except queue.Full:
             self.dropped += 1
@@ -634,13 +794,23 @@ class Register:
         self.flush()
 
     def _write(self, batch: List[Dict[str, Any]]) -> None:
+        with self._writing:
+            self._write_locked(batch)
+
+    def _write_locked(self, batch: List[Dict[str, Any]]) -> None:
         try:
             grouped: Dict[str, Dict[str, Any]] = {}
             salt = None
             for occ in batch:
                 at = occ.get("at") or _now()
+                sender = (occ.get("detail") or {}).get("sender")
+                if (sender and sender in self._withdrawn
+                        and int(occ.get("seq") or 0) <= self._withdrawn[sender]):
+                    continue
                 people = {}
-                if occ.get("person"):
+                if occ.get("person_id"):
+                    people = {occ["person_id"]: _iso(at)}
+                elif occ.get("person"):
                     if salt is None:
                         salt = self.store.salt()
                     people = {internal_id(occ["person"], salt): _iso(at)}
@@ -655,7 +825,8 @@ class Register:
                          "people": people, "detail": occ.get("detail") or {},
                          "status": "open", "reopened": 0}
                 grouped[entry["fingerprint"]] = _fold(grouped.get(entry["fingerprint"]), entry)
-            self.store.merge(list(grouped.values()))
+            if grouped:
+                self.store.merge(list(grouped.values()))
             self.written += len(batch)
             if time.monotonic() - self._last_prune > 3600:
                 self._last_prune = time.monotonic()
@@ -672,7 +843,30 @@ class Register:
     def prune(self) -> int:
         return self.store.prune(keep_days=_int_env(ENV_KEEP_DAYS, 90),
                                 max_entries=_int_env(ENV_MAX, 5000),
-                                people_days=_int_env(ENV_PEOPLE_DAYS, 30))
+                                people_days=_int_env(ENV_PEOPLE_DAYS, 30),
+                                client_days=client_keep_days())
+
+    # ── MICRO-DTC9: a person and their reports ──────────────────────────────
+
+    def sender_id(self, person: str) -> str:
+        """The internal id a person's reports are kept under (blocking: the
+        salt may come from Postgres)."""
+        return internal_id(person, self.store.salt())
+
+    def withdraw(self, person: str) -> Dict[str, Any]:
+        """A person takes their consent back: everything they sent goes —
+        what is written, what is queued, what the writer is holding."""
+        sender = self.sender_id(person)
+        with self._lock:
+            # what was queued up to now is theirs to take back; what comes
+            # after (a new «yes») is not. A bounded book: the oldest go first.
+            self._withdrawn[sender] = self._last_seq
+            while len(self._withdrawn) > 10000:
+                self._withdrawn.pop(next(iter(self._withdrawn)))
+        self.flush()
+        with self._writing:
+            deleted = self.store.delete_sender(sender)
+        return {"sender": sender, "deleted": deleted}
 
     def state(self) -> Dict[str, Any]:
         try:
@@ -686,13 +880,14 @@ class Register:
                 "keep_days": _int_env(ENV_KEEP_DAYS, 90),
                 "max_entries": _int_env(ENV_MAX, 5000),
                 "people_days": _int_env(ENV_PEOPLE_DAYS, 30),
-                "clients": clients_enabled()}
+                "clients": clients_enabled(),
+                "client_keep_days": client_keep_days()}
 
     # ── the questions of the operator's page ────────────────────────────────
 
     def list(self, *, status: str = "open", kind: str = "", level: str = "",
              route: str = "", q: str = "", since: str = "",
-             limit: int = 200) -> List[Dict[str, Any]]:
+             limit: int = 200, origin: str = "") -> List[Dict[str, Any]]:
         rows = self.store.all()
         moment = _parse(since)
         out = []
@@ -700,6 +895,10 @@ class Register:
             if status in ("open", "resolved") and e.get("status") != status:
                 continue
             if kind and e.get("kind") != kind:
+                continue
+            if origin == "tools" and e.get("kind") != "client":
+                continue
+            if origin == "node" and e.get("kind") == "client":
                 continue
             if level and e.get("level") != level.upper():
                 continue

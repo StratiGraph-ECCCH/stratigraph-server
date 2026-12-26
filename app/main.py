@@ -691,6 +691,10 @@ class Health(BaseModel):
     #: probe that restarted it for a broken document would repair nothing.
     room_reads: Dict[str, Any] = Field(
         default_factory=lambda: {"state": "ok", "unreadable": 0, "held_files": 0})
+    #: MICRO-DTC9 · WHETHER THIS NODE RECEIVES THE TOOLS' ERRORS, and for how
+    #: many days it keeps them: what EMStudio reads before it asks a person
+    #: (PT127, point 6). No counts, no names — this route is public.
+    tool_errors: Dict[str, Any] = Field(default_factory=dict)
 
 
 #: This node's `.blend` safety archive: the opaque snapshots people deliberately
@@ -1186,6 +1190,9 @@ def health() -> Health:
             # nessun elenco: annunciare una porta che risponde sempre vuota
             # è un 501 travestito.
             "node_models": bool(models_module.describe()["offered"]),
+            # GLI ERRORI DEGLI STRUMENTI, COL CONSENSO (MICRO-DTC9): il
+            # dettaglio — giorni, campi, tetti — è in `tool_errors`
+            "tool_errors": _tool_reports_open(),
         },
         # read at call time: the constant is defined with the ops door below
         limits={"ops_batch_max": OPS_BATCH_MAX,
@@ -1214,6 +1221,7 @@ def health() -> Health:
         oplog=_oplog_health(),
         conversations=_conversations_health(),
         room_reads=_room_reads_health(),
+        tool_errors=_tool_errors_said(),
     )
 
 
@@ -10226,14 +10234,16 @@ class ProblemStatusIn(BaseModel):
 
 
 def _problems_filters(status: str, kind: str, level: str, route: str, q: str,
-                      since: str) -> Dict[str, Any]:
+                      since: str, origin: str = "") -> Dict[str, Any]:
+    if origin not in ("", "node", "tools"):
+        raise HTTPException(status_code=400, detail="origin: node or tools")
     if status not in ("open", "resolved", "all"):
         raise HTTPException(status_code=400, detail="status: open, resolved or all")
     if kind and kind not in problems_module.KINDS:
         raise HTTPException(status_code=400, detail=(
             f"kind: one of {', '.join(problems_module.KINDS)}"))
     return {"status": status, "kind": kind, "level": level, "route": route, "q": q,
-            "since": since}
+            "since": since, "origin": origin}
 
 
 @v1.get("/admin/problems", summary="The node's register of problems, grouped (operators)",
@@ -10245,6 +10255,7 @@ async def node_problems(request: Request,
                         route: str = Query("", description="a part of the route"),
                         q: str = Query("", description="words in the message, case or logger"),
                         since: str = Query("", description="last seen at or after (ISO)"),
+                        origin: str = Query("", description="node (the node's own) or tools (what the tools sent, MICRO-DTC9)"),
                         limit: int = Query(200, ge=1, le=5000),
                         trace: bool = Query(False, description="include the traces")
                         ) -> Dict[str, Any]:
@@ -10255,7 +10266,7 @@ async def node_problems(request: Request,
     documents; people only as internal ids, which expire. `register` says where
     it is kept, how long, and whether it failed to write."""
     _require_operator(request)
-    filters = _problems_filters(status, kind, level, route, q, since)
+    filters = _problems_filters(status, kind, level, route, q, since, origin)
     entries = await asyncio.to_thread(problems_module.REGISTER.list, limit=limit,
                                       **filters)
     if not trace:
@@ -10272,12 +10283,13 @@ async def node_problems_export(request: Request,
                                format: str = Query("md", description="md or json"),
                                status: str = Query("all"), kind: str = Query(""),
                                level: str = Query(""), route: str = Query(""),
-                               q: str = Query(""), since: str = Query("")) -> Response:
+                               q: str = Query(""), since: str = Query(""),
+                               origin: str = Query("")) -> Response:
     """MICRO-DTC8 · the register in ONE file, readable by a person and by an
     assistant: Markdown (a heading per problem, its facts, its trace in a code
     block) or JSON. The same filters as the list; by default every entry."""
     _require_operator(request)
-    filters = _problems_filters(status, kind, level, route, q, since)
+    filters = _problems_filters(status, kind, level, route, q, since, origin)
     entries = await asyncio.to_thread(problems_module.REGISTER.list, limit=5000,
                                       **filters)
     import json
@@ -10336,42 +10348,174 @@ async def node_problem_reopen(case: str, request: Request,
     return await _problem_status(case, "open", request, body)
 
 
-class ProblemReportIn(BaseModel):
-    #: which tool, and its version: «EMStudio», «1.6.0-dev.130»
-    tool: str = Field(default="", max_length=80)
-    version: str = Field(default="", max_length=80)
-    level: str = Field(default="ERROR", max_length=10)
-    #: what went wrong, in one line — scrubbed; never a document's content
-    message: str = Field(max_length=2000)
-    #: the tool's own trace — scrubbed and cut
-    trace: str = Field(default="", max_length=20000)
-    #: where in the tool (a screen, an action) — no addresses with tokens
-    where: str = Field(default="", max_length=200)
+# ── the tools' errors, with consent (MICRO-DTC9) ─────────────────────────────
+#
+# E.D., 26 Dec 2026, 8:41: «Concordo su tutto» — EMStudio's errors reach this
+# register only when the person said yes (PT127, point 6). The node does not
+# take the tool's word for anything: it asks for a signed-in person, a consent
+# with its date, keeps only a closed list of fields, cleans them again, and
+# lets the person take everything back.
+
+#: what a report may carry — everything else in the body is dropped unread
+TOOL_REPORT_FIELDS = ("error", "trace", "version", "system", "gesture", "tool")
+#: and how long each may be once cleaned
+_TOOL_FIELD_MAX = {"error": problems_module.MESSAGE_MAX, "trace": problems_module.TRACE_MAX,
+                   "version": 80, "system": 120, "gesture": 120, "tool": 80}
 
 
-@v1.post("/problems/report", summary="A tool reports an error to the node (OFF until the node's operator decides)",
-         tags=["node"], status_code=202,
-         responses={404: {"description": "reports from tools are switched off on this node"}})
-async def report_a_problem(body: ProblemReportIn, request: Request) -> Dict[str, Any]:
-    """MICRO-DTC8 · EMStudio and the other tools report their errors here, so
-    that they sit beside the node's own in the register. **Switched off** until
-    E.D. decides (`EM_PROBLEMS_CLIENTS=1` switches it on): until then it
-    answers 404 and keeps nothing. When on, it needs a signed-in person, who is
-    kept only as this node's internal id (and expires)."""
-    if not problems_module.clients_enabled() or not problems_module.enabled():
-        raise HTTPException(status_code=404, detail=(
-            "reports from tools are switched off on this node"))
+def _tool_reports_max_bytes() -> int:
+    return problems_module._int_env(problems_module.ENV_CLIENT_BYTES, 64 * 1024)
+
+
+def _tool_reports_open() -> bool:
+    """The route receives when the register is on, the tools' reports are not
+    switched off, and the node can tell WHO sends — a node without sign-in
+    (dev-no-auth) cannot let anybody take their reports back, so it takes none."""
+    return (problems_module.enabled() and problems_module.clients_enabled()
+            and bool(getattr(authenticator.settings, "enforcing", False)))
+
+
+def _tool_errors_said() -> Dict[str, Any]:
+    """`/v1/health`'s line on the tools' errors: what EMStudio reads before it
+    asks the question (PT127, point 6). Public, so no names and no counts."""
+    receives = _tool_reports_open()
+    limits = problems_module.ClientLimiter.limits()
+    return {"receives": receives,
+            "keep_days": problems_module.client_keep_days(),
+            "report": "/v1/problems/report",
+            "withdraw": "/v1/problems/consent",
+            "fields": list(TOOL_REPORT_FIELDS),
+            "consent": "required",
+            "max_bytes": _tool_reports_max_bytes(),
+            "per_person": limits["per_person"],
+            "per_node": limits["per_node"],
+            "window_seconds": limits["window_seconds"],
+            "why_not": ("" if receives else
+                        "switched off" if not (problems_module.enabled()
+                                               and problems_module.clients_enabled())
+                        else "this node has no sign-in: it could not give anybody "
+                             "their reports back")}
+
+
+def _signed_in_person(request: Request) -> str:
     principal = authenticator.require_token(request)
     who = None if principal.get("em_dev_mode") else identity_of(principal)
-    tool = problems_module.scrub(body.tool, 80) or "tool"
+    if not who:
+        raise HTTPException(status_code=401, detail=(
+            "a signed-in person is needed: a report is kept under its sender, "
+            "so that they can take it back"), headers={"WWW-Authenticate": "Bearer"})
+    return who
+
+
+def _consent_at(said: Any) -> Optional[str]:
+    """The date of the consent, when the body declares one — `{"given": true,
+    "at": "<ISO 8601>"}` — else None. A date in the future (beyond five minutes
+    of clocks that disagree) is no consent."""
+    from datetime import datetime, timedelta, timezone
+    if not isinstance(said, dict) or said.get("given") is not True:
+        return None
+    at = said.get("at")
+    if not isinstance(at, str) or not at.strip():
+        return None
+    try:
+        moment = datetime.fromisoformat(at.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    if moment > datetime.now(timezone.utc) + timedelta(minutes=5):
+        return None
+    return moment.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace(
+        "+00:00", "Z")
+
+
+@v1.post("/problems/report", summary="A tool reports an error to the node — only with the person's consent",
+         tags=["node"], status_code=202,
+         responses={400: {"description": "the body is not a JSON object, or has no `error`"},
+                    401: {"description": "no signed-in person"},
+                    403: {"description": "no consent, or no date for it: nothing is kept"},
+                    404: {"description": "this node does not receive the tools' errors"},
+                    413: {"description": "the report is too big: nothing is kept"},
+                    429: {"description": "too many reports: nothing is kept (Retry-After)"}})
+async def report_a_problem(request: Request) -> Dict[str, Any]:
+    """MICRO-DTC9 · a tool (EMStudio) sends one error of its own, so that it sits
+    beside the node's in the register — **only if the person said yes**.
+
+    Body (JSON): `consent` = `{"given": true, "at": "<ISO 8601>"}` (required;
+    without it: 403 and nothing is kept), then only `error` (required), `trace`,
+    `version`, `system`, `gesture` (what the person was doing: the name of the
+    action), `tool`. **Any other field is dropped unread.** Disk paths,
+    addresses, tokens and e-mail addresses are blanked here too, whatever the
+    tool did. At most `max_bytes`, and so many per person and per node in a
+    window (`/v1/health` → `tool_errors`). The sender is kept as this node's
+    internal id; `DELETE /v1/problems/consent` takes everything back."""
+    if not _tool_reports_open():
+        raise HTTPException(status_code=404, detail=(
+            "this node does not receive the tools' errors"
+            + ("" if problems_module.enabled() and problems_module.clients_enabled()
+               else " (switched off)")))
+    who = _signed_in_person(request)
+    most = _tool_reports_max_bytes()
+    try:
+        declared = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        declared = 0
+    if declared > most:
+        raise HTTPException(status_code=413, detail=f"a report is at most {most} bytes")
+    raw = await request.body()
+    if len(raw) > most:
+        raise HTTPException(status_code=413, detail=f"a report is at most {most} bytes")
+    import json as _json
+    try:
+        body = _json.loads(raw or b"null")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="the report is a JSON object")
+    consent = _consent_at(body.get("consent"))
+    if consent is None:
+        raise HTTPException(status_code=403, detail=(
+            "no consent: a report needs `consent: {\"given\": true, \"at\": "
+            "\"<ISO 8601>\"}`, the date the person said yes. Nothing was kept."))
+    kept: Dict[str, str] = {}
+    for name in TOOL_REPORT_FIELDS:
+        value = body.get(name)
+        if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            kept[name] = problems_module.scrub_client(value, _TOOL_FIELD_MAX[name])
+    if not kept.get("error"):
+        raise HTTPException(status_code=400, detail="`error` is required: what went wrong")
+    wait = problems_module.LIMITER.admit(who)
+    if wait is not None:
+        raise HTTPException(status_code=429, headers={"Retry-After": str(wait)}, detail=(
+            f"too many reports; try again in {wait} s. Nothing was kept."))
+    sender = await asyncio.to_thread(problems_module.REGISTER.sender_id, who)
+    tool = kept.get("tool") or "tool"
+    gesture = kept.get("gesture", "")
+    shaped = problems_module.shape(kept["error"])
+    common = problems_module.fingerprint_of("client", tool, gesture, f"{tool}|{gesture}|{shaped}")
     occ = problems_module.event(
-        "client", body.level.upper(), body.message,
-        key=f"{tool}|{body.where}|{problems_module.shape(problems_module.scrub(body.message))}",
-        logger=tool, route=problems_module.scrub(body.where, 200),
-        trace=body.trace, person=who,
-        detail={"tool": tool, "tool_version": problems_module.scrub(body.version, 80)})
+        "client", "ERROR", kept["error"],
+        key=f"{tool}|{gesture}|{shaped}|{sender}", logger=tool, route=gesture,
+        trace=kept.get("trace", ""), person_id=sender,
+        detail={"tool": tool, "tool_version": kept.get("version", ""),
+                "system": kept.get("system", ""), "gesture": gesture,
+                "sender": sender, "consent_at": consent,
+                "same_as": problems_module.case_number(common)})
     problems_module.record(occ)
-    return {"problem": occ["case"], "kept": True}
+    return {"problem": occ["case"], "kept": True,
+            "keep_days": problems_module.client_keep_days()}
+
+
+@v1.delete("/problems/consent", summary="Take the consent back: every error this person's tools sent is deleted",
+           tags=["node"], responses={401: {"description": "no signed-in person"}})
+async def withdraw_problem_consent(request: Request) -> Dict[str, Any]:
+    """MICRO-DTC9 · the person who said yes says no: every report their tools
+    sent to this node goes — written, queued, or in the writer's hands. It
+    answers even when the node no longer receives reports: taking back is
+    always possible. `deleted` is how many entries went."""
+    who = _signed_in_person(request)
+    done = await asyncio.to_thread(problems_module.REGISTER.withdraw, who)
+    return {"withdrawn": True, "deleted": done["deleted"]}
 
 
 class NodeArchiveIn(BaseModel):

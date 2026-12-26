@@ -333,6 +333,9 @@ def test_the_openapi_schema_is_served():
                       #    no timer, and `test_il_verbo_che_manca` asserts that
                       #    no route removes more than one.
                       ("DELETE", "/v1/admin/assets/{ref}"),
+                      #: ritirare il consenso (MICRO-DTC9): toglie dal registro
+                      #: dei problemi SOLO ciò che la persona stessa ha mandato
+                      ("DELETE", "/v1/problems/consent"),
                       ("PUT", "/v1/admin/people/{orcid}"),
                       ("DELETE", "/v1/admin/people/{orcid}"),
                       ("PUT", "/v1/admin/rooms/{room_id}/owner"),

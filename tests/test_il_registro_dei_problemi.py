@@ -13,7 +13,7 @@ Che cosa si difende:
 * non rallenta e non fa cadere il nodo: coda con tetto, scrittura che fallisce
   senza conseguenze, conservazione e dimensione massima;
 * «risolto», la riapertura da sola, l'export in un file, la rotta degli
-  strumenti spenta finché E.D. non decide;
+  strumenti che una variabile spegne (accesa da MICRO-DTC9);
 * le righe del container con orario e livello.
 """
 
@@ -182,8 +182,9 @@ def test_le_persone_solo_come_id_interno_e_scadono(registro, monkeypatch, client
     monkeypatch.setenv("EM_PROBLEMS_CLIENTS", "1")
     whoever(ORCID)
     answer = client.post("/v1/problems/report", headers=HEAD, json={
-        "tool": "EMStudio", "version": "1.6.0-dev.130", "message": "export failed",
-        "trace": "Traceback ... token=abcdef1234567", "where": "export dialog"})
+        "tool": "EMStudio", "version": "1.6.0-dev.130", "error": "export failed",
+        "trace": "Traceback ... token=abcdef1234567", "gesture": "export dialog",
+        "consent": {"given": True, "at": "2026-12-26T08:41:00+01:00"}})
     assert answer.status_code == 202
     entry = _uno(registro, kind="client")
     [persona] = entry["people"]
@@ -199,10 +200,13 @@ def test_le_persone_solo_come_id_interno_e_scadono(registro, monkeypatch, client
     assert _uno(registro, kind="client")["people"] == {}
 
 
-def test_la_rotta_degli_strumenti_e_spenta(client, registro, whoever):
+def test_la_rotta_degli_strumenti_si_spegne(client, registro, whoever, monkeypatch):
+    # MICRO-DTC9: accesa per default; la variabile la spegne
+    monkeypatch.setenv("EM_PROBLEMS_CLIENTS", "0")
     whoever(ANNA)
     answer = client.post("/v1/problems/report", headers=HEAD,
-                         json={"tool": "EMStudio", "message": "x"})
+                         json={"tool": "EMStudio", "error": "x",
+                               "consent": {"given": True, "at": "2026-12-26T08:41:00+01:00"}})
     assert answer.status_code == 404 and "switched off" in answer.json()["detail"]
     registro.flush()
     assert registro.list(status="all", kind="client") == []
