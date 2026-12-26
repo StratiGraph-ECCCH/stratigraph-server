@@ -10,6 +10,11 @@
  * opens again by itself, which the line says. «Export» hands over ONE file that
  * a person and an assistant can both read.
  *
+ * MICRO-DTC9: the errors the TOOLS sent (EMStudio, with the person's consent)
+ * are told apart from the node's own — a filter «node / tools», a «tool» tag
+ * with its name, and the TOOL's version in the version column (the node's
+ * version beside it means nothing for an error that happened in EMStudio).
+ *
  * Only the node's operator (`GET /v1/admin/problems`).
  */
 import { api, escapeHtml, register } from "../console.js";
@@ -19,7 +24,8 @@ import { t } from "../i18n.js";
 const KINDS = ["", "http", "log", "room_fault", "sync", "lifecycle", "client"];
 const LEVELS = ["", "ERROR", "WARNING", "INFO"];
 const LEVEL_TAG = { ERROR: "bad", CRITICAL: "bad", WARNING: "warn", INFO: "" };
-const state = { status: "open", kind: "", level: "", q: "" };
+const ORIGINS = ["", "node", "tools"];
+const state = { status: "open", origin: "", kind: "", level: "", q: "" };
 
 function query() {
   const p = new URLSearchParams();
@@ -38,6 +44,13 @@ async function render(root) {
   head(root, t("problems.title"), escapeHtml(t("problems.lead", {
     store: reg.store || "—", days: reg.keep_days ?? "—", max: reg.max_entries ?? "—",
   })), [exportButton]);
+
+  const tools = document.createElement("p");
+  tools.className = "k-faint small";
+  tools.textContent = reg.clients
+    ? t("problems.tools.on", { days: reg.client_keep_days ?? "—" })
+    : t("problems.tools.off");
+  root.appendChild(tools);
 
   if (reg.write_failures || reg.dropped || reg.durable === false) {
     const warn = document.createElement("p");
@@ -80,6 +93,8 @@ function filters(root) {
   form.innerHTML = `
     <select name="status">${["open", "resolved", "all"].map((s) =>
       option(s, t(`problems.status.${s}`), state.status)).join("")}</select>
+    <select name="origin">${ORIGINS.map((o) =>
+      option(o, t(`problems.origin.${o || "any"}`), state.origin)).join("")}</select>
     <select name="kind">${KINDS.map((k) =>
       option(k, k ? t(`problems.kind.${k}`) : t("problems.kind.any"), state.kind)).join("")}</select>
     <select name="level">${LEVELS.map((l) =>
@@ -101,15 +116,22 @@ function row(p, root) {
   const tr = document.createElement("tr");
   const reopened = p.reopened ? ` ${tag(t("problems.reopened", { n: p.reopened }), "warn")}` : "";
   const resolved = p.status === "resolved" ? ` ${tag(t("problems.status.resolved"))}` : "";
+  const fromTool = p.kind === "client";
+  const d = p.detail || {};
+  const toolTag = fromTool ? ` ${tag(t("problems.tool", { tool: d.tool || p.logger || "?" }), "warn")}` : "";
+  const version = fromTool
+    ? `<span title="${escapeHtml(t("problems.toolVersion"))}">${escapeHtml(d.tool_version || "—")}</span>
+       <div class="k-faint">${escapeHtml(t("problems.toolVersion"))}</div>`
+    : escapeHtml(p.node_version || "—");
   tr.innerHTML = `
     <td class="k-mono">${escapeHtml(p.case)}</td>
-    <td>${tag(p.level, LEVEL_TAG[p.level] || "")} ${tag(t(`problems.kind.${p.kind}`) || p.kind)}${reopened}${resolved}
+    <td>${tag(p.level, LEVEL_TAG[p.level] || "")} ${fromTool ? "" : tag(t(`problems.kind.${p.kind}`) || p.kind)}${toolTag}${reopened}${resolved}
       <div class="small">${escapeHtml(p.message)}</div>
       ${p.route ? `<div class="k-faint k-mono small">${escapeHtml(p.route)}</div>` : ""}</td>
     <td class="num">${escapeHtml(p.count)}</td>
     <td class="small">${escapeHtml(p.first_seen || "—")}</td>
     <td class="small">${escapeHtml(p.last_seen || "—")}</td>
-    <td class="k-mono small">${escapeHtml(p.node_version || "—")}</td>
+    <td class="k-mono small">${version}</td>
     <td class="k-acts"></td>`;
   const acts = tr.querySelector(".k-acts");
   acts.appendChild(button(t("problems.open"), async () => {
@@ -136,7 +158,17 @@ function row(p, root) {
 function detail(p) {
   const tr = document.createElement("tr");
   tr.className = "problem-detail";
-  const facts = [
+  const d = p.detail || {};
+  const fromTool = p.kind === "client";
+  const facts = fromTool ? [
+    `${t("problems.tool", { tool: d.tool || p.logger || "?" })} ${d.tool_version || ""}`,
+    d.system ? `${t("problems.system")}: ${d.system}` : "",
+    d.gesture ? `${t("problems.gesture")}: ${d.gesture}` : "",
+    d.consent_at ? `${t("problems.consentAt")}: ${d.consent_at}` : "",
+    d.same_as ? `${t("problems.sameAs")}: ${d.same_as}` : "",
+    d.sender ? `${t("problems.sender")}: ${d.sender}` : "",
+    p.status === "resolved" ? `${t("problems.resolvedAt")}: ${p.status_at || ""} ${p.status_note || ""}` : "",
+  ].filter(Boolean) : [
     p.logger ? `${t("problems.logger")}: ${p.logger}` : "",
     p.status_code ? `${t("problems.statusCode")}: ${p.status_code}` : "",
     (p.versions || []).length ? `${t("problems.versions")}: ${p.versions.join(", ")}` : "",
