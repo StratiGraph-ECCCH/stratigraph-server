@@ -1455,7 +1455,26 @@ brought it, its declared authors, or anybody once a licence is declared). So:
   «Repairing a room» in `docs/NODE-ADMIN-API.md`. A file whose rights a repair
   lost answers the same 503 until a person opens it again
   (`POST /v1/rooms/{room_id}/repair/release`); the operator lists them at
-  `GET /v1/admin/repairs`.
+  `GET /v1/admin/repairs`. Since MICRO-DTC8 so does a file whose rights do not
+  read in a document that reads (an embargo node without an id, an
+  `has_embargo` edge that reaches nothing…): see «An embargo that does not
+  read» in `docs/NODE-ADMIN-API.md`.
+
+**A room that does not open says so** (MICRO-DTC8). Opening a room whose
+document cannot be opened at all gives a signal of its own, distinct from the
+network and from permissions: on the WebSocket a `room_unreadable` frame
+(`may_repair`, and `repair` — the route of the diagnosis — for the node's
+operator and the room's managers) and the close code **`4503`**; on HTTP a
+**`503`** with `X-EM-Room-Unreadable: true` and `"code": "room_unreadable"`.
+Somebody with no grant in the room hears what they would hear at any closed
+door. A room that opens with an open fault says it in `host_info.room_fault`.
+A repair or a restore of the room while you are in it closes you out with
+`4409` after a `room_repaired` frame: open the room again.
+
+**Every 5xx carries a case number** (MICRO-DTC8): `X-EM-Problem: P-1A2B3C4D`,
+and, for an error nobody expected (`500`), `problem` in the body. It is the
+entry of the problem in the node's register (`GET /v1/admin/problems/{case}`,
+for the node's operator): give it to whoever looks after the node.
 
 The room's route needs a role in the room (403 otherwise) and lists what its
 graph cites plus what was brought into it (`asset_homes`), each file still

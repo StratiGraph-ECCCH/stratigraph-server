@@ -483,7 +483,7 @@ where it is, numbers only:
 ```json
 "room_reads": {"state": "degraded", "unreadable": 1, "held_files": 0,
   "sweep": {"state": "done", "rooms": 165, "read": 164, "unreadable": 1,
-            "skipped": 0, "live": 0,
+            "rights": 0, "skipped": 0, "live": 0,
             "started": "2026-12-25T23:10:02Z", "finished": "2026-12-25T23:10:40Z"}}
 ```
 
@@ -524,8 +524,15 @@ whether the room reads now:
 
 The route refuses with `400` if the room is not named again. It answers `404`
 for a revision that does not exist. It answers `409` if the store keeps no
-history, if the chosen revision does not read either, or if people are
-connected to the room (their working copy would be saved over the restore).
+history, or if the chosen revision does not read either.
+
+**With people in the room** (MICRO-DTC8): the restore behaves as a repair
+does. Their working copy is **retired** — it no longer saves, so no old copy
+writes over the restore — they receive `room_repaired` (with `"method":
+"restore"`) and are closed out with `4409`; opening the room again gives the
+restored revision, and the restore is a compaction point (a history from
+before it is not replayed). The answer counts them: `"retired_members": 2`.
+What they had not yet saved is lost with the old copy, as in a repair.
 The console shows the open faults on **Node Health**, with a button for the
 proposed revision.
 
@@ -534,6 +541,75 @@ proposed revision.
 repairing its data: the file is here, try again later. … — Questo nodo sta
 riparando i suoi dati: il file c'è, riprova più tardi.»* It does not include the
 name of the broken room.
+
+## An embargo that does not read
+
+A document can READ and still lose what says who may read a file: an
+`EmbargoNode` without an `id` (its `has_embargo` edge reaches nothing), a
+resource whose `data` is a string (no `checksum`: the file drops out of the
+rights), a `has_embargo` edge whose far end is missing, a study whose own
+graph-scope embargo the library cannot read. The gate passes over them in
+silence; since MICRO-DTC8 the node does not (`app/rights_damage.py`).
+
+**What is looked for.** Every piece that carries or could carry rights — an
+embargo, a licence, an author, the study's closure, the link to a file — and
+that the rights walk would skip: a container, graph, node or edge that is not
+an object; `nodes`/`edges` that are not lists; a header that is not an object;
+a node naming a file without an `id`; a licence/embargo/author node without an
+`id`; a node whose `data` is not an object; a `checksum` that is not text; a
+`has_license`/`has_embargo`/`has_author` edge without an end or whose end is
+not a node of its graph; a chain edge (`has_linked_resource`, `dtc_had_output`,
+`dtc_had_input`) whose resource end is missing while its step carries rights;
+an edge whose kind cannot be read. **Not** flagged: an embargo date nobody can
+parse (s3Dgraphy's own decision: it is not a running embargo), duplicate ids,
+tombstones, stratigraphic nodes without an id.
+
+**Where.** Where the gate reads a room (at every rebuild of the digest index,
+once per revision of a working copy) and in the start-up round
+(`room_reads.sweep.rights` counts the rooms found so). The round also asks the
+library for the study's embargo; the gate takes what the room itself found when
+it read it (`Room.embargo`, once per working copy) — asking the library at every
+revision would cost ~0.6 s on a 4 MB document.
+
+**What happens.** The DTC6 fault opens, with `"origin": "rights"`, one `ERROR`
+line, `findings` (code, where, sentence; the first ten), `whole_room` and
+`held`. The files involved stay **closed for everybody** — `503`, the DTC6
+sentence, never the room's name — in the book of repairs (the same `held_files`
+as a repair, with `"damage": <fingerprint>` instead of a repair id). When which
+files cannot be known, every file of the room is closed: those its document
+names and those whose home is the room. A person opens them again with
+`POST /v1/rooms/{room_id}/repair/release`; the **same** damage met again does
+not close them a second time (its fingerprint is in the book, `damage`), a
+different one does. The fault closes by itself at the first read that finds
+nothing missing; the files stay closed until a person decides. A fault of
+origin `rights` is not closed by an ordinary read of the room (the room reads:
+that is the point), and it replaces an open `store`/`document` fault of the
+same room (and is replaced by one) — the history says `replaced_by`.
+
+Measured on 26 Dec 2026 on the latest revision of the 171 rooms of the
+development node (read-only, a copy in `/tmp`): no room is touched by the rules
+above; nine rooms have rights edges at all.
+
+## A room that does not open
+
+When the document of a room cannot be opened at all (the store raises, the
+bytes are not a document), the door says it in a way a client recognises,
+distinct from the network and from permissions:
+
+* the WebSocket sends `{"type": "room_unreadable", "payload": {"room", "code":
+  "room_unreadable", "detail", "may_repair", "repair"}}` and closes with
+  **`4503`**;
+* the HTTP routes answer **`503`** with `X-EM-Room-Unreadable: true`,
+  `Retry-After: 300` and `{"detail", "code": "room_unreadable", "room",
+  "may_repair", "repair"}`. A route that asks for a FILE keeps the DTC6
+  sentence, without the room's name.
+
+`may_repair` is true for the node's operator and for whoever manages the room,
+read from the grants and the operators' list, never from the document; then
+`repair` is `/v1/rooms/{room_id}/repair`. Somebody with no grant in the room
+hears what they hear at any closed door (`4401`/`4403`, or the old `503`
+without the header). A room that opens but has an open fault says it in
+`host_info.room_fault`: `{"origin", "may_repair", "repair"}`, or `null`.
 
 ## Repairing a room
 
@@ -648,6 +724,78 @@ be diagnosed by its id. The panel shows the diagnosis, the three ways with what
 each saves, loses and keeps closed, and the button for each available way,
 gated by typing the room's name. A section lists the files kept closed, each
 with *Open again*. The texts are in English and Italian.
+
+## The register of problems
+
+Until MICRO-DTC8 a problem lived only in the container's log: lost when the
+container was recreated, with no time and no order. The node now keeps a
+register (`app/problems.py`).
+
+**What goes in.** Every `5xx` answer (with its trace when an exception made
+it), every `WARNING` and `ERROR` line of the node's own modules (loggers
+`stratigraph.*`, `app.*`), the faults of the rooms (one entry per room and
+origin), the synchronisations that did not complete (by hand and automatic),
+the starts and the stops, and — only when switched on — the errors the tools
+report.
+
+**Grouped.** The same problem is ONE entry: `case` (the case number,
+`P-1A2B3C4D`), `kind` (`http`, `log`, `room_fault`, `sync`, `lifecycle`,
+`client`), `level`, `first_seen`, `last_seen`, `count`, `node_version` and
+`versions` (the ones it was seen under), `route` (the route's template, e.g.
+`GET /v1/rooms/{room_id}/asset/{ref:path}`), `logger`, `message`, `trace`,
+`status` (`open`/`resolved`), `reopened`. A log line is grouped by its format,
+not by the line with its values; an exception by its type and where it
+happened (file and function, not line numbers). The case number is derived
+from what groups the problem, so it is known at once: every `5xx` answer
+carries `X-EM-Problem: P-…`, and a `500` made by an exception nobody caught
+says it in its body (`problem`, and in the sentence of `detail`).
+
+**No secrets, little personal data.** Bodies of requests and contents of
+documents are never handed to the register. Every text it keeps is scrubbed:
+bearer and basic credentials, JWTs, `user:password@` in URLs and DSNs, values
+of keys named password/secret/token/api key/authorization/cookie/session, PEM
+blocks; ORCID iDs and e-mail addresses become `<orcid>`/`<email>`. A person
+(only the tools' reports carry one) is kept as this node's internal id
+(`u-` + a keyed hash with the node's own salt), and those ids expire after
+`EM_PROBLEMS_PEOPLE_DAYS` (30).
+
+**It never slows the node nor brings it down.** Recording puts the event in a
+bounded queue (`EM_PROBLEMS_QUEUE`, 5000; beyond it events are counted as
+`dropped`); a thread writes in batches. If a write fails the node goes on, and
+the register says it (`write_failures`, `last_failure`). It keeps
+`EM_PROBLEMS_KEEP_DAYS` (90) days after an entry's last time, and at most
+`EM_PROBLEMS_MAX` (5000) entries, the oldest by last time going first.
+`EM_PROBLEMS=0` switches it off (the tests' setting).
+
+**Where.** Postgres when the node has one (`node_problems` and
+`node_problems_salt` in the documents' database, created at the first write;
+the pool is shared); else `EM_PROBLEMS_DIR/problems.json`, or
+`<EM_SNAPSHOT_DIR>/problems/problems.json`; else memory, which says it is not
+durable.
+
+**The routes** (the node's operator only):
+
+| endpoint | what it does |
+|---|---|
+| `GET /v1/admin/problems` | The entries, newest last time first. Filters: `status` (`open` by default, `resolved`, `all`), `kind`, `level`, `route`, `q` (words in message, case, logger, route), `since`, `limit`; `trace=true` includes the traces. `register` says where it is kept, how long, the queue and the failures |
+| `GET /v1/admin/problems/{case}` | One entry, with its trace |
+| `POST /v1/admin/problems/{case}/resolve` | `{"note": "what was done"}` — a person's word. If the problem happens again it opens again by itself (`reopened` +1, `reopened_at`) |
+| `POST /v1/admin/problems/{case}/reopen` | Open it again by hand |
+| `GET /v1/admin/problems/export` | ONE file, the same filters (all entries by default): Markdown (a heading per problem, its facts, its trace in a code block), or `?format=json`. Readable by a person and by an assistant |
+
+**The tools' reports, switched off.** `POST /v1/problems/report` (`tool`,
+`version`, `level`, `message`, `trace`, `where`) answers `404` and keeps
+nothing until `EM_PROBLEMS_CLIENTS=1`. When on, it needs a signed-in person,
+kept only as an internal id, and answers `202` with the case number.
+
+**The container's lines.** At start-up every line on the container's output
+gets an ISO time in UTC and its level: `2026-12-26T09:12:03.120Z WARNING
+stratigraph.rooms: …`. The node's own loggers write from `INFO` up
+(`EM_LOG_LEVEL`); uvicorn's lines get the same formatter.
+
+**The console.** The **Problems** panel lists the entries with the filters,
+opens each with its message and trace, marks it resolved (or reopens it), says
+when one came back, and exports the file. In English and Italian.
 
 ## The rest of the console's routes
 

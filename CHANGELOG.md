@@ -6,6 +6,35 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **L'embargo rovinato si segnala, e il nodo tiene un registro dei problemi**
+  (MICRO-DTC8, 26 dic 2026, «ok alle 5 domande» di RIP2 e «un log sul server
+  che registri tutti i problemi»).
+  - *Un embargo rovinato non sparisce in silenzio* (`app/rights_damage.py`): nel
+    documento che si legge si cercano i pezzi che portano o potrebbero portare
+    diritti e che il cammino dei diritti salterebbe (un nodo d'embargo senza
+    `id`, un `data` che non è un oggetto, un arco `has_embargo` che punta a
+    niente, l'embargo dello studio che la libreria non legge…). Al cancello e
+    nel giro all'accensione si apre il guasto di DTC6 d'origine `rights` e i
+    file coinvolti restano chiusi nel libro delle riparazioni finché una
+    persona non li riapre; quelli della stanza se non si sa quali. La stessa
+    rovina riletta non li richiude. Misurato sulle 171 stanze del nodo di
+    sviluppo: nessuna toccata.
+  - *Ripristinare con persone dentro*: `restore-revision` si comporta come la
+    riparazione — copia di lavoro congedata, `room_repaired` e 4409, punto di
+    compattazione; la risposta dice `retired_members`.
+  - *Una stanza che non si apre lo dice*: `room_unreadable` e chiusura 4503 sul
+    socket, 503 con `X-EM-Room-Unreadable` sulle rotte, `may_repair` per chi può
+    riparare (dalle concessioni, mai dal documento); `host_info.room_fault`.
+  - *Il registro dei problemi* (`app/problems.py`): 5xx con traccia, righe
+    WARNING/ERROR dei moduli, guasti delle stanze, sincronizzazioni fallite,
+    accensioni e arresti, raggruppati con numero di pratica (`X-EM-Problem`).
+    In Postgres (`node_problems`), in un file o in memoria; niente segreti né
+    corpi, persone come id interno che scade; coda con tetto, 90 giorni e 5000
+    voci regolabili; `GET /v1/admin/problems`, l'export in un file, «risolto» e
+    la riapertura da sola; il pannello *Problemi* della pagina dell'operatore;
+    righe del container con orario e livello. `POST /v1/problems/report` per
+    gli strumenti c'è ma è spenta (`EM_PROBLEMS_CLIENTS=1`).
+
 - **Le quattro risposte di E.D.** (MICRO-DTC7, 25 dic 2026, «ok a tutto
   comprese proposte» sulle domande di DTC3–DTC6).
   - *Le stanze rotte si scoprono all'accensione* (`app/room_sweep.py`): appena

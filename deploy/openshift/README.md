@@ -298,6 +298,11 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_SCORTA_LOOP` | `app/main.py:191` | `1` (the store's background round runs; `0` = not even the seed from the image — the tests' setting) |
 | `EM_ROOM_SWEEP` | `app/room_sweep.py` | `1` (at start-up a background round reads every room's document as the gate does and opens the faults of the rooms that do not read; `0` = no round, the tests' setting) |
 | `EM_ROOM_SWEEP_PAUSE` / `EM_ROOM_SWEEP_MAX_MB` / `EM_ROOM_SWEEP_DELAY` | `app/room_sweep.py` | `0.2` s between two rooms / `64` MB, a larger document is left to the gate / `2` s before starting |
+| `EM_PROBLEMS` | `app/problems.py` | `1` (the register of problems: 5xx, WARNING/ERROR lines, room faults, failed syncs, starts and stops — in Postgres `node_problems`, else a file, else memory; `0` = off, the tests' setting) |
+| `EM_PROBLEMS_KEEP_DAYS` / `EM_PROBLEMS_MAX` / `EM_PROBLEMS_QUEUE` / `EM_PROBLEMS_PEOPLE_DAYS` | `app/problems.py` | `90` days after an entry's last time / `5000` entries / `5000` queued events, beyond which they are dropped and counted / `30` days before a person's internal id is forgotten |
+| `EM_PROBLEMS_DIR` | `app/problems.py` | where the file goes when there is no Postgres (default `<EM_SNAPSHOT_DIR>/problems`) |
+| `EM_PROBLEMS_CLIENTS` | `app/problems.py` | `0` — `POST /v1/problems/report`, the tools' error reports, answers 404 until this is `1` (E.D. decides) |
+| `EM_LOG_LEVEL` | `app/problems.py` | `INFO` — the lowest level of the node's own lines on the container's output (each with an ISO time and its level) |
 | `EM_SCORTA_RESERVE_MB` | `app/scorta.py:237` | `2048` MB stay free for the field's photographs and models, and never less than a tenth of the disk; empty or wrong keeps the default |
 | `EM_SCORTA_PROBE_S` | `app/scorta.py:665` | `300` s between two looks at the network; empty or wrong keeps the default |
 | `EM_SCORTA_FRESH_H` | `app/scorta.py:666` | `6` h institutional, `24` h field: a copy older than this is refreshed; empty or wrong keeps the default |
