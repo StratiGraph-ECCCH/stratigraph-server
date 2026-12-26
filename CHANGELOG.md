@@ -6,6 +6,10 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il numero di pratica si legge anche da un'altra origine** (E.D., 26 dic 2026,
+  domanda 1 di MICRO-PT128). `X-EM-Problem` e `X-EM-Room-Unreadable` sono fra gli
+  header che il CORS mostra: EMStudio, sul web e sul desktop, li legge anche su un
+  502 o un 503 voluti, dove il numero sta solo lì.
 - **Gli errori degli strumenti arrivano al registro, col consenso** (MICRO-DTC9,
   26 dic 2026, «Concordo su tutto»).
   - `POST /v1/problems/report` è accesa (`EM_PROBLEMS_CLIENTS=0` la spegne):

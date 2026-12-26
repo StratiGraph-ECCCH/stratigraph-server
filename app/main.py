@@ -496,7 +496,11 @@ app.add_middleware(
     expose_headers=["ETag", "X-EM-License", "X-EM-License-Default",
                     "X-EM-Embargo", "X-EM-Author", "X-EM-Authz",
                     "Content-Range", "Accept-Ranges", "Content-Length",
-                    "Upload-Offset", "Upload-Length", "X-EM-Home-Room"],
+                    "Upload-Offset", "Upload-Length", "X-EM-Home-Room",
+                    # why a room does not open, and the case number of a
+                    # recorded problem: the only place a deliberate 502/503
+                    # carries it (EMStudio, web and desktop, is another origin)
+                    "X-EM-Room-Unreadable", "X-EM-Problem"],
 )
 
 #: Every endpoint hangs off this router, so the prefix is declared once and cannot
