@@ -1476,6 +1476,49 @@ and, for an error nobody expected (`500`), `problem` in the body. It is the
 entry of the problem in the node's register (`GET /v1/admin/problems/{case}`,
 for the node's operator): give it to whoever looks after the node.
 
+**A tool's own errors, with the person's consent** (MICRO-DTC9). `GET
+/v1/health` → `tool_errors` says whether this node receives them and for how
+long it keeps them:
+
+```json
+"tool_errors": {"receives": true, "keep_days": 30,
+                "report": "/v1/problems/report", "withdraw": "/v1/problems/consent",
+                "fields": ["error", "trace", "version", "system", "gesture", "tool"],
+                "consent": "required", "max_bytes": 65536,
+                "per_person": 30, "per_node": 600, "window_seconds": 600,
+                "why_not": ""}
+```
+
+(and `capabilities.tool_errors`). `receives` is `false` when the node's operator
+switched them off (`why_not: "switched off"`) or when the node has no sign-in
+(dev-no-auth: nobody could take their reports back). A tool asks the person
+only when it is `true`.
+
+`POST /v1/problems/report` (signed-in person; `202`):
+
+```json
+{"consent": {"given": true, "at": "2026-12-26T08:41:00+01:00"},
+ "tool": "EMStudio", "version": "1.6.0-dev.140", "system": "macOS 15.2 arm64",
+ "gesture": "export.paradata", "error": "TypeError: x is undefined",
+ "trace": "at f (graph.ts:1:2) …"}
+```
+
+→ `{"problem": "P-1A2B3C4D", "kept": true, "keep_days": 30}`. Without
+`consent`, or with `given` not `true`, or with no date (or one in the future):
+**`403`, nothing kept**. Only the six fields are kept; **any other field is
+dropped unread**. `error` is required (`400`). Disk paths, addresses (URLs,
+IP), long opaque strings, tokens and e-mail addresses become `<path>`,
+`<address>`, `<token>`, `<secret>`, `<email>` — the last piece of a path stays
+only when it is a code file (`<path>/export.py`, `<address>/bundle.js:812:33`).
+Over `max_bytes`: `413`; over the limits per person or per node in the window:
+`429` with `Retry-After`. Both keep nothing. `404` when `receives` is false,
+`401` without a person.
+
+`DELETE /v1/problems/consent` (signed-in person; `200`) takes the consent back:
+every report this person's tools sent to this node is deleted, written or still
+queued → `{"withdrawn": true, "deleted": 2}`. It answers also when the node no
+longer receives reports.
+
 The room's route needs a role in the room (403 otherwise) and lists what its
 graph cites plus what was brought into it (`asset_homes`), each file still
 through its own gates with the room as the door.

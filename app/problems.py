@@ -10,8 +10,11 @@ thousand times. This register keeps them:
   it), every WARNING and ERROR line of the node's own modules (the loggers
   `stratigraph.*` and `app.*`), the faults of the rooms (DTC6, DTC8), the
   synchronisations that did not complete, the starts and the stops of the node,
-  and — when E.D. switches it on — the errors the tools report
-  (`POST /v1/problems/report`, OFF by default: `EM_PROBLEMS_CLIENTS=1`);
+  and the errors the tools report WITH THE PERSON'S CONSENT
+  (`POST /v1/problems/report`, MICRO-DTC9: on by default, `EM_PROBLEMS_CLIENTS=0`
+  switches it off; a closed list of fields, cleaned again here, one entry per
+  sender, kept `EM_PROBLEMS_CLIENT_DAYS` (30) days, and
+  `DELETE /v1/problems/consent` takes them all back);
 * **grouped** — the same problem is ONE entry: first time, last time, how many
   times, the node's version (the last, and the ones it was seen under), the
   route, the trace. Its **case number** (`P-1A2B3C4D`) is computed from what

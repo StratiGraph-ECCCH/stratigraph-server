@@ -6,6 +6,23 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Gli errori degli strumenti arrivano al registro, col consenso** (MICRO-DTC9,
+  26 dic 2026, «Concordo su tutto»).
+  - `POST /v1/problems/report` è accesa (`EM_PROBLEMS_CLIENTS=0` la spegne):
+    riceve solo da chi ha fatto l'accesso e solo con `consent: {"given": true,
+    "at": …}`; senza, `403` e niente scritto. Un nodo senza accesso non riceve.
+  - Campi ammessi, elenco chiuso: `error`, `trace`, `version`, `system`,
+    `gesture`, `tool`; il resto si scarta senza leggerlo. Il nodo oscura anche
+    lui percorsi del disco, indirizzi, stringhe opache, token ed e-mail; resta
+    solo il nome di un file di codice. Tetto di 64 KiB e di 30 rapporti per
+    persona e 600 per nodo ogni 10 minuti (`413`, `429`).
+  - Una voce per persona (`same_as` unisce lo stesso errore), tenuta 30 giorni
+    (`EM_PROBLEMS_CLIENT_DAYS`). `DELETE /v1/problems/consent` cancella tutto
+    ciò che la persona ha mandato, anche quello ancora in coda.
+  - La pagina dell'operatore distingue gli errori degli strumenti da quelli del
+    nodo (filtro `origin`), con la versione dello strumento.
+  - `/v1/health` → `tool_errors` dice se il nodo riceve, per quanti giorni
+    tiene, le rotte, i campi e i tetti; `capabilities.tool_errors`.
 - **L'embargo rovinato si segnala, e il nodo tiene un registro dei problemi**
   (MICRO-DTC8, 26 dic 2026, «ok alle 5 domande» di RIP2 e «un log sul server
   che registri tutti i problemi»).

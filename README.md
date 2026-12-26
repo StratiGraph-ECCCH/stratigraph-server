@@ -309,7 +309,8 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/admin/problems/{case}` | One problem, with its trace (operators) *(node)* | yes |
 | `POST /v1/admin/problems/{case}/resolve` | Mark a problem resolved (operators) *(node)* | yes |
 | `POST /v1/admin/problems/{case}/reopen` | Open a resolved problem again (operators) *(node)* | yes |
-| `POST /v1/problems/report` | A tool reports an error to the node (OFF until the node's operator decides) *(node)* | yes |
+| `POST /v1/problems/report` | A tool reports an error to the node — only with the person's consent *(node)* | yes |
+| `DELETE /v1/problems/consent` | Take the consent back: every error this person's tools sent is deleted *(node)* | yes |
 
 ### Versioning
 

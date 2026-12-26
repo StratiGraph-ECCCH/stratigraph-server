@@ -301,7 +301,9 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_PROBLEMS` | `app/problems.py` | `1` (the register of problems: 5xx, WARNING/ERROR lines, room faults, failed syncs, starts and stops — in Postgres `node_problems`, else a file, else memory; `0` = off, the tests' setting) |
 | `EM_PROBLEMS_KEEP_DAYS` / `EM_PROBLEMS_MAX` / `EM_PROBLEMS_QUEUE` / `EM_PROBLEMS_PEOPLE_DAYS` | `app/problems.py` | `90` days after an entry's last time / `5000` entries / `5000` queued events, beyond which they are dropped and counted / `30` days before a person's internal id is forgotten |
 | `EM_PROBLEMS_DIR` | `app/problems.py` | where the file goes when there is no Postgres (default `<EM_SNAPSHOT_DIR>/problems`) |
-| `EM_PROBLEMS_CLIENTS` | `app/problems.py` | `0` — `POST /v1/problems/report`, the tools' error reports, answers 404 until this is `1` (E.D. decides) |
+| `EM_PROBLEMS_CLIENTS` | `app/problems.py` | `1` — `POST /v1/problems/report`, the tools' error reports (only from signed-in people, only with a dated consent; MICRO-DTC9); `0` switches it off (404) |
+| `EM_PROBLEMS_CLIENT_DAYS` | `app/problems.py` | `30` days from the last time before a tool's report goes (said in `/v1/health` → `tool_errors.keep_days`) |
+| `EM_PROBLEMS_CLIENT_MAX_BYTES` / `EM_PROBLEMS_CLIENT_RATE` / `EM_PROBLEMS_CLIENT_NODE_RATE` / `EM_PROBLEMS_CLIENT_WINDOW` | `app/problems.py` | `65536` bytes per report (413 above) / `30` reports per person / `600` for the whole node / in a window of `600` s (429 with `Retry-After`) |
 | `EM_LOG_LEVEL` | `app/problems.py` | `INFO` — the lowest level of the node's own lines on the container's output (each with an ISO time and its level) |
 | `EM_SCORTA_RESERVE_MB` | `app/scorta.py:237` | `2048` MB stay free for the field's photographs and models, and never less than a tenth of the disk; empty or wrong keeps the default |
 | `EM_SCORTA_PROBE_S` | `app/scorta.py:665` | `300` s between two looks at the network; empty or wrong keeps the default |

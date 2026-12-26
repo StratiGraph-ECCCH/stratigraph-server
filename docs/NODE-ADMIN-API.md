@@ -783,10 +783,53 @@ durable.
 | `POST /v1/admin/problems/{case}/reopen` | Open it again by hand |
 | `GET /v1/admin/problems/export` | ONE file, the same filters (all entries by default): Markdown (a heading per problem, its facts, its trace in a code block), or `?format=json`. Readable by a person and by an assistant |
 
-**The tools' reports, switched off.** `POST /v1/problems/report` (`tool`,
-`version`, `level`, `message`, `trace`, `where`) answers `404` and keeps
-nothing until `EM_PROBLEMS_CLIENTS=1`. When on, it needs a signed-in person,
-kept only as an internal id, and answers `202` with the case number.
+**The tools' reports, with consent** (MICRO-DTC9; E.D., 26 Dec 2026: «Concordo
+su tutto»). `POST /v1/problems/report` is **on** (`EM_PROBLEMS_CLIENTS=0`
+switches it off) and keeps an error of EMStudio (or another tool) only when:
+
+- a **signed-in person** sends it — a node without sign-in (dev-no-auth)
+  receives none, because nobody could take theirs back;
+- the body **declares the consent with its date**: `consent: {"given": true,
+  "at": "<ISO 8601>"}`. Without it: `403` and nothing is written — not in the
+  register, not in the queue, not in the count of the limits.
+
+Only **six fields** are kept: `error` (required), `trace`, `version`, `system`,
+`gesture` (what the person was doing: the name of the action), `tool`. Every
+other field is dropped unread. The node cleans them again whatever the tool
+did (`scrub_client`): disk paths (`/Users/…`, `~/…`, `C:\…`, what is left of a
+path cut by a space), addresses (URLs of any scheme, IPv4/IPv6), strings of 40
+opaque characters or more, and what `scrub` already blanks (bearer, JWT,
+`key=value` secrets, PEM, ORCID, e-mail). The last piece of a path stays when it
+is a **code** file (`<path>/export.py`, `<address>/bundle.js:812:33`): it says
+where the error is and names nobody's work; `US12.graphml` goes. A body over
+`EM_PROBLEMS_CLIENT_MAX_BYTES` (64 KiB) is `413`; over
+`EM_PROBLEMS_CLIENT_RATE` (30) reports per person or
+`EM_PROBLEMS_CLIENT_NODE_RATE` (600) for the node in
+`EM_PROBLEMS_CLIENT_WINDOW` (600 s) is `429` with `Retry-After`.
+
+A report is **one entry per person** (`kind: client`; the sender's internal id
+is part of what groups it), so that taking it back is exact; `detail.same_as`
+is the same case number for the same error from different people. `detail`
+holds `tool`, `tool_version`, `system`, `gesture`, `sender` (internal id),
+`consent_at`. The entries stay **`EM_PROBLEMS_CLIENT_DAYS` (30) days** from the
+last time — not 90: a report never outlives the id that lets its sender take
+it back.
+
+**Taking the consent back.** `DELETE /v1/problems/consent` (the signed-in
+person) deletes every report that person sent: written, queued, or in the
+writer's hands (each event is numbered as it is queued, and the writer skips
+those of a sender who took the consent back up to that number). It answers
+`{"withdrawn": true, "deleted": n}`, also when the reports are switched off.
+A new «yes» afterwards starts again.
+
+**What a tool reads first.** `/v1/health` → `tool_errors` (`receives`,
+`keep_days`, `report`, `withdraw`, `fields`, `consent`, `max_bytes`,
+`per_person`, `per_node`, `window_seconds`, `why_not`) and
+`capabilities.tool_errors`. The exact shapes are in `docs/REST-API.md`.
+
+`GET /v1/admin/problems` and the export take **`origin`**: `node` (the node's
+own) or `tools` (what the tools sent); `register.clients` and
+`register.client_keep_days` say whether the node receives and how long it keeps.
 
 **The container's lines.** At start-up every line on the container's output
 gets an ISO time in UTC and its level: `2026-12-26T09:12:03.120Z WARNING
@@ -795,7 +838,11 @@ stratigraph.rooms: …`. The node's own loggers write from `INFO` up
 
 **The console.** The **Problems** panel lists the entries with the filters,
 opens each with its message and trace, marks it resolved (or reopens it), says
-when one came back, and exports the file. In English and Italian.
+when one came back, and exports the file. In English and Italian. The errors of
+the tools are told apart (MICRO-DTC9): a filter «Node and tools / The node's
+own / From the tools», a «tool: EMStudio» tag, the **tool's** version in the
+version column, and in the details the system, what the person was doing, the
+date of the consent, the same error from others, the sender as an internal id.
 
 ## The rest of the console's routes
 
