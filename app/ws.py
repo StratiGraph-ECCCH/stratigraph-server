@@ -1382,10 +1382,16 @@ def repaired_frame(room) -> Dict[str, Any]:
     return envelope("room_repaired", {
         "room": room.room_id, "at": info.get("at"),
         "revision": info.get("revision"), "method": info.get("method"),
-        "detail": ("This room has been repaired: its document was replaced by a "
-                   "new revision. Open it again — what you see now is no longer "
-                   "the room, and nothing you send here is kept. — Questa "
-                   "stanza è stata riparata: riaprila.")}, source="em-server")
+        "detail": (("This room has been brought back to an earlier revision: "
+                    "its document was replaced by a new revision. Open it again — "
+                    "what you see now is no longer the room, and nothing you send "
+                    "here is kept. — Questa stanza è stata riportata a una "
+                    "revisione precedente: riaprila.")
+                   if info.get("method") == "restore" else
+                   ("This room has been repaired: its document was replaced by a "
+                    "new revision. Open it again — what you see now is no longer "
+                    "the room, and nothing you send here is kept. — Questa "
+                    "stanza è stata riparata: riaprila."))}, source="em-server")
 
 
 async def say_repaired(websocket: WebSocket, room) -> None:

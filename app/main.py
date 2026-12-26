@@ -9642,6 +9642,44 @@ class RestoreRevisionOut(BaseModel):
     sha256: str = ""
     #: whether the room reads now, by the same readers the gate uses
     reads: bool = False
+    #: MICRO-DTC8 · how many connections were in the room: closed out with 4409
+    retired_members: int = 0
+
+
+def _retire_live_copy(registry: Any, room_id: str, live: Any, *, at: str,
+                      by: Optional[str], revision: Optional[int], method: str) -> int:
+    """MICRO-RIP2, point 4 — and MICRO-DTC8, point 2, for the restore: a NEW
+    revision was written under a working copy. The copy is RETIRED (it no
+    longer saves: `Room.snapshot` refuses it), the room is forgotten, and the
+    new revision is a compaction point (histories from before it are not
+    replayed onto it). Called under the copy's lock. → how many people were in
+    it (they are told and closed out with 4409 by `_say_retired`, after the
+    lock)."""
+    members = 0
+    if live is not None:
+        live.retired = {"at": at, "by": by, "revision": revision, "method": method}
+        members = len(live.members)
+        live.unsaved = 0
+    _ws.KEEPER.forget(room_id)
+    _ws.WATCHER.forget(room_id)
+    registry.forget(room_id)
+    registry.repaired_upto[room_id] = at
+    from .oplog import journal_for
+    journal = journal_for(registry.store, room_id)
+    if journal is not None:
+        try:
+            journal.mark_compacted(at, at=at)
+        except Exception as exc:  # noqa: BLE001 — said, the write is done
+            logging.getLogger("stratigraph.rooms").warning(
+                "room %r: could not mark the new revision in its log: %s", room_id, exc)
+    return members
+
+
+async def _say_retired(live: Any) -> None:
+    if live is None:
+        return
+    for socket in list(live.sockets.values()):
+        await _ws.say_repaired(socket, live)
 
 
 @v1.post("/admin/rooms/{room_id}/restore-revision",
@@ -9662,10 +9700,15 @@ async def restore_room_revision(room_id: str, body: RestoreRevisionIn,
     evidence, and nothing is deleted. Only a store that keeps a history can do
     it (the Postgres `documents`); a directory of files cannot, and says so.
 
-    The chosen revision must read by the same walk the asset gate makes; a room
-    with people connected is refused (their copy would be saved over the
-    restore). Afterwards the working copy is dropped and the room is read again:
-    if it reads, its fault closes.
+    The chosen revision must read by the same walk the asset gate makes.
+
+    **With people inside** (MICRO-DTC8, point 2; E.D. 26 Dec 2026, «ok», the
+    first question of RIP2): as a repair. Their working copy is RETIRED — it no
+    longer saves, so no old copy writes over the restore — they hear
+    `room_repaired` and are closed out with 4409, and opening the room again
+    gives the restored revision; the restore is a compaction point, so their
+    histories from before it are not replayed onto it. Afterwards the room is
+    read again: if it reads, its fault closes.
     """
     import json
     _require_operator(request)
@@ -9707,18 +9750,26 @@ async def restore_room_revision(room_id: str, body: RestoreRevisionIn,
             status_code=409,
             detail=f"revision {revision} of {room_id!r} does not read either "
                    f"({type(exc).__name__}): choose another") from None
+    who = None
+    try:
+        principal = authenticator.require_token(request)
+        who = None if principal.get("em_dev_mode") else identity_of(principal)
+    except Exception:  # noqa: BLE001 — the operator was already checked
+        who = None
+    at = room_repair._now()
     live = registry.peek(room_id)
-    if live is not None and live.members:
-        raise HTTPException(
-            status_code=409,
-            detail=(f"{len(live.members)} connection(s) are open on {room_id!r}: "
-                    f"their working copy would be saved over the restore. Ask "
-                    f"again when the room is empty."))
-    await asyncio.to_thread(store.put, room_id, document)
-    registry.forget(room_id)
+    lock = live.lock if live is not None else contextlib.nullcontext()
+    async with lock:
+        await asyncio.to_thread(store.put, room_id, document)
+        written = await asyncio.to_thread(raw_at, room_id, None)
+        retired_members = _retire_live_copy(
+            registry, room_id, live, at=at, by=who,
+            revision=(written[1] if written else None), method="restore")
+    DIGEST_INDEX.forget(room_id)
+    await _say_retired(live)
     logging.getLogger("stratigraph.rooms").warning(
-        "room %r: revision %s brought back by an operator, as a new revision",
-        room_id, revision)
+        "room %r: revision %s brought back by an operator, as a new revision "
+        "(%d connection(s) closed out with 4409)", room_id, revision, retired_members)
     reads = False
     try:
         room = await registry.find(room_id)
@@ -9731,7 +9782,8 @@ async def restore_room_revision(room_id: str, body: RestoreRevisionIn,
     last = await asyncio.to_thread(raw_at, room_id, None)
     return RestoreRevisionOut(room=room_id, restored_from=int(revision),
                               revision=(last[1] if last else None),
-                              sha256=(last[2] if last else ""), reads=reads)
+                              sha256=(last[2] if last else ""), reads=reads,
+                              retired_members=retired_members)
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -9996,29 +10048,12 @@ async def apply_room_repair(room_id: str, body: RepairApplyIn,
         written_sha = last[2] if last else room_repair.sha256(
             room_repair.serialise(document))
         # ── the room alive (point 4): the old copy no longer saves ───────────
-        retired_members = 0
-        if live is not None:
-            live.retired = {"at": at, "by": who, "revision": revision,
-                            "method": proposal["method"]}
-            retired_members = len(live.members)
-            live.unsaved = 0
-        _ws.KEEPER.forget(room_id)
-        _ws.WATCHER.forget(room_id)
-        registry.forget(room_id)
-        registry.repaired_upto[room_id] = at
-        from .oplog import journal_for
-        journal = journal_for(store, room_id)
-        if journal is not None:
-            try:
-                journal.mark_compacted(at, at=at)
-            except Exception as exc:  # noqa: BLE001 — said, the write is done
-                logging.getLogger("stratigraph.rooms").warning(
-                    "room %r: could not mark the repair in its log: %s", room_id, exc)
+        retired_members = _retire_live_copy(registry, room_id, live, at=at, by=who,
+                                            revision=revision,
+                                            method=proposal["method"])
     DIGEST_INDEX.forget(room_id)
     # the people in the old copy are told, and closed out
-    if live is not None:
-        for socket in list(live.sockets.values()):
-            await _ws.say_repaired(socket, live)
+    await _say_retired(live)
     # the room reads again?
     reads = False
     try:
