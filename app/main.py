@@ -156,6 +156,9 @@ from . import __version__
 #: vecchi, che quel nome lo usava a ogni accensione e non solo in disgrazia.
 _avvio = logging.getLogger("stratigraph.avvio")
 
+from . import problems as problems_module  # noqa: E402 — MICRO-DTC8, point 4
+problems_module.REGISTER.version = __version__
+
 
 @contextlib.asynccontextmanager
 async def _lifespan(_app: FastAPI):
@@ -171,6 +174,15 @@ async def _lifespan(_app: FastAPI):
     #: Una riga sola, e solo se serve: l'ambiente usa ancora i nomi vecchi
     #: delle variabili di StratiField. Qui e non alla lettura, perché un avviso
     #: ripetuto a ogni richiesta è un avviso che nessuno legge.
+    # IL REGISTRO DEI PROBLEMI (MICRO-DTC8, punto 4): righe con orario e
+    # livello sull'uscita del container, le WARNING/ERROR dei moduli nel
+    # registro, e l'accensione stessa come voce
+    problems_module.configure_stdout()
+    if problems_module.enabled():
+        problems_module.install_handler()
+        problems_module.record(problems_module.event(
+            "lifecycle", "INFO", f"node started ({__version__})", key="started",
+            detail={"version": __version__}))
     ambiente_module.warn_once(log=_avvio)
     try:
         knock("startup")
@@ -206,6 +218,14 @@ async def _lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        if problems_module.enabled():
+            problems_module.record(problems_module.event(
+                "lifecycle", "INFO", f"node stopped ({__version__})", key="stopped",
+                detail={"version": __version__}))
+            try:
+                await asyncio.to_thread(problems_module.REGISTER.stop)
+            except Exception:  # noqa: BLE001 — a register never holds the stop
+                pass
         if sweep_task is not None:
             sweep_task.cancel()
         if scorta_task is not None:
@@ -7988,7 +8008,25 @@ async def room_sync_now(room_id: str, request: Request,
                 "sending a room to another node is for whoever manages the room, or an "
                 "operator of this node")) from None
     report = await _drive_room(room_id, peer)
+    _sync_failed(report, peer, how="by hand")
     return SyncRunOut(peer=peer, **report)
+
+
+def _sync_failed(report: Dict[str, Any], peer: str, *, how: str) -> None:
+    """MICRO-DTC8 · a synchronisation that did not complete is a line in the
+    log and an entry in the register: one per room, peer and reason."""
+    failed = report.get("failed") or []
+    if report.get("done") and not failed:
+        return
+    why = str(report.get("why") or (f"{len(failed)} item(s) failed" if failed else "not done"))
+    _sync_log.warning(
+        "sync of %r to %s (%s) did not complete: %s", report.get("room_id"), peer, how,
+        why, extra={"problem_kind": "sync",
+                    "problem_key": f"{report.get('room_id')}|{peer}|"
+                                   f"{problems_module.shape(problems_module.scrub(why))}",
+                    "problem_detail": {"room": report.get("room_id"), "peer": peer,
+                                       "failed": len(failed),
+                                       "peer_reached": report.get("peer_reached")}})
 
 
 class AutoSyncIn(BaseModel):
@@ -8056,6 +8094,7 @@ async def _auto_sync_round() -> List[Dict[str, Any]]:
         except Exception as exc:          # noqa: BLE001 — un giro non abbatte il nodo
             report = {"room_id": room_id, "why": f"{type(exc).__name__}: {exc}"}
         out.append(report)
+        _sync_failed(report, policy["peer"], how="automatic")
         if not report.get("peer_reached", True) and report.get("why"):
             break                         # il pari non risponde: il resto aspetta il giro dopo
     return out
@@ -8071,7 +8110,8 @@ async def _auto_sync_loop() -> None:
                 log.info("auto-sync %s: done=%s sent=%s why=%s", r.get("room_id"),
                          r.get("done"), len(r.get("sent") or []), r.get("why", ""))
         except Exception as exc:          # noqa: BLE001
-            log.warning("auto-sync round failed: %s", exc)
+            log.warning("auto-sync round failed: %s", exc,
+                        extra={"problem_kind": "sync"})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -10172,6 +10212,168 @@ def _s3dgraphy_version() -> Optional[str]:
         return None
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# THE REGISTER OF PROBLEMS (MICRO-DTC8, point 4) — read, resolve, export
+# ══════════════════════════════════════════════════════════════════════════
+#
+# `app/problems.py` keeps them; these are the operator's questions. One entry
+# per problem, however many times it happened; «resolved» is a person's word,
+# and a resolved problem that comes back opens again by itself.
+
+class ProblemStatusIn(BaseModel):
+    #: why — kept on the entry with who and when (scrubbed like every text)
+    note: str = ""
+
+
+def _problems_filters(status: str, kind: str, level: str, route: str, q: str,
+                      since: str) -> Dict[str, Any]:
+    if status not in ("open", "resolved", "all"):
+        raise HTTPException(status_code=400, detail="status: open, resolved or all")
+    if kind and kind not in problems_module.KINDS:
+        raise HTTPException(status_code=400, detail=(
+            f"kind: one of {', '.join(problems_module.KINDS)}"))
+    return {"status": status, "kind": kind, "level": level, "route": route, "q": q,
+            "since": since}
+
+
+@v1.get("/admin/problems", summary="The node's register of problems, grouped (operators)",
+        tags=["node"])
+async def node_problems(request: Request,
+                        status: str = Query("open", description="open, resolved or all"),
+                        kind: str = Query("", description="http, log, room_fault, sync, lifecycle, client"),
+                        level: str = Query("", description="INFO, WARNING, ERROR"),
+                        route: str = Query("", description="a part of the route"),
+                        q: str = Query("", description="words in the message, case or logger"),
+                        since: str = Query("", description="last seen at or after (ISO)"),
+                        limit: int = Query(200, ge=1, le=5000),
+                        trace: bool = Query(False, description="include the traces")
+                        ) -> Dict[str, Any]:
+    """MICRO-DTC8 · every problem this node met, ONE entry each: case number,
+    kind, level, first and last time, how many times, node version, route,
+    message, and (with `trace=true`, or on `GET …/problems/{case}`) the trace.
+    Texts are scrubbed: no tokens, passwords, bodies of requests or contents of
+    documents; people only as internal ids, which expire. `register` says where
+    it is kept, how long, and whether it failed to write."""
+    _require_operator(request)
+    filters = _problems_filters(status, kind, level, route, q, since)
+    entries = await asyncio.to_thread(problems_module.REGISTER.list, limit=limit,
+                                      **filters)
+    if not trace:
+        entries = [{k: v for k, v in e.items() if k != "trace"} for e in entries]
+    return {"register": problems_module.REGISTER.state(), "filters": filters,
+            "count": len(entries), "problems": entries}
+
+
+@v1.get("/admin/problems/export", summary="The register of problems in one file (operators)",
+        tags=["node"], responses={200: {
+            "description": "one file: Markdown (default) or JSON",
+            "content": {"text/markdown": {}, "application/json": {}}}})
+async def node_problems_export(request: Request,
+                               format: str = Query("md", description="md or json"),
+                               status: str = Query("all"), kind: str = Query(""),
+                               level: str = Query(""), route: str = Query(""),
+                               q: str = Query(""), since: str = Query("")) -> Response:
+    """MICRO-DTC8 · the register in ONE file, readable by a person and by an
+    assistant: Markdown (a heading per problem, its facts, its trace in a code
+    block) or JSON. The same filters as the list; by default every entry."""
+    _require_operator(request)
+    filters = _problems_filters(status, kind, level, route, q, since)
+    entries = await asyncio.to_thread(problems_module.REGISTER.list, limit=5000,
+                                      **filters)
+    import json
+    from datetime import datetime, timezone
+    state = problems_module.REGISTER.state()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    if format == "json":
+        body = json.dumps({"node": node_name(), "version": __version__,
+                           "exported": stamp, "register": state, "filters": filters,
+                           "problems": entries}, ensure_ascii=False, indent=1)
+        return Response(body, media_type="application/json", headers={
+            "Content-Disposition": f'attachment; filename="problems-{stamp}.json"'})
+    if format != "md":
+        raise HTTPException(status_code=400, detail="format: md or json")
+    body = problems_module.export_markdown(entries, node=node_name(), version=__version__,
+                                           state=state, filters=filters)
+    return Response(body, media_type="text/markdown; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="problems-{stamp}.md"'})
+
+
+@v1.get("/admin/problems/{case}", summary="One problem, with its trace (operators)",
+        tags=["node"])
+async def node_problem(case: str, request: Request) -> Dict[str, Any]:
+    _require_operator(request)
+    found = await asyncio.to_thread(problems_module.REGISTER.get, case)
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"no problem {case!r} in the register")
+    return found
+
+
+async def _problem_status(case: str, status: str, request: Request,
+                          body: ProblemStatusIn) -> Dict[str, Any]:
+    who = _require_operator(request)
+    found = await asyncio.to_thread(problems_module.REGISTER.set_status, case, status,
+                                    by=who, note=body.note)
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"no problem {case!r} in the register")
+    return found
+
+
+@v1.post("/admin/problems/{case}/resolve", summary="Mark a problem resolved (operators)",
+         tags=["node"])
+async def node_problem_resolve(case: str, request: Request,
+                               body: ProblemStatusIn = Body(default_factory=ProblemStatusIn)
+                               ) -> Dict[str, Any]:
+    """A person's word: this problem is resolved. If it happens again it opens
+    again by itself (`reopened` counts how many times)."""
+    return await _problem_status(case, "resolved", request, body)
+
+
+@v1.post("/admin/problems/{case}/reopen", summary="Open a resolved problem again (operators)",
+         tags=["node"])
+async def node_problem_reopen(case: str, request: Request,
+                              body: ProblemStatusIn = Body(default_factory=ProblemStatusIn)
+                              ) -> Dict[str, Any]:
+    return await _problem_status(case, "open", request, body)
+
+
+class ProblemReportIn(BaseModel):
+    #: which tool, and its version: «EMStudio», «1.6.0-dev.130»
+    tool: str = Field(default="", max_length=80)
+    version: str = Field(default="", max_length=80)
+    level: str = Field(default="ERROR", max_length=10)
+    #: what went wrong, in one line — scrubbed; never a document's content
+    message: str = Field(max_length=2000)
+    #: the tool's own trace — scrubbed and cut
+    trace: str = Field(default="", max_length=20000)
+    #: where in the tool (a screen, an action) — no addresses with tokens
+    where: str = Field(default="", max_length=200)
+
+
+@v1.post("/problems/report", summary="A tool reports an error to the node (OFF until the node's operator decides)",
+         tags=["node"], status_code=202,
+         responses={404: {"description": "reports from tools are switched off on this node"}})
+async def report_a_problem(body: ProblemReportIn, request: Request) -> Dict[str, Any]:
+    """MICRO-DTC8 · EMStudio and the other tools report their errors here, so
+    that they sit beside the node's own in the register. **Switched off** until
+    E.D. decides (`EM_PROBLEMS_CLIENTS=1` switches it on): until then it
+    answers 404 and keeps nothing. When on, it needs a signed-in person, who is
+    kept only as this node's internal id (and expires)."""
+    if not problems_module.clients_enabled() or not problems_module.enabled():
+        raise HTTPException(status_code=404, detail=(
+            "reports from tools are switched off on this node"))
+    principal = authenticator.require_token(request)
+    who = None if principal.get("em_dev_mode") else identity_of(principal)
+    tool = problems_module.scrub(body.tool, 80) or "tool"
+    occ = problems_module.event(
+        "client", body.level.upper(), body.message,
+        key=f"{tool}|{body.where}|{problems_module.shape(problems_module.scrub(body.message))}",
+        logger=tool, route=problems_module.scrub(body.where, 200),
+        trace=body.trace, person=who,
+        detail={"tool": tool, "tool_version": problems_module.scrub(body.version, 80)})
+    problems_module.record(occ)
+    return {"problem": occ["case"], "kept": True}
+
+
 class NodeArchiveIn(BaseModel):
     archived: bool = True
     #: the operator has to name the room again. A cross-room console with a
@@ -11069,6 +11271,63 @@ async def _to_the_house(request: Request, call_next):
     target, code = found
     query = request.url.query
     return RedirectResponse(target + (f"?{query}" if query else ""), status_code=code)
+
+
+# ── IL REGISTRO DEI PROBLEMI: ogni 5xx (MICRO-DTC8, punto 4) ─────────────────
+#
+# Una risposta 5xx è una voce del registro, raggruppata per rotta (il modello,
+# non l'indirizzo), stato e — quando un'eccezione l'ha fatta — tipo e posto
+# dell'eccezione. Chi l'ha avuta riceve il numero di pratica: `X-EM-Problem`
+# sempre, e `problem` nel corpo quando la risposta la fa questo strato (un'
+# eccezione che nessuno ha preso: 500). Il corpo della richiesta non si legge
+# mai, e niente di ciò che la richiesta portava entra nel registro.
+
+_http_log = logging.getLogger("stratigraph.http")
+
+
+def _route_of(request: Request) -> str:
+    route = request.scope.get("route")
+    path = getattr(route, "path", None)
+    return f"{request.method} {path or problems_module.scrub(request.url.path, 200)}"
+
+
+@app.middleware("http")
+async def _problems_of_the_answers(request: Request, call_next):
+    if not problems_module.enabled():
+        return await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:  # noqa: BLE001 — an exception nobody caught: a 500
+        route = _route_of(request)
+        exc_info = (type(exc), exc, exc.__traceback__)
+        occ = problems_module.event(
+            "http", "ERROR", f"500 on {route}: {type(exc).__name__}: {exc}",
+            key=f"500|{type(exc).__name__}|{problems_module._frames_key(exc_info)}",
+            route=route, status=500, trace=problems_module.trace_of(exc))
+        problems_module.record(occ)
+        _http_log.error("500 on %s (%s): %s", route, occ["case"], type(exc).__name__,
+                        exc_info=exc_info, extra={"problem_skip": True})
+        return JSONResponse(status_code=500, headers={"X-EM-Problem": occ["case"]},
+                            content={"detail": (
+                                "Something went wrong on this node. The problem is "
+                                f"recorded as {occ['case']}: give that number to whoever "
+                                "looks after the node. — Qualcosa non è andato su questo "
+                                f"nodo: il problema è registrato come {occ['case']}."),
+                                "problem": occ["case"]})
+    if response.status_code >= 500:
+        route = _route_of(request)
+        repairing = response.headers.get("X-EM-Repairing") == "true"
+        unreadable = response.headers.get("X-EM-Room-Unreadable") == "true"
+        occ = problems_module.event(
+            "http", "WARNING" if response.status_code in (502, 503, 504) else "ERROR",
+            f"{response.status_code} on {route}"
+            + (" (a room's rights cannot be checked)" if repairing else "")
+            + (" (a room does not open)" if unreadable else ""),
+            key=f"{response.status_code}|{repairing}|{unreadable}", route=route,
+            status=response.status_code)
+        problems_module.record(occ)
+        response.headers["X-EM-Problem"] = occ["case"]
+    return response
 
 
 # ── LA LIBRERIA DEL QR, dove vive davvero (11 novembre 2026) ─────────────────

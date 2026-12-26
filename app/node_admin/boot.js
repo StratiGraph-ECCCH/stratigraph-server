@@ -24,6 +24,7 @@ import "./modules/storage.js";
 import "./modules/trash.js";
 import "./modules/resources.js";
 import "./modules/health.js";
+import "./modules/problems.js";
 
 // ── the seams, declared and NOT built ────────────────────────────────────────
 //

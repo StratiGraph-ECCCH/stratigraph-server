@@ -304,6 +304,12 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/rooms/{room_id}/repair/apply` | Apply a previewed repair: a new revision, confirmed by a person *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/repair/release` | Open again files a repair kept closed (a person decides) *(rooms)* | yes |
 | `GET /v1/admin/repairs` | The repairs of this node's rooms, and the files they keep closed (operators) *(node)* | yes |
+| `GET /v1/admin/problems` | The node's register of problems, grouped (operators) *(node)* | yes |
+| `GET /v1/admin/problems/export` | The register of problems in one file (operators) *(node)* | yes |
+| `GET /v1/admin/problems/{case}` | One problem, with its trace (operators) *(node)* | yes |
+| `POST /v1/admin/problems/{case}/resolve` | Mark a problem resolved (operators) *(node)* | yes |
+| `POST /v1/admin/problems/{case}/reopen` | Open a resolved problem again (operators) *(node)* | yes |
+| `POST /v1/problems/report` | A tool reports an error to the node (OFF until the node's operator decides) *(node)* | yes |
 
 ### Versioning
 

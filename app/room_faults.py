@@ -257,13 +257,18 @@ class RoomFaults:
 
     def _opened(self, fault: Dict[str, Any]) -> None:
         """The one place a new fault is announced. Today: the log, at ERROR."""
+        # MICRO-DTC8 · the register of problems keeps it, one entry per room
+        # and origin (`app/problems.py`: these `extra` say how)
+        extra = {"problem_kind": "room_fault",
+                 "problem_key": f"{fault['room']}|{fault['origin']}",
+                 "problem_detail": {"room": fault["room"], "origin": fault["origin"]}}
         if fault["origin"] == "rights":
             log.error("room %r%s: pieces that carry rights do not read since %s "
                       "— %s. %s", fault["room"],
                       f" («{fault['title']}»)" if fault["title"] else "",
-                      fault["since"], fault["error"], fault["what_to_do"])
+                      fault["since"], fault["error"], fault["what_to_do"], extra=extra)
             return
         log.error("room %r%s does not read since %s — %s. Files the node cannot "
                   "clear without it are not served until it does. %s",
                   fault["room"], f" («{fault['title']}»)" if fault["title"] else "",
-                  fault["since"], fault["error"], fault["what_to_do"])
+                  fault["since"], fault["error"], fault["what_to_do"], extra=extra)

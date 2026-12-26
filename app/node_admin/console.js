@@ -109,6 +109,25 @@ export const api = {
   async del(path, body) {
     return request("DELETE", path, body);
   },
+  /** A FILE the node makes (MICRO-DTC8: the register of problems, exported):
+   *  fetched with the token here, handed to the browser as a download. The
+   *  module names the path, never touches the token. */
+  async download(path, fallbackName = "download") {
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const answer = await fetch(BASE + path, { headers });
+    if (!answer.ok) throw new Error(`${answer.status} ${await answer.text()}`);
+    const said = answer.headers.get("Content-Disposition") || "";
+    const name = (said.match(/filename="([^"]+)"/) || [])[1] || fallbackName;
+    const url = URL.createObjectURL(await answer.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+  },
 };
 
 async function request(method, path, body, retried = false) {

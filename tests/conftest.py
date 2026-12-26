@@ -44,6 +44,10 @@ os.environ.setdefault("EM_SCORTA_AUTO", "0")
 # il `lifespan` aprirebbe guasti di stanze altrui mentre misura i suoi. Le prove
 # del giro lo chiamano a mano (`tests/test_il_giro_all_accensione.py`).
 os.environ.setdefault("EM_ROOM_SWEEP", "0")
+# …e nemmeno il registro dei problemi (MICRO-DTC8): scriverebbe nella cartella
+# o nel database dell'ambiente le rosse volute di mille prove. Le prove del
+# registro lo accendono a mano, con un registro loro.
+os.environ.setdefault("EM_PROBLEMS", "0")
 
 
 # ══════════════════════════════════════════════════════════════════════════
