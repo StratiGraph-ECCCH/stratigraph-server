@@ -43,8 +43,18 @@ def _digest(ref: str) -> str:
 def fresh_book(tmp_path, monkeypatch):
     book = room_repair.RepairBook(tmp_path / "repairs" / "book.json")
     monkeypatch.setattr(main_module, "REPAIR_BOOK", book)
+    # le case dei file sono del processo: altre prove ne lasciano a «scavo»
+    from app import asset_homes
+    monkeypatch.setattr(asset_homes, "ASSET_HOMES", asset_homes.InMemoryAssetHomes())
     main_module.DIGEST_INDEX._by_room.clear()
     return book
+
+
+def test_i_file_della_stanza_sono_anche_quelli_di_casa(su_disco, fresh_book):
+    from app import asset_homes
+    asset_homes.ASSET_HOMES.record("sha256:" + "c" * 64, "pozzo", ANNA)
+    files = main_module._files_of_the_room("pozzo", {"graphs": {}})
+    assert files == {"c" * 64}
 
 
 def _scavo(su_disco, change) -> dict:
