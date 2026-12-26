@@ -540,6 +540,45 @@ The answer's `ref` is `sha256:<hex>` — **the digest of the bytes you sent**. T
 is the object's name in the bucket (visible in the RustFS console under
 `em-assets`), which is what makes the reference verifiable and dedup free.
 
+### Rooms that look like nobody's (the identity changed on 25 December 2026)
+
+The `dev` user used to be «Dev User» with the iD `0000-0002-1825-0097` — ORCID's
+own documentation iD. On 25 December it became **«Test editor A»,
+`0000-0000-0000-001X`**: an iD of the block ORCID does not issue, so a test
+identity points at nobody. Two of the realm's other users moved the same way,
+and for the same reason: their iDs resolved to real strangers.
+
+**Rooms created before that keep the old owner.** On a node that already had
+rooms this shows up at once: `dev` is a member of nothing, `GET
+/v1/rooms/{id}/sync-plan` answers `403 not a member`, while `POST
+/v1/rooms/{id}/sync` still works because that user is an operator. Nothing is
+lost — the rooms and their bytes are where they were, and the node's own log
+records every rescue.
+
+Two gestures repair it, and the second is the one for a node with many rooms:
+
+```bash
+# one room, as an operator: hand it to an identity that exists
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"orcid": "0000-0002-5065-7970"}' \
+  http://localhost:8000/v1/admin/rooms/<room>/owner
+
+# all of them at once, with a look before the leap
+./dev-stack/riassegna-stanze.sh --to 0000-0002-5065-7970 --dry-run
+./dev-stack/riassegna-stanze.sh --to 0000-0002-5065-7970
+```
+
+The rescue route is for a room **nobody** can manage, and it answers `409` while
+somebody still can. So if the old identity is still in the node's own list of
+people — which it is on a node that was never cleaned — either take it off first
+(`DELETE /v1/admin/people/<old iD>`) and run the script again, or hand the rooms
+over from the owner with `PUT /v1/rooms/{id}/members/<new iD> {"role":"owner"}`.
+The script says which of the two you are in before it writes anything; measured
+on this Mac on 26 December, 141 live rooms were in that state.
+
+On a stack created after that date there is nothing to repair: the rooms are
+born under the new identity.
+
 ---
 
 ## The smoke test — the proof that the object store is real

@@ -47,14 +47,16 @@
 # NON portano tutte e tre la stessa s3Dgraphy, e la riga che diceva di sì è
 # invecchiata insieme ai tag. Misurato leggendo l'etichetta
 # `org.stratigraph.s3dgraphy.version` dei manifesti pubblicati (il server il
-# 24 dicembre 2026, anonimo, manifesto arm64; gli altri due il 1 dicembre):
+# 24 dicembre 2026, StratiField il 26, anonimi, manifesto arm64; il catalogo
+# il 1 dicembre):
 #
 #   stratigraph-server     1.6.0-dev.179  →  s3Dgraphy 1.6.0.dev234
-#   stratigraph-stratifield 1.6.0-dev.3   →  s3Dgraphy 1.6.0.dev83
+#   stratigraph-stratifield 1.6.0-dev.13  →  s3Dgraphy 1.6.0.dev243
 #   stratigraph-catalog     1.6.0-dev.3   →  s3Dgraphy 1.6.0.dev83
 #
 # Lo scarto è di chi pubblica, non di questo file: il server esce quasi ogni
-# giorno, gli altri due sono fermi da settimane. La verità sta nell'etichetta e
+# giorno, il catalogo è fermo da settimane (e il suo dev.3 è davvero l'ultima
+# immagine pubblicata: misurato il 26 dicembre, non è una riga dimenticata). La verità sta nell'etichetta e
 # in `/licenses/s3dgraphy-version` dentro l'immagine, mai in questo commento:
 # quando i due tag si alzeranno, questa tabella va rimisurata, non ritoccata a
 # memoria.
@@ -79,7 +81,7 @@ services:
       - ./accredited.yaml:/srv/em-node/accredited.yaml:ro
 
   stratifield:
-    image: ghcr.io/stratigraph-eccch/stratigraph-stratifield:1.6.0-dev.3
+    image: ghcr.io/stratigraph-eccch/stratigraph-stratifield:1.6.0-dev.13
     build: !reset null
     environment:
       # le schede sono quelle VENDORATE e compilate nell'immagine
