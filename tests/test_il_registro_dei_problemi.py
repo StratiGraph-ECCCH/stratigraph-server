@@ -247,6 +247,17 @@ def test_conservazione_e_dimensione(monkeypatch):
     assert len(rows) == 1 and rows[0]["last_seen"] != old
 
 
+def test_la_prima_pulizia_c_e_anche_su_una_macchina_appena_accesa(monkeypatch):
+    """`monotonic()` conta dall'accensione: sotto l'ora, la prima pulizia saltava."""
+    monkeypatch.setenv("EM_PROBLEMS_MAX", "2")
+    monkeypatch.setattr(problems.time, "monotonic", lambda: 42.0)
+    reg = problems.Register(problems.MemoryStore(), start=False)
+    for word in ("uno", "due", "tre"):
+        reg.record(problems.event("log", "ERROR", word, key=word))
+    reg.flush()
+    assert len(reg.list(status="all")) == 2
+
+
 # ── risolto, riaperto, esportato ─────────────────────────────────────────────
 
 def test_risolto_e_poi_torna_si_riapre_da_solo(client, registro, whoever):

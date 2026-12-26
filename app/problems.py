@@ -721,7 +721,9 @@ class Register:
         self.write_failures = 0
         self.last_failure: Optional[str] = None
         self.written = 0
-        self._last_prune = 0.0
+        #: None = never: `monotonic()` counts from the host's boot, so a 0.0 here
+        #: would skip the first pruning on a machine up for less than an hour
+        self._last_prune: Optional[float] = None
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._lock = threading.Lock()
@@ -831,8 +833,9 @@ class Register:
             if grouped:
                 self.store.merge(list(grouped.values()))
             self.written += len(batch)
-            if time.monotonic() - self._last_prune > 3600:
-                self._last_prune = time.monotonic()
+            now = time.monotonic()
+            if self._last_prune is None or now - self._last_prune > 3600:
+                self._last_prune = now
                 self.prune()
         except Exception as exc:  # noqa: BLE001 — the node goes on
             self.write_failures += 1
