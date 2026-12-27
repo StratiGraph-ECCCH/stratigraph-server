@@ -9565,7 +9565,7 @@ def node_reconcile_people(body: ReconcileIn, request: Request) -> ReconcileOut:
     if why:
         out.why = why
         return out
-    good, why, payload = transfer_module.opened(answer, transfer_module.ATTEST)
+    good, why, payload = transfer_module.opened_from(answer, transfer_module.ATTEST, body.peer)
     if not good:
         out.why = f"the answer was not taken: {why}"
         return out
@@ -9575,7 +9575,9 @@ def node_reconcile_people(body: ReconcileIn, request: Request) -> ReconcileOut:
                    f"(«{me}»): not taken")
         return out
     out.reached = True
-    sender = str(payload.get("from") or "")
+    # the attestation is recorded under the name THIS node trusts the peer by
+    # (which is what makes it count: `verification` reads the trust list)
+    sender = body.peer
     asked = set(out.presented)
     for row in payload.get("people") or []:
         orcid = accredited_module.normalize(row.get("orcid"))

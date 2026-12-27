@@ -234,6 +234,33 @@ def opened(package: Dict[str, Any], fmt: str) -> Tuple[bool, str, Dict[str, Any]
     return True, "", payload
 
 
+def opened_from(package: Dict[str, Any], fmt: str, name: str) -> Tuple[bool, str, Dict[str, Any]]:
+    """`opened`, for an ANSWER from the peer this node called by `name`.
+
+    The answer says who it is from with the other node's own name (its
+    `node_name()`, often `host:port`), while this node keeps that node on its
+    trust list under the name its manager chose (`pi-isn`). The two need not
+    match, and an answer is not a letter that arrived by itself: it came back
+    from the node called. So what counts is that it is signed by the key trusted
+    under the name called — the name the attestation is then recorded with."""
+    if not isinstance(package, dict) or package.get("format") != fmt:
+        return False, f"not a «{fmt}» envelope", {}
+    if int(package.get("version") or 0) != VERSION:
+        return False, f"package version {package.get('version')} is not understood here", {}
+    payload = {k: v for k, v in package.items() if k not in ("signature", "public_key")}
+    known = trusted().get(name)
+    if not known:
+        return False, f"the node «{name}» is not on this node's trust list", payload
+    try:
+        raw = base64.b64decode(str(known.get("public_key") or ""), validate=True)
+        Ed25519PublicKey.from_public_bytes(raw).verify(
+            base64.b64decode(str(package.get("signature") or ""), validate=True), _canonical(payload))
+    except (ValueError, TypeError, InvalidSignature):
+        return False, (f"the answer is not signed with the key this node trusts for «{name}» "
+                       "(or it was changed after it was signed)"), payload
+    return True, "", payload
+
+
 def check(package: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
     """The people package's door — `opened` with this module's own format.
 

@@ -409,7 +409,9 @@ a note.
 must be trusted and have an address, like the synchronisation). Every
 `unverified` person (test people excepted) is presented to the institutional
 node's signed door `POST /v1/sync/people`; its signed answer
-(`em-people-attest`, addressed to this node) says for each:
+(`em-people-attest`, addressed to this node, and taken only when signed by the
+key this node trusts under the peer's name — the name the attestation is then
+recorded with, whatever the other node calls itself) says for each:
 
 * **attested** — ORCID verified them there (they signed in with ORCID): here
   `verified_by` fills in, the mark goes, the log says `person.attested`;

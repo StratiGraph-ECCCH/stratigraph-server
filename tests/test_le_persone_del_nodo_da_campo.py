@@ -522,3 +522,41 @@ def test_C_la_correzione_sul_campo_rifiuta_un_secondo_iD_diverso(nodes, client):
     assert other.status_code == 409 and "already corrected" in other.json()["detail"]
     assert client.post(f"/v1/admin/people/{SBAGLIATO}/correct", json={"to": "1234"},
                        headers=AUTH).status_code == 400
+
+
+def test_C_l_attestato_vale_anche_se_l_istituzionale_si_chiama_altrimenti(nodes, client, wire, monkeypatch):
+    """Sulla coppia il campo tiene il Pi come `pi-isn`, mentre il Pi firma col
+    proprio nome (`host:porta`). Conta la chiave fidata sotto il nome chiamato,
+    e l'attestazione si registra con quel nome."""
+    central, field, be, state = nodes
+    _twin(central, field, be, client)
+    client.put(f"/v1/admin/people/{ELENA}", json={"name": "Elena", "unverified": True}, headers=AUTH)
+    be(central)
+    client.put(f"/v1/admin/people/{ELENA}", json={"name": "Elena"}, headers=AUTH)
+    state.update(who=ELENA, mode="orcid")
+    client.get("/v1/whoami", headers=AUTH)
+    state.update(who=BRUNO, mode=None)
+    original_be = be
+
+    def be_named(node):
+        original_be(node)
+        if node is central:
+            monkeypatch.setattr(main_module, "node_name", lambda: "pi-isn.local:8443")
+        return node
+
+    # il filo: l'istituzionale risponde firmando col proprio nome
+    def _post(where, path, context, data, headers, timeout):
+        be_named(central)
+        try:
+            r = client.post(path, json=json.loads(data))
+        finally:
+            original_be(field)
+        return (r.json(), "") if r.status_code == 200 else ({}, f"{r.status_code}: {r.text}")
+
+    monkeypatch.setattr(peers_module, "_post", _post)
+    original_be(field)
+    out = client.post("/v1/admin/people/reconcile", json={"peer": "central.example"},
+                      headers=AUTH).json()
+    assert out["reached"] is True and out["attested"] == [ELENA], out
+    assert people_module.registry().get(ELENA).verified_by == "central.example"
+    assert people_module.verification(people_module.registry().get(ELENA)) == "attested"
