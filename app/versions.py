@@ -352,6 +352,124 @@ async def before_restore(room_id: str, pin_id: str, request: Request) -> Dict[st
             "may_restore": not check["study_would_lift"]}
 
 
+def _names_by_digest(document: Any) -> Dict[str, List[str]]:
+    """`ref` → the names the document gives these bytes: the node's name and
+    the last part of its `url`/`path` — hints for a file name, never a path."""
+    import posixpath
+    out: Dict[str, List[str]] = {}
+    graphs = document.get("graphs") if isinstance(document, dict) else None
+    for section in (graphs.values() if isinstance(graphs, dict) else []):
+        if not isinstance(section, dict):
+            continue
+        for node in section.get("nodes") or []:
+            data = node.get("data") if isinstance(node, dict) else None
+            if not isinstance(data, dict):
+                continue
+            ref = str(data.get("checksum") or "").lower()
+            if not ref.startswith("sha256:"):
+                continue
+            names = out.setdefault(ref, [])
+            for value in (data.get("url"), data.get("path"), node.get("name")):
+                text = str(value or "").strip()
+                if not text:
+                    continue
+                base = posixpath.basename(text.replace("\\", "/").split("?", 1)[0])
+                if base and base not in names:
+                    names.append(base)
+    return out
+
+
+async def _download(room_id: str, pin_id: Optional[str], request: Request) -> Dict[str, Any]:
+    m = _main()
+    room, _role, _who = await _reader(room_id, request)
+    base = f"/v1/rooms/{room_id}"
+    if pin_id is None:
+        document = room.document
+        record = None
+        doc_url = f"{base}/document"
+        doc_sha = hashlib.sha256(pinned.serialise(document)).hexdigest()
+    else:
+        record = _record_or_404(room_id, pin_id)
+        document = _document_of(room_id, pin_id)
+        doc_url = f"{base}/versions/{pin_id}/document"
+        doc_sha = str(record.get("sha256") or "")
+    refs = pinned.digests_in(document)
+    names = _names_by_digest(document)
+    states = await asyncio.to_thread(files_state, refs)
+    where = {row["ref"]: ("present", row) for row in states["present"]}
+    where.update({row["ref"]: ("in_trash", row) for row in states["in_trash"]})
+    where.update({row["ref"]: ("missing", row) for row in states["missing"]})
+    where.update({row["ref"]: ("unread", row) for row in states["unread"]})
+    files: List[Dict[str, Any]] = []
+    totals = {"files": len(refs), "open": 0, "bytes_open": 0, "withheld": 0,
+              "missing": 0, "unread": 0}
+    memo = m._GateMemo()
+    token = m._GATE_MEMO.set(memo)
+    try:
+        await m._gate_memo_prepare(memo)
+        for ref in refs:
+            state, row = where.get(ref, ("missing", {}))
+            entry: Dict[str, Any] = {"ref": ref, "sha256": ref.split(":", 1)[1],
+                                     "size": int(row.get("size") or 0),
+                                     "media_type": row.get("media_type") or "",
+                                     "names": names.get(ref, [])}
+            if state in ("missing", "in_trash"):
+                # [scelta] a file in the trash is not served (as «which of
+                # these do you have?»): restore the version, or take it back
+                entry["state"] = "missing" if state == "missing" else "in_trash"
+                totals["missing"] += 1
+            elif state == "unread":
+                entry["state"] = "unread"
+                totals["unread"] += 1
+            else:
+                verdict = await m._file_verdict(room_id, ref, request)
+                if verdict["verdict"] == "open":
+                    entry["state"] = "open"
+                    entry["url"] = f"{base}/asset/{ref}"
+                    totals["open"] += 1
+                    totals["bytes_open"] += entry["size"]
+                elif verdict["verdict"] == "unread":
+                    entry["state"] = "unread"
+                    totals["unread"] += 1
+                else:
+                    entry["state"] = "withheld"
+                    entry["why"] = verdict["verdict"]
+                    totals["withheld"] += 1
+            files.append(entry)
+    finally:
+        m._GATE_MEMO.reset(token)
+    return {"format": "em-room-download/1", "room": room_id,
+            "version": pinned.public(record) if record else None,
+            "taken_at": pinned.now_iso(),
+            "document": {"url": doc_url, "sha256": doc_sha},
+            "files": files, "totals": totals,
+            "resume": ("each file is named by its fingerprint: a file already "
+                       "here with that sha256 is done; a partial one continues "
+                       "with a Range request on its url (206); the document of "
+                       "a pinned version never changes (its sha256)")}
+
+
+async def room_download(room_id: str, request: Request) -> Dict[str, Any]:
+    """**Lo scarico di una stanza** (per LF1, punto 5: `room_export`): il
+    documento di adesso e, per ogni file che cita, impronta, dimensione, i nomi
+    che il documento gli dà, se lo si può scaricare (`open`, con l'indirizzo
+    attraverso il cancello della stanza) o no (`withheld`: l'embargo o il
+    default della stanza, per chi chiede; `missing`/`in_trash`; `unread`).
+
+    **Con ripresa**: niente sessione da tenere. Un file si riconosce dalla sua
+    impronta — già qui con quella sha256 è fatto — e uno a metà riprende con
+    `Range` sul suo indirizzo (206), come per i `.3tz` di EMStudio."""
+    return await _download(room_id, None, request)
+
+
+async def version_download(room_id: str, pin_id: str, request: Request) -> Dict[str, Any]:
+    """**Lo scarico di una versione fissata**: come quello della stanza, con il
+    documento della versione (`…/versions/{pin}/document`, che ha la forma di
+    `GET …/document`: `room_export(fetch_document=…)` lo legge com'è) e i file
+    che cita. I cancelli sono quelli di oggi."""
+    return await _download(room_id, pin_id, request)
+
+
 async def delete_room_version(room_id: str, pin_id: str, request: Request) -> PinDeleted:
     """La elimina solo chi gestisce la stanza (o l'operatore). I file che
     proteggeva tornano a essere protetti soltanto da chi altro li cita."""
@@ -470,6 +588,14 @@ def mount(token_router: APIRouter) -> None:
         responses={**member, 200: {"description": "the pinned document, read-only",
                                    "content": {"application/json": {}}}},
         summary="A pinned version, opened read-only")
+    token_router.add_api_route(
+        "/rooms/{room_id}/download", room_download, methods=["GET"],
+        tags=["rooms"], responses=member,
+        summary="What to download to take a room into a folder (resumable)")
+    token_router.add_api_route(
+        "/rooms/{room_id}/versions/{pin_id}/download", version_download,
+        methods=["GET"], tags=["rooms"], responses=member,
+        summary="What to download to take a pinned version into a folder (resumable)")
     token_router.add_api_route(
         "/rooms/{room_id}/versions/{pin_id}/before-restore", before_restore,
         methods=["GET"], tags=["rooms"], responses=member,

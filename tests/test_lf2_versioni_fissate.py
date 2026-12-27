@@ -539,3 +539,67 @@ def test_troppe_impronte_in_una_domanda(client, stanza, be):
     many = [f"sha256:{i:064x}" for i in range(2001)]
     assert client.post("/v1/assets/held", headers=HEAD,
                        json={"refs": many}).status_code == 413
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# punto 7 · lo scarico di una stanza o di una versione, con ripresa
+# ══════════════════════════════════════════════════════════════════════════
+
+def test_lo_scarico_della_stanza_dice_che_cosa_si_puo_prendere(client, stanza, be):
+    be(BRUNO)
+    said = client.get("/v1/rooms/scavo/download", headers=HEAD)
+    assert said.status_code == 200, said.text
+    body = said.json()
+    assert body["format"] == "em-room-download/1" and body["version"] is None
+    rows = {f["ref"]: f for f in body["files"]}
+    assert rows[stanza["plain"]]["state"] == "open"
+    assert rows[stanza["plain"]]["url"] == f"/v1/rooms/scavo/asset/{stanza['plain']}"
+    assert rows[stanza["embargoed"]]["state"] == "withheld"
+    assert "url" not in rows[stanza["embargoed"]]
+    assert "Prospetto nord" in rows[stanza["embargoed"]]["names"]
+    assert body["totals"]["open"] == 1 and body["totals"]["withheld"] == 1
+
+
+def test_lo_scarico_di_una_versione_e_la_ripresa(client, stanza, be):
+    be(CARLA)
+    pin = _pin(client).json()
+    body = client.get(f"/v1/rooms/scavo/versions/{pin['id']}/download",
+                      headers=HEAD).json()
+    assert body["version"]["id"] == pin["id"]
+    assert body["document"]["url"].endswith(f"/versions/{pin['id']}/document")
+    row = next(f for f in body["files"] if f["ref"] == stanza["embargoed"])
+    assert row["state"] == "open", "un editor prende anche i file sotto embargo"
+    # la ripresa: metà del file, poi il resto con Range
+    whole = client.get(row["url"], headers=HEAD).content
+    half = len(whole) // 2
+    rest = client.get(row["url"], headers={**HEAD, "Range": f"bytes={half}-"})
+    assert rest.status_code == 206 and whole[:half] + rest.content == whole
+
+
+def test_room_export_di_lf1_porta_una_versione_in_una_cartella(client, stanza, be, tmp_path):
+    room_export = pytest.importorskip("s3dgraphy.places.room_export")
+    doc = json.loads(json.dumps(stanza["store"].get("scavo")))
+    for node in doc["graphs"]["scavo"]["nodes"]:
+        ref = (node.get("data") or {}).get("checksum")
+        if ref:      # l'indirizzo che room_import lascia: il deposito della stanza
+            node["data"]["url"] = f"http://testserver/v1/rooms/scavo/asset/{ref}"
+    stanza["store"].put("scavo", doc)
+    stanza["registry"].forget("scavo")
+    be(CARLA)
+    pin = _pin(client).json()
+    answer = client.get(f"/v1/rooms/scavo/versions/{pin['id']}/document",
+                        headers=HEAD).json()
+
+    def download(hexd, dest):
+        got = client.get(f"/v1/rooms/scavo/asset/sha256:{hexd}", headers=HEAD)
+        assert got.status_code == 200
+        with open(dest, "wb") as out:
+            out.write(got.content)
+
+    report = room_export.room_export("http://testserver", "scavo",
+                                     str(tmp_path / "Scavo"), mode="standalone",
+                                     document=answer, download=download)
+    assert report["files"]["failed"] == 0, report
+    assert report["files"]["downloaded"] + report["files"]["renamed"] == 1, report
+    assert [w["sha256"] for w in report["withheld"]] == [stanza["embargoed"]], \
+        "l'embargo di oggi: room_export lo tiene fuori anche per un editor"
