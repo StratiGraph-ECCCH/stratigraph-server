@@ -209,6 +209,14 @@ async def _lifespan(_app: FastAPI):
     # in sottofondo legge il documento di ogni stanza con la lettura del
     # cancello e apre i guasti di DTC6. Non ritarda l'avvio, non apre copie di
     # lavoro, una stanza alla volta; `EM_ROOM_SWEEP=0` lo spegne
+    # LA VERIFICA DEL DEPOSITO (MICRO-LF2, punto 5): rilegge i byte, piano,
+    # in sottofondo; `EM_STORE_CHECK=0` la spegne
+    from . import store_check as _store_check
+    store_check_task = None
+    if _store_check.enabled():
+        from . import asset_homes as _asset_homes
+        store_check_task = asyncio.get_running_loop().create_task(_store_check.loop(
+            lambda: ASSET_STORE, lambda: _asset_homes.ASSET_HOMES))
     from . import room_sweep as _room_sweep
     sweep_task = None
     if _room_sweep.enabled():
@@ -228,6 +236,8 @@ async def _lifespan(_app: FastAPI):
                 pass
         if sweep_task is not None:
             sweep_task.cancel()
+        if store_check_task is not None:
+            store_check_task.cancel()
         if scorta_task is not None:
             scorta_task.cancel()
         if sweeper is not None:
@@ -11905,6 +11915,9 @@ mcp_module.mount(v1)
 #: eliminare, ripristinare. `app/versions.py`, il registro in `app/pinned.py`.
 from . import versions as versions_module  # noqa: E402
 versions_module.mount(v1)
+#: LA VERIFICA DEL DEPOSITO (MICRO-LF2, punto 5): `app/store_check.py`.
+from . import store_check as store_check_module  # noqa: E402
+store_check_module.mount(v1)
 app.include_router(v1_public)
 app.include_router(v1)
 

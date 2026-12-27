@@ -48,6 +48,9 @@ os.environ.setdefault("EM_ROOM_SWEEP", "0")
 # o nel database dell'ambiente le rosse volute di mille prove. Le prove del
 # registro lo accendono a mano, con un registro loro.
 os.environ.setdefault("EM_PROBLEMS", "0")
+# …e nemmeno la verifica del deposito (MICRO-LF2): rileggerebbe i byte dello
+# store dell'ambiente. Le sue prove la chiamano a mano.
+os.environ.setdefault("EM_STORE_CHECK", "0")
 
 
 # ══════════════════════════════════════════════════════════════════════════
