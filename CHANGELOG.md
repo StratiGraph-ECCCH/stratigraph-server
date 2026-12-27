@@ -4,6 +4,15 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ## Unreleased
 
+### Da sapere prima di aggiornare a 1.6.0.dev181
+
+- **Fare un backup prima** (Postgres e la cartella dei dati delle stanze). Al primo avvio
+  i permessi passano dai file a Postgres in una transazione sola, riletti e confrontati;
+  i file restano al loro posto, ed `EM_PERMISSIONS_STORE=files` è il ritorno.
+- **La verifica del deposito parte da sola** dopo l'avvio: rilegge con calma i byte e ne
+  controlla l'impronta. Si regola con le variabili `EM_STORE_CHECK*`.
+- La libreria è `s3dgraphy 1.6.0.dev247`.
+
 ### Cambiato
 
 - **Le risposte di E.D. alle dieci domande della notte** (27 dic 2026).
