@@ -447,3 +447,45 @@ def test_ripristinare_non_toglie_l_embargo_dello_studio(client, stanza, be):
     assert refused.status_code == 409
     assert refused.json()["detail"]["code"] == "embargo_would_lift"
     assert stanza["store"].get("scavo")["header"]["embargo"] == "2099-06-30"
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# punto 4 · prima di ripristinare
+# ══════════════════════════════════════════════════════════════════════════
+
+def test_prima_di_ripristinare_presenti_nel_cestino_e_mancanti(client, stanza, be):
+    be(CARLA)
+    pin = _pin(client).json()
+    asset_homes.ASSET_HOMES.trash(stanza["plain"], {"trashed_at": "2026-12-20T00:00:00Z"})
+    stanza["assets"].delete(stanza["embargoed"])
+    be(BRUNO)
+    said = client.get(f"/v1/rooms/scavo/versions/{pin['id']}/before-restore",
+                      headers=HEAD)
+    assert said.status_code == 200, said.text
+    files = said.json()["files"]
+    assert files["counts"] == {"present": 0, "in_trash": 1, "missing": 1, "unread": 0}
+    assert files["in_trash"][0]["ref"] == stanza["plain"]
+    assert files["in_trash"][0]["purge_after"]
+    assert files["missing"][0]["ref"] == stanza["embargoed"]
+    assert said.json()["may_restore"] is True
+
+
+def test_il_ripristino_riprende_dal_cestino_e_lo_dice(client, stanza, be):
+    be(CARLA)
+    pin = _pin(client).json()
+    asset_homes.ASSET_HOMES.trash(stanza["plain"], {"trashed_at": "2026-12-20T00:00:00Z"})
+    be(ANNA)
+    restored = client.post(f"/v1/rooms/scavo/versions/{pin['id']}/restore",
+                           headers=HEAD, json={"confirm_room_id": "scavo"}).json()
+    assert restored["files"]["counts"]["in_trash"] == 1
+    assert not asset_homes.ASSET_HOMES.in_trash(stanza["plain"])
+
+
+def test_prima_di_ripristinare_dice_che_cosa_resterebbe_chiuso(client, stanza, be):
+    _now_doc(stanza, until="2020-01-01")
+    be(CARLA)
+    pin = _pin(client, name="Senza embargo").json()
+    _now_doc(stanza, until="2099-01-01")
+    said = client.get(f"/v1/rooms/scavo/versions/{pin['id']}/before-restore",
+                      headers=HEAD).json()
+    assert [k["digest"] for k in said["kept_closed"]] == [stanza["embargoed"]]

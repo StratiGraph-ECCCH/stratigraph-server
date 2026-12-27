@@ -197,6 +197,44 @@ def embargo_today(today_doc: Any, today_study: Any, restored_doc: Any, *,
     return out
 
 
+# ── before restoring (point 4) ───────────────────────────────────────────────
+
+def files_state(digests: List[str]) -> Dict[str, Any]:
+    """Each file a version cites: `present` (the node holds the bytes),
+    `in_trash` (held, in the trash: recoverable until `purge_after`) or
+    `missing` (the node does not hold them). Read from the store's HEAD and
+    from the homes' record, never from the document."""
+    m = _main()
+    from . import asset_homes
+    from . import trash as trash_module
+    homes = asset_homes.ASSET_HOMES
+    out: Dict[str, Any] = {"present": [], "in_trash": [], "missing": [],
+                           "unread": []}
+    for ref in digests:
+        try:
+            meta = m.ASSET_STORE.head(ref)
+        except Exception as exc:  # noqa: BLE001 — said, file by file
+            out["unread"].append({"ref": ref, "why": type(exc).__name__})
+            continue
+        if meta is None:
+            out["missing"].append({"ref": ref})
+            continue
+        row = {"ref": ref, "size": int(meta.get("size") or 0),
+               "media_type": str(meta.get("media_type") or "")}
+        try:
+            mark = homes.in_trash(ref)
+        except Exception:  # noqa: BLE001
+            mark = None
+        if mark:
+            row["trashed_at"] = mark.get("trashed_at")
+            row["purge_after"] = trash_module.purge_after(mark.get("trashed_at"))
+            out["in_trash"].append(row)
+        else:
+            out["present"].append(row)
+    out["counts"] = {k: len(out[k]) for k in ("present", "in_trash", "missing", "unread")}
+    return out
+
+
 # ── the routes ───────────────────────────────────────────────────────────────
 
 async def pin_room_version(room_id: str, body: PinIn, request: Request) -> PinnedVersion:
@@ -295,6 +333,25 @@ async def open_room_version(room_id: str, pin_id: str, request: Request) -> Resp
     return Response(content=body, media_type="application/json")
 
 
+async def before_restore(room_id: str, pin_id: str, request: Request) -> Dict[str, Any]:
+    """**Prima di ripristinare**: i file che la versione cita, presenti, nel
+    cestino (recuperabili: il ripristino li riprende) e mancanti; e che cosa
+    l'embargo di oggi terrebbe chiuso (`kept_closed`) o rifiuterebbe
+    (`study_would_lift`). Non cambia niente. Chiunque abbia un ruolo nella
+    stanza."""
+    room, _role, _who = await _reader(room_id, request)
+    record = _record_or_404(room_id, pin_id)
+    document = _document_of(room_id, pin_id)
+    files = await asyncio.to_thread(files_state, list(record.get("digests") or []))
+    check = await asyncio.to_thread(embargo_today, room.document, room.embargo,
+                                    document, name=str(record.get("name") or ""))
+    return {"room": room_id, "version": pinned.public(record), "files": files,
+            "kept_closed": [{"digest": f"sha256:{d['digest']}", "why": d["why"]}
+                            for d in check["would_open"]],
+            "study_would_lift": check["study_would_lift"],
+            "may_restore": not check["study_would_lift"]}
+
+
 async def delete_room_version(room_id: str, pin_id: str, request: Request) -> PinDeleted:
     """La elimina solo chi gestisce la stanza (o l'operatore). I file che
     proteggeva tornano a essere protetti soltanto da chi altro li cita."""
@@ -357,6 +414,16 @@ async def restore_room_version(room_id: str, pin_id: str, body: RestoreIn,
                              "declare the embargo in the version's content first.")})
         await asyncio.to_thread(store.put, room_id, document)
         written = await asyncio.to_thread(raw_at, room_id, None) if callable(raw_at) else None
+        files = await asyncio.to_thread(files_state, list(record.get("digests") or []))
+        # [scelta] what the restored version cites and is in the trash comes
+        # back out: it is cited again (the sweep would take it out anyway)
+        from . import asset_homes
+        for row in files["in_trash"]:
+            try:
+                asset_homes.ASSET_HOMES.untrash(row["ref"])
+            except Exception as exc:  # noqa: BLE001 — said; the sweep untrashes it
+                log.warning("room %r: %s could not leave the trash (%s)",
+                            room_id, row["ref"], exc)
         kept_closed = m._repair_book().hold(
             room_id, check["would_open"], at=at,
             source={"version": pin_id, "name": record.get("name"), "by": who})
@@ -371,7 +438,7 @@ async def restore_room_version(room_id: str, pin_id: str, body: RestoreIn,
     return {"room": room_id, "restored": pinned.public(record),
             "revision": (written[1] if written else None),
             "sha256": (written[2] if written else ""),
-            "retired_members": retired, "at": at, "by": who,
+            "retired_members": retired, "at": at, "by": who, "files": files,
             "kept_closed": [{"digest": f"sha256:{d['digest']}", "why": d["why"]}
                             for d in check["would_open"]
                             if d["digest"] in set(kept_closed)
@@ -403,6 +470,10 @@ def mount(token_router: APIRouter) -> None:
         responses={**member, 200: {"description": "the pinned document, read-only",
                                    "content": {"application/json": {}}}},
         summary="A pinned version, opened read-only")
+    token_router.add_api_route(
+        "/rooms/{room_id}/versions/{pin_id}/before-restore", before_restore,
+        methods=["GET"], tags=["rooms"], responses=member,
+        summary="Before restoring: the files present, in the trash and missing")
     token_router.add_api_route(
         "/rooms/{room_id}/versions/{pin_id}", delete_room_version,
         methods=["DELETE"], response_model=PinDeleted, tags=["rooms"],
