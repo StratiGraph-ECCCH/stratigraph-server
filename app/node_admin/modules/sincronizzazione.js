@@ -163,8 +163,15 @@ function twinSection(root, ctx) {
   root.appendChild(sec);
 }
 
+/** «All the people of the node» (E.D., 27 Dec 2026): every person the node
+ *  knows, except an iD corrected to another one — that record is an alias, and
+ *  the right iD is on the list by itself. Filled into the ticket's `people`,
+ *  the same list of iDs the route always took: no second way to say it. */
+const everybody = (people) => (people && Array.isArray(people.people) ? people.people : [])
+  .filter((p) => p.orcid && p.verification !== "corrected").map((p) => p.orcid);
+
 /** The institutional side: issue a ticket, take a receipt back. */
-function issueCard(root, { twin, active }) {
+function issueCard(root, { twin, active, people }) {
   const card = document.createElement("div");
   card.innerHTML = `<h3>${escapeHtml(t("sync.issue.title"))}</h3>
     <p class="k-faint">${escapeHtml(t("sync.issue.why"))}</p>
@@ -173,6 +180,8 @@ function issueCard(root, { twin, active }) {
       <label>${escapeHtml(t("sync.issue.ends"))} <input id="k-s-ends" type="date"></label></div>
     <div class="k-list" style="margin-top:6px">${active.map((r) => `<label class="k-li"><span><b>${escapeHtml(r.title || r.room_id)}</b><small>${escapeHtml(r.room_id)}</small></span>
       <input type="checkbox" data-room value="${escapeHtml(r.room_id)}"></label>`).join("") || `<div class="k-li"><span class="k-faint">—</span></div>`}</div>
+    <div class="k-form" style="margin-top:6px"><label><input type="checkbox" id="k-s-all" ${people ? "" : "disabled"}> ${escapeHtml(t("sync.issue.all"))}</label></div>
+    <p class="k-faint" data-allsum>${escapeHtml(t("sync.issue.roomsPeople"))}</p>
     <div class="k-form" style="margin-top:6px"><label><input type="checkbox" id="k-s-auto"> ${escapeHtml(t("sync.issue.auto"))}</label>
       <label>${escapeHtml(t("sync.policy.every"))} <input id="k-s-every" type="number" min="30" value="300" style="width:6em"></label></div>
     <div data-slot></div><div data-out></div>
@@ -182,6 +191,12 @@ function issueCard(root, { twin, active }) {
       ${f.why ? `<small>${escapeHtml(f.why)}</small>` : ""}</div></div>`).join("") || `<div class="k-li"><span class="k-faint">${escapeHtml(t("sync.fields.none"))}</span></div>`}</div>
     <div class="k-form" style="margin-top:6px"><label>${escapeHtml(t("sync.receipt.load"))} <input type="file" id="k-s-receipt" accept=".emtwin-receipt,application/json,.json"></label></div>
     <div data-receipt></div>`;
+  const all = card.querySelector("#k-s-all");
+  const sum = card.querySelector("[data-allsum]");
+  // the count BEFORE issuing: whoever issues sees what they are handing over
+  all.addEventListener("change", () => {
+    sum.textContent = all.checked ? t("sync.issue.allCount", { people: everybody(people).length }) : t("sync.issue.roomsPeople");
+  });
   card.querySelector("[data-slot]").appendChild(button(t("sync.issue.button"), async () => {
     const field = card.querySelector("#k-s-field").value.trim();
     const rooms = [...card.querySelectorAll("[data-room]:checked")].map((c) => c.value);
@@ -190,6 +205,7 @@ function issueCard(root, { twin, active }) {
       policies: { enabled: card.querySelector("#k-s-auto").checked, every: Number(card.querySelector("#k-s-every").value) || 300 } };
     const ends = card.querySelector("#k-s-ends").value;
     if (ends) body.campaign_ends = ends;
+    if (all.checked) body.people = everybody(people);
     const out = card.querySelector("[data-out]");
     try {
       const got = await api.post("/admin/twinning/ticket", body);
@@ -506,14 +522,62 @@ async function fieldsWaiting(sec, { twin }) {
 // 5 · THE PEOPLE OF THE PAIR
 // ═════════════════════════════════════════════════════════════════════════════
 
-function peopleSection(root, { people, peers, twin }) {
+/** Where an iD not verified here came from: presented by a field (when, by
+ *  whom), added without a network, or arrived «to verify». */
+function origin(p) {
+  if (p.presented_by) return t("sync.people.presentedBy", { node: p.presented_by, at: day(p.presented_at) });
+  if (p.unverified_declared) return t("sync.people.declared", { at: day(p.unverified_at), by: p.unverified_by || "—" });
+  return t("sync.people.toVerify");
+}
+
+/** The reconciliation as one click (E.D., 27 Dec 2026). On an institutional
+ *  node: create the person here, which opens the ORCID door (the account the
+ *  ORCID sign-in links to). Everywhere: the road of the correction, which stays
+ *  an alias and rewrites no signature. A field node never talks to ORCID, so
+ *  there the door is the reconciliation with the institutional node. */
+function reconcileRow(p, institutional) {
+  const row = document.createElement("div");
+  row.className = "k-li";
+  row.style.flexWrap = "wrap";
+  row.innerHTML = `<div><b>${escapeHtml(p.name || "—")}</b>${p.test ? " " + tag(t("transfers.tag.test"), "och") : ""}
+    <small style="display:block">${escapeHtml(p.orcid)}</small><small style="display:block">${escapeHtml(origin(p))}</small>
+    ${institutional ? `<small style="display:block" class="k-faint">${escapeHtml(t("sync.people.door.after"))}</small>` : ""}</div>
+    <span data-door></span>
+    <details style="flex-basis:100%"><summary class="k-faint">${escapeHtml(t("sync.people.wrong"))}</summary>
+      <p class="k-faint">${escapeHtml(t("sync.people.wrong.why"))}</p>
+      <div class="k-form"><input data-right placeholder="0000-0000-0000-0000"><span data-correct></span></div></details>
+    <div data-out style="flex-basis:100%"></div>`;
+  const out = row.querySelector("[data-out]");
+  if (institutional) {
+    row.querySelector("[data-door]").appendChild(button(t("sync.people.door"), async () => {
+      try {
+        const got = await api.put(`/admin/people/${encodeURIComponent(p.orcid)}`, { name: p.name || undefined });
+        out.innerHTML = `<div class="k-card"><span class="k-k">${escapeHtml(t("sync.people.door.done", { name: got.name || p.orcid }))}</span>
+          <span>${escapeHtml(t("sync.people.door.after"))}</span>
+          ${(got.notes || []).filter((x) => !x.startsWith("Not verified:")).map((x) => `<span class="k-faint">${escapeHtml(x.length > 160 ? x.slice(0, 157) + "…" : x)}</span>`).join("")}</div>`;
+      } catch (error) { out.innerHTML = whyHtml(error.message); }
+    }, "pri"));
+  }
+  row.querySelector("[data-correct]").appendChild(button(t("sync.people.correct"), async () => {
+    const to = row.querySelector("[data-right]").value.trim();
+    if (!to) return;
+    try {
+      const got = await api.post(`/admin/people/${encodeURIComponent(p.orcid)}/correct`, { to });
+      out.innerHTML = `<div class="k-card"><span class="k-k">${escapeHtml(t(got.changed ? "sync.people.corrected.done" : "sync.people.corrected.already", { from: got.orcid, to: got.to }))}</span>
+        <span>${escapeHtml(t("sync.people.corrected.moved", { rooms: n(got.rooms), groups: n(got.groups) }))}</span>
+        <span class="k-faint">${escapeHtml(got.kept || "")}</span></div>`;
+    } catch (error) { out.innerHTML = whyHtml(error.message); }
+  }));
+  return row;
+}
+
+function peopleSection(root, { people, peers, twin, institutional }) {
   const sec = document.createElement("section");
   if (!people) { root.appendChild(sec); return; }
   const by = (v) => people.people.filter((p) => p.verification === v);
   const attested = by("attested");
   const unverified = by("unverified");
   const corrected = by("corrected");
-  const presented = people.people.filter((p) => p.presented_by);
   const groups = {};
   for (const p of attested) (groups[p.verified_by || "—"] = groups[p.verified_by || "—"] || []).push(p);
   const li = (p, extra) => `<div class="k-li"><div><b>${escapeHtml(p.name || "—")}</b>${p.test ? " " + tag(t("transfers.tag.test"), "och") : ""}<small style="display:block">${escapeHtml(p.orcid)}</small>${extra ? `<small style="display:block">${escapeHtml(extra)}</small>` : ""}</div></div>`;
@@ -524,17 +588,19 @@ function peopleSection(root, { people, peers, twin }) {
     <h3>${escapeHtml(t("sync.people.attested"))} (${attested.length})</h3>
     ${Object.keys(groups).sort().map((g) => `<p class="k-faint">${escapeHtml(t("sync.people.from", { node: g }))}</p><div class="k-list">${groups[g].map((p) => li(p, t("sync.people.since", { at: day(p.verified_at) }))).join("")}</div>`).join("") || `<p class="k-faint">—</p>`}
     <h3>${escapeHtml(t("sync.people.orcid"))} (${by("orcid").length})</h3>
-    <div class="k-list">${by("orcid").map((p) => li(p, "")).join("") || `<div class="k-li"><span class="k-faint">—</span></div>`}</div>
+    <div class="k-list">${by("orcid").map((p) => li(p, p.presented_by ? t("sync.people.presentedThen", { node: p.presented_by, at: day(p.presented_at) }) : "")).join("") || `<div class="k-li"><span class="k-faint">—</span></div>`}</div>
     <h3>${escapeHtml(t("sync.people.unverified"))} (${unverified.length})</h3>
-    <div class="k-list">${unverified.map((p) => li(p, p.unverified_declared ? t("sync.people.declared", { at: day(p.unverified_at), by: p.unverified_by || "—" }) : t("sync.people.toVerify"))).join("") || `<div class="k-li"><span class="k-faint">${escapeHtml(t("sync.people.unverified.none"))}</span></div>`}</div>
+    <p class="k-faint">${escapeHtml(t(institutional ? "sync.people.unverified.inst" : "sync.people.unverified.field"))}</p>
+    <div class="k-list" data-unverified>${unverified.length ? "" : `<div class="k-li"><span class="k-faint">${escapeHtml(t("sync.people.unverified.none"))}</span></div>`}</div>
     <div class="k-form" style="margin-top:6px"><label>${escapeHtml(t("sync.people.with"))} <select id="k-pp-peer">${reachable.map((x) => `<option>${escapeHtml(x)}</option>`).join("")}</select></label><span data-reconcile></span></div>
     <div data-reconciled></div>
     ${corrected.length ? `<h3>${escapeHtml(t("sync.people.corrected"))} (${corrected.length})</h3><div class="k-list">${corrected.map((p) => li(p, t("sync.people.to", { to: p.corrected_to }))).join("")}</div>` : ""}
-    ${presented.length ? `<h3>${escapeHtml(t("sync.people.presented"))} (${presented.length})</h3><div class="k-list">${presented.map((p) => li(p, t("sync.people.presentedBy", { node: p.presented_by }))).join("")}</div>` : ""}
     <h3>${escapeHtml(t("sync.people.add"))}</h3>
     <p class="k-note">${escapeHtml(t("sync.people.discourage"))}</p>
     <div class="k-form"><input id="k-pp-orcid" placeholder="0000-0000-0000-0000"><input id="k-pp-name" placeholder="${escapeHtml(t("sync.people.name"))}"><span data-add></span></div>
     <div data-added></div>`;
+  const list = sec.querySelector("[data-unverified]");
+  for (const p of unverified) list.appendChild(reconcileRow(p, institutional));
   const recon = button(t("sync.people.reconcile"), async () => {
     const peer = sec.querySelector("#k-pp-peer").value;
     const out = sec.querySelector("[data-reconciled]");

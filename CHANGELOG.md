@@ -15,6 +15,20 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Le ultime tre della coppia** (27 dic 2026).
+  - *Tutte le persone del nodo nel biglietto*: nel pannello «Sincronizzazione» una casella,
+    spenta per default, riempie `people` del biglietto con tutti gli iD che il nodo conosce
+    (tranne un iD corretto in un altro); la riga sotto le conta prima di emettere, la risposta
+    le riconta. Nessun campo nuovo nel formato del biglietto.
+  - *La riconciliazione è un clic*: `GET /v1/admin/people` dice anche `presented_at`; nel
+    pannello, accanto a ogni persona non verificata, da quale campo e quando è stata
+    presentata, il bottone «Crea qui e apri la porta ORCID» (solo sull'istituzionale) con la
+    frase su che cosa succede dopo, e «L'iD è sbagliato?», la correzione, che resta un rimando.
+  - *Due campi sulla stessa stanza*: misurati (in `docs/NODE-ADMIN-API.md`). Ciò che ciascuno
+    aggiunge arriva firmato da chi l'ha fatto, i byte tutti, il terzo giro non raddoppia; sullo
+    stesso campo della stessa unità vince l'orologio più nuovo e il valore perdente non resta
+    nel grafo dell'istituzionale. Nessuna regola di precedenza decisa.
+
 - **Le risposte di E.D. alle dieci domande della notte** (27 dic 2026).
   - *La finestra senza fuso si rifiuta*: `PUT /v1/admin/sync/auto` con una `window` senza
     `tz`, o con un fuso che il nodo non conosce, risponde **422 e non scrive niente** (prima

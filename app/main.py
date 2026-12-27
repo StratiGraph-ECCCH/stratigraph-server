@@ -6892,8 +6892,10 @@ class PersonOut(BaseModel):
     #: verify»), by whom and when — history, kept after the attestation
     unverified_declared: bool = False
     unverified_at: Optional[str] = None
-    #: on an institutional node: the field node that presented this iD
+    #: on an institutional node: the field node that presented this iD, and
+    #: when (the panel says both beside the click that reconciles them)
     presented_by: Optional[str] = None
+    presented_at: Optional[str] = None
     corrected_to: Optional[str] = None
     keycloak: Optional[KeycloakFacts] = None
     notes: List[str] = Field(default_factory=list)
@@ -7000,6 +7002,7 @@ def _person_view(orcid: str, person: Optional["people_module.Person"], acls: Dic
         unverified_declared=bool(person and person.unverified_at),
         unverified_at=person.unverified_at if person else None,
         presented_by=person.presented_by if person else None,
+        presented_at=person.presented_at if person else None,
         corrected_to=person.corrected_to if person else None)
 
 

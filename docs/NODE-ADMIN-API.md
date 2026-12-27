@@ -617,6 +617,43 @@ round, the reconciliation, the pull), because they all go through the same `_pos
 address has nothing to resolve; the certificate check then wants a certificate that names that
 address, and when it does not, the knock says *that* instead.
 
+**All the people of the node** (E.D., 27 Dec 2026). Beside the rooms of the ticket, a box —
+off by default — fills the ticket's `people` with every iD `GET /v1/admin/people` lists,
+except an iD corrected to another one (an alias: the right iD is on the list by itself). The
+line under the box counts them before the ticket is issued, and the answer counts them again
+(`people`). It is the list the route always took: there is no second way to say it in the
+ticket. On the field nothing changes: they arrive as users, the operators are the ones the
+ticket names, passwords never travel.
+
+**The reconciliation is one click.** In «the people of the pair», each person not verified
+says where they came from — presented by which field and when (`presented_by`,
+`presented_at` in `GET /v1/admin/people`), added without a network, or arrived «to verify».
+On an institutional node the row has **Create here and open the ORCID door**
+(`PUT /v1/admin/people/{orcid}`: the person and the account the ORCID sign-in links to), and
+says what happens next: the person signs in here with ORCID, the field's next reconciliation
+brings the attestation down, and the «not verified» mark goes away by itself. On every node,
+**Is the iD wrong?** is the correction (`POST /v1/admin/people/{orcid}/correct`): an alias,
+roles and teams move, nothing the wrong iD signed is rewritten. A field node never talks to
+ORCID, so it has no door button: there the way is «Reconcile now».
+
+## Two field nodes on the same room (measured 27 Dec 2026)
+
+An institutional node holds several field nodes (trust list and twinnings are keyed by name;
+the pull decides room by room from the caller's own ticket). With two fields twinned on the
+SAME room, measured with three nodes run from source and real signed envelopes:
+
+* what each field adds (a file, a unit, an observation with its edge) arrives, signed by who
+  made it (`created_by`, the field clocks' `by`); the bytes all arrive, sha256 intact; a third
+  round adds nothing and doubles nothing, in any order;
+* two fields writing DIFFERENT fields of the same unit: both stay, each with its clock;
+* two fields writing the SAME field of the same unit: the newer clock wins, whichever field
+  delivers first; within the same second (the clocks are at the second) the smaller iD wins.
+  An older removal of a unit loses to a newer edit made on the other field, and the unit comes
+  back. **The losing value does not stay in the institutional graph**, and no register there
+  names it: it survives only in the losing field's own journal
+  (`GET /v1/rooms/{id}/changes?detail=true` there), and its graph takes the winner at the next
+  pull. A rule of precedence between two fields is not decided here.
+
 ## A node has a trash
 
 Nothing the console removes goes away at once. A room or a file goes into the
