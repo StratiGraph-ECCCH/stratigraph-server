@@ -23,7 +23,7 @@ import contextlib
 import hashlib
 import json
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple  # noqa: F401
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -139,6 +139,62 @@ def _document_of(room_id: str, pin_id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=(
             f"no pinned version {pin_id!r} in room {room_id!r}"))
     return json.loads(raw.decode("utf-8"))
+
+
+# ── the embargo of today (point 3) ───────────────────────────────────────────
+
+def embargo_today(today_doc: Any, today_study: Any, restored_doc: Any, *,
+                  name: str = "") -> Dict[str, Any]:
+    """What a restore of `restored_doc` would OPEN that is closed today.
+
+    **L'embargo è quello di oggi.** Aprire una versione passata non apre
+    niente: i file si chiedono alla stanza, e il cancello legge il documento
+    di oggi. Ripristinarla sì, perché diventa il documento di oggi. Quindi:
+
+    * `would_open` — i file sotto un embargo che corre oggi (nel documento di
+      oggi) che la versione ripristinata lascerebbe aperti (nessun embargo, o
+      uno finito). Il ripristino li tiene CHIUSI nel libro delle riparazioni
+      finché una persona non decide (`POST …/repair/release`).
+    * `study_would_lift` — l'embargo dello studio corre oggi e la versione non
+      lo ha (o è finito): il ripristino aprirebbe la stanza intera al
+      pubblico, e si rifiuta (409).
+    * Un documento di oggi i cui diritti non si leggono: ogni file che uno dei
+      due nomina resta chiuso (`unread`).
+    """
+    from s3dgraphy.study import embargo_active
+    from . import room_repair
+
+    out: Dict[str, Any] = {"would_open": [], "study_would_lift": None,
+                           "unread": False}
+    if embargo_active(today_study) and not embargo_active(
+            pinned.study_embargo(restored_doc)):
+        out["study_would_lift"] = {"today": str(today_study),
+                                   "version": pinned.study_embargo(restored_doc)}
+    today = room_repair.rights_of(today_doc)
+    then = room_repair.rights_of(restored_doc) or {}
+    label = f"«{name}»" if name else "the pinned version"
+    if today is None:
+        out["unread"] = True
+        names = {d.split(":", 1)[-1] for d in pinned.digests_in(today_doc)} | \
+            {d.split(":", 1)[-1] for d in pinned.digests_in(restored_doc)}
+        out["would_open"] = [{"digest": d, "why": (
+            f"what the room says today about who may read this file does not "
+            f"read: restoring {label} does not get to decide it was open")}
+            for d in sorted(names)]
+        return out
+    for digest, rights in sorted(today.items()):
+        if not rights or not embargo_active(rights.get("embargo")):
+            continue
+        was = then.get(digest)
+        if was and embargo_active(was.get("embargo")):
+            continue
+        out["would_open"].append({"digest": digest, "embargo": rights.get("embargo"),
+                                  "why": (
+            f"under embargo today (until {rights.get('embargo')}); "
+            f"{label} would have opened it "
+            f"({'no embargo' if not was or not was.get('embargo') else 'an embargo ended on ' + str(was.get('embargo'))}). "
+            f"The embargo that counts is today's")})
+    return out
 
 
 # ── the routes ───────────────────────────────────────────────────────────────
@@ -259,7 +315,13 @@ async def restore_room_version(room_id: str, pin_id: str, body: RestoreIn,
     DTC8: la copia di lavoro è congedata (non salva più), chi è dentro sente
     `room_repaired` e viene chiuso fuori con 4409, chi rientra riceve la
     versione ripristinata; quello che non era ancora salvato si perde con la
-    copia vecchia."""
+    copia vecchia.
+
+    **L'embargo è quello di oggi** (punto 3, `embargo_today`): un file sotto
+    embargo oggi che la versione lascerebbe aperto resta CHIUSO nel libro
+    delle riparazioni (`kept_closed`) finché una persona non decide
+    (`POST …/repair/release`); un embargo dello studio che la versione non ha
+    fa rifiutare il ripristino (409 `embargo_would_lift`)."""
     m = _main()
     who, as_ = await _manager(room_id, request)
     if body.confirm_room_id != room_id:
@@ -277,8 +339,27 @@ async def restore_room_version(room_id: str, pin_id: str, body: RestoreIn,
     live = registry.peek(room_id)
     lock = live.lock if live is not None else contextlib.nullcontext()
     async with lock:
+        room = await registry.find(room_id)
+        today_doc = room.document if room is not None else None
+        today_study = room.embargo if room is not None else None
+        check = await asyncio.to_thread(embargo_today, today_doc, today_study,
+                                        document, name=str(record.get("name") or ""))
+        if check["study_would_lift"]:
+            said = check["study_would_lift"]
+            raise HTTPException(status_code=409, detail={
+                "code": "embargo_would_lift",
+                "detail": (f"the study is under embargo today (until {said['today']}) "
+                           f"and the version «{record.get('name')}» "
+                           + (f"says {said['version']}, which is over"
+                              if said.get("version") else "declares none")
+                           + ": restoring it would open the whole room. The embargo "
+                             "that counts is today's: pin the room as it is, or "
+                             "declare the embargo in the version's content first.")})
         await asyncio.to_thread(store.put, room_id, document)
         written = await asyncio.to_thread(raw_at, room_id, None) if callable(raw_at) else None
+        kept_closed = m._repair_book().hold(
+            room_id, check["would_open"], at=at,
+            source={"version": pin_id, "name": record.get("name"), "by": who})
         retired = m._retire_live_copy(
             registry, room_id, live, at=at, by=who,
             revision=(written[1] if written else None), method="restore")
@@ -290,7 +371,11 @@ async def restore_room_version(room_id: str, pin_id: str, body: RestoreIn,
     return {"room": room_id, "restored": pinned.public(record),
             "revision": (written[1] if written else None),
             "sha256": (written[2] if written else ""),
-            "retired_members": retired, "at": at, "by": who}
+            "retired_members": retired, "at": at, "by": who,
+            "kept_closed": [{"digest": f"sha256:{d['digest']}", "why": d["why"]}
+                            for d in check["would_open"]
+                            if d["digest"] in set(kept_closed)
+                            or m._repair_book().is_held(d["digest"])]}
 
 
 def mount(token_router: APIRouter) -> None:

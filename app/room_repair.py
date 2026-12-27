@@ -836,6 +836,32 @@ class RepairBook:
             self._save()
         return len(wanted)
 
+    # ── the files a restore keeps closed (MICRO-LF2, point 3) ─────────────
+
+    def hold(self, room_id: str, items: Iterable[Dict[str, Any]], *,
+             at: Optional[str] = None, source: Optional[Dict[str, Any]] = None
+             ) -> List[str]:
+        """These files stay closed until a person decides (`release`): a
+        restore brought back a version that would have opened them, and the
+        embargo that counts is today's. → the digests newly held."""
+        at = at or _now()
+        done: List[str] = []
+        with self._lock:
+            mine = self._data["held"].setdefault(room_id, {})
+            for item in items:
+                digest = _norm(item.get("digest"))
+                if not digest or digest in mine:
+                    continue
+                mine[digest] = {"digest": digest, "why": item.get("why", ""),
+                                "since": at, "repair": None,
+                                **({"restore": dict(source)} if source else {})}
+                done.append(digest)
+            if not mine:
+                self._data["held"].pop(room_id, None)
+            if done:
+                self._save()
+        return done
+
     def damages(self, room_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """Every damage met, newest first: room, fingerprint, when, how many files."""
         with self._lock:

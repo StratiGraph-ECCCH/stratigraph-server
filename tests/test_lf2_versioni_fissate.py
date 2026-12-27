@@ -366,3 +366,84 @@ def test_una_storia_che_non_si_legge_protegge(client, stanza, be, monkeypatch):
     be(OPERA)
     refused = client.delete(f"/v1/admin/assets/{stanza['plain']}", headers=HEAD)
     assert refused.status_code == 409 and "did not read" in refused.json()["detail"]
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# punto 3 · l'embargo è quello di oggi
+# ══════════════════════════════════════════════════════════════════════════
+
+def _now_doc(stanza, **kw):
+    doc = document("scavo", embargoed=stanza["embargoed"], plain=stanza["plain"], **kw)
+    stanza["store"].put("scavo", doc)
+    stanza["registry"].forget("scavo")
+    return doc
+
+
+def test_aprire_una_versione_passata_non_apre_un_file_chiuso(client, stanza, be):
+    _now_doc(stanza, until="2020-01-01")                 # embargo finito, allora
+    be(CARLA)
+    pin = _pin(client, name="Senza embargo").json()
+    _now_doc(stanza, until="2099-01-01")                 # oggi: chiuso
+    be(BRUNO)
+    assert client.get(f"/v1/rooms/scavo/versions/{pin['id']}/document",
+                      headers=HEAD).status_code == 200
+    refused = client.get(f"/v1/rooms/scavo/asset/{stanza['embargoed']}", headers=HEAD)
+    assert refused.status_code == 403 and "2099-01-01" in refused.json()["detail"]
+
+
+def test_ripristinare_non_apre_un_file_chiuso_oggi(client, stanza, be, monkeypatch, tmp_path):
+    from app import room_repair
+    monkeypatch.setattr(main_module, "REPAIR_BOOK",
+                        room_repair.RepairBook(tmp_path / "book.json"))
+    _now_doc(stanza, until="2020-01-01")
+    be(CARLA)
+    pin = _pin(client, name="Senza embargo").json()
+    _now_doc(stanza, until="2099-01-01")
+    be(ANNA)
+    restored = client.post(f"/v1/rooms/scavo/versions/{pin['id']}/restore",
+                           headers=HEAD, json={"confirm_room_id": "scavo"})
+    assert restored.status_code == 200, restored.text
+    kept = restored.json()["kept_closed"]
+    assert [k["digest"] for k in kept] == [stanza["embargoed"]]
+    assert "today" in kept[0]["why"] and "Senza embargo" in kept[0]["why"]
+    be(BRUNO)
+    assert client.get(f"/v1/rooms/scavo/asset/{stanza['embargoed']}",
+                      headers=HEAD).status_code == 503
+    be(CARLA)
+    assert client.get(f"/v1/rooms/scavo/asset/{stanza['embargoed']}",
+                      headers=HEAD).status_code == 503, "chiuso per tutti, finché una persona decide"
+    be(ANNA)
+    released = client.post("/v1/rooms/scavo/repair/release", headers=HEAD,
+                           json={"confirm_room_id": "scavo"})
+    assert released.status_code == 200
+    assert stanza["embargoed"].split(":")[1] in released.json()["released"]
+
+
+def test_un_embargo_che_resta_non_tiene_chiuso_niente_in_piu(client, stanza, be, monkeypatch, tmp_path):
+    from app import room_repair
+    monkeypatch.setattr(main_module, "REPAIR_BOOK",
+                        room_repair.RepairBook(tmp_path / "book.json"))
+    be(CARLA)
+    pin = _pin(client).json()                            # embargo 2099 anche allora
+    doc = _now_doc(stanza, until="2099-01-01")
+    doc["graphs"]["scavo"]["nodes"][1]["name"] = "Nota cambiata"
+    stanza["store"].put("scavo", doc)
+    be(ANNA)
+    restored = client.post(f"/v1/rooms/scavo/versions/{pin['id']}/restore",
+                           headers=HEAD, json={"confirm_room_id": "scavo"})
+    assert restored.status_code == 200 and restored.json()["kept_closed"] == []
+
+
+def test_ripristinare_non_toglie_l_embargo_dello_studio(client, stanza, be):
+    be(CARLA)
+    pin = _pin(client).json()
+    doc = json.loads(json.dumps(stanza["store"].get("scavo")))
+    doc["header"]["embargo"] = "2099-06-30"
+    stanza["store"].put("scavo", doc)
+    stanza["registry"].forget("scavo")
+    be(ANNA)
+    refused = client.post(f"/v1/rooms/scavo/versions/{pin['id']}/restore",
+                          headers=HEAD, json={"confirm_room_id": "scavo"})
+    assert refused.status_code == 409
+    assert refused.json()["detail"]["code"] == "embargo_would_lift"
+    assert stanza["store"].get("scavo")["header"]["embargo"] == "2099-06-30"
