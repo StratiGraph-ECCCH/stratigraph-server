@@ -175,8 +175,12 @@ measured on this image (Keycloak 24.0.4) in a throwaway container:
 | user profile | KC 24 has the declarative user profile ON, and **an undeclared attribute is silently dropped by the admin API** (measured: a user created with `orcid` came back without it). So `orcid` is declared (pattern-validated, edit = admin only), and email/first/last name are no longer required — otherwise every login of a user without an e-mail would stop at «update your profile» |
 | mappers `em-idp`, `em-auth-reported` | on every client that carries `orcid`. `em_idp` = the user-session note `identity_provider` (`orcid` after a brokered login, absent after a password); `em_auth_reported: true` says this realm reports the mode, so absence means *password*. `oidc-amr-mapper` exists in 24.0.4 but gave `amr: []` for both — not used. `/v1/whoami` reads them (`app/identity.py::auth_mode_of`) |
 
-The offline password: `../offline-password.sh <iD>` — only for a user already
-LINKED to `orcid`, chosen at the prompt, temporary (changed at first use).
+The offline password: `../offline-password.sh <iD>` — for a user LINKED to
+`orcid` here, **or** attested by a trusted institutional node (read from the
+register of people: `EM_PEOPLE_DIR`, or inside the server's container), **or**
+added knowingly without a network (marked not verified); chosen by the person at
+the prompt, temporary (changed at first use). The same rule as the API
+(E.D., 26 Dec 2026).
 
 Two files, NOT `realm-em-dev.demo.json`: that one is rendered by
 `render_realm.py` and git-ignored (`realm-em-dev.*.json`), so it follows this

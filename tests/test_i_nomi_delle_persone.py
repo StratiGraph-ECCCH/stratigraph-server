@@ -37,7 +37,8 @@ def test_un_id_conosciuto_porta_il_suo_nome(client):
     corpo = risposta.json()
     assert corpo["asked"] is True
     assert corpo["people"] == [{"orcid": ANNA, "name": "Anna Scavi",
-                                "known": True}]
+                                "known": True, "verification": "unverified",
+                                "corrected_to": None}]
 
 
 def test_un_id_SCONOSCIUTO_torna_lo_stesso_col_nome_vuoto(client):
@@ -56,6 +57,11 @@ def test_senza_ids_si_offre_chi_il_nodo_conosce(client):
 def test_la_rotta_dice_SOLO_i_nomi(client):
     """La guardia che conta: il giorno in cui qualcuno aggiungesse il profilo o
     le stanze a questa risposta, l'avrebbe trasformata in `/admin/people`
-    senza il suo controllo sugli operatori."""
+    senza il suo controllo sugli operatori.
+
+    Dal 28 dic 2026 ci sono anche `verification` e `corrected_to` (decisione di
+    E.D. del 26 dic: «non verificata» si vede nelle attribuzioni che gli
+    strumenti leggono). Non sono capacità: dicono chi c'è dietro una firma, che
+    è il mestiere di questa rotta."""
     persona = client.get(f"/v1/people?ids={ANNA}").json()["people"][0]
-    assert set(persona) == {"orcid", "name", "known"}
+    assert set(persona) == {"orcid", "name", "known", "verification", "corrected_to"}

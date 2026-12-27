@@ -396,6 +396,12 @@ class Transport:
             words.update(told.get("words") or {})
         return {"stamps": stamps, "words": words}, ""
 
+    def reconcile_people(self, people: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
+        """Le persone non verificate di questo nodo, presentate al pari (E.D.,
+        26 dic 2026). La risposta è una busta firmata (`transfer.ATTEST`): chi
+        chiama la apre e ci crede solo se viene da un nodo fidato."""
+        return self._json("/v1/sync/people", transfer.RECONCILE, 60, people=people)
+
     def send_stamps(self, records: List[Dict[str, Any]], words: Dict[str, Any],
                     room_id: str) -> Tuple[Dict[str, Any], str]:
         from . import delivery

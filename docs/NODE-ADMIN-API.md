@@ -154,9 +154,23 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 {"orcid": "0000-0000-0000-0415", "password": "set", "temporary": true}
 ```
 
+**The rule** (E.D., 26 Dec 2026, `app/people.py::password_way`, shared with
+`dev-stack/offline-password.sh`): a password is given when ORCID verified the iD
+**here** (the account is linked to ORCID, or this node saw an ORCID sign-in), **or**
+a node on the trust list **attests** it (read from the register, never from
+Keycloak — the way a field node has, since it never talks to ORCID), **or** the
+manager added the person knowingly without a network (`"unverified": true`,
+below): discouraged, never forbidden, and the answer says so with
+`"way": "declared"`, `"verification": "unverified"` and the sentence. The answer
+names the way: `"way": "orcid" | "attested" | "declared" | "test"`.
+
 A password shorter than eight characters is a `400`
 (`"a password of at least 8 characters"`); a person with no account on the
-node is a `404`; an iD never verified is a `409` that says what to do first;
+node is a `404`; when no way holds the answer is a `409` whose sentence says
+what is missing and how to get it — not in the register (import the
+institutional node's package), attested by a node no longer trusted (put its key
+back), or «to verify» (sign in with ORCID at the institutional node, then
+reconcile) — and on a field node it says that the ORCID way is closed there;
 when the server cannot reach Keycloak's admin API the answer is `503` and
 names `dev-stack/offline-password.sh`; and an error from Keycloak itself is a
 `502`. On a node declared `institutional` none of this is reached: the route
@@ -365,6 +379,62 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
  "to_verify": ["0000-0000-0000-0415"], "groups_created": [],
  "groups_already_here": [], "notes": []}
 ```
+
+## Verified, not verified, reconciled (E.D., 26 Dec 2026)
+
+The ORCID check happens only at the institutional node; the field inherits the
+trust with the signed package. Every person carries a **`verification`** read
+from the register — in `GET /v1/admin/people` (with the counts and the sentence
+`unverified_note`), in `PUT /v1/admin/people/{orcid}`, in `GET /v1/whoami` and in
+`GET /v1/people` (the names tools put beside a signature):
+
+| `verification` | means |
+|---|---|
+| `orcid` | ORCID verified the iD on this node (an ORCID sign-in seen by `/v1/whoami`, or the account linked) |
+| `attested` | a node on the trust list attests it (`verified_by`, `verified_at`) |
+| `unverified` | nobody verified it — shown wherever the name appears, with the sentence |
+| `corrected` | the iD was wrong: `corrected_to` names the right one |
+| `unknown` | not in the register |
+
+**Adding somebody without a network** — `PUT /v1/admin/people/{orcid}` with
+`{"name": "…", "unverified": true}`: «I know who this is, I cannot verify».
+The person is registered as such (`unverified_declared`, `unverified_at`, by
+whom), can be given a field password, signs and works — what they sign is
+theirs — and the answer carries the sentence that discourages without
+forbidding. On somebody already `orcid` or `attested` the flag is ignored, with
+a note.
+
+**Reconciling at the first contact** — on the field node,
+`POST /v1/admin/people/reconcile` with `{"peer": "<institutional>"}` (the peer
+must be trusted and have an address, like the synchronisation). Every
+`unverified` person (test people excepted) is presented to the institutional
+node's signed door `POST /v1/sync/people`; its signed answer
+(`em-people-attest`, addressed to this node) says for each:
+
+* **attested** — ORCID verified them there (they signed in with ORCID): here
+  `verified_by` fills in, the mark goes, the log says `person.attested`;
+* **corrected** — a manager there corrected the iD (below): applied here too;
+* **waiting** — with what is awaited; the institutional node keeps the iD in its
+  register as `presented_by` that field, once.
+
+```json
+{"peer": "central.example", "reached": true, "presented": ["0000-0002-1694-233X"],
+ "attested": ["0000-0002-1694-233X"], "corrected": [], "waiting": [], "notes": []}
+```
+
+Run again, nothing doubles: an attested person is no longer presented, a
+correction is not applied twice, the institutional node keeps one record per iD.
+A peer that does not answer, or an answer not signed by a trusted node, is
+`"reached": false` with the sentence, and nothing changes.
+
+**Correcting an iD** — `POST /v1/admin/people/{orcid}/correct` with
+`{"to": "<right iD>"}`, on either node. The roles in the rooms, the ownerships
+and the groups move to the right iD; the wrong iD stays in the register as an
+alias (`corrected_to`); the node's log writes `person.corrected` with who
+decided. **What the wrong iD signed is not rewritten** — documents, stamps and
+history keep the original attributor (the merge keeps it, a pinned version is
+its bytes); `GET /v1/people` tells whoever shows the signature who it belongs
+to. A second, different correction of the same iD is a `409`.
 
 ## A node has a trash
 

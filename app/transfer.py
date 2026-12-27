@@ -45,6 +45,15 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 FORMAT = "em-people-transfer"
 VERSION = 1
 
+#: The reconciliation of the people (E.D., 26 Dec 2026): the field node presents
+#: the people it could not verify, the institutional node answers what it knows
+#: of each — attested (ORCID verified them there), corrected, or still waiting.
+#: The field is the caller, which is the only direction that works in the field
+#: (design of the twinning, §4); the answer is signed, because it is an
+#: attestation and the field believes it only from a node on its trust list.
+RECONCILE = "em-people-reconcile"
+ATTEST = "em-people-attest"
+
 _lock = threading.Lock()
 
 

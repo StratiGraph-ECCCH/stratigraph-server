@@ -6,6 +6,31 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Le persone del nodo da campo: verificate, non verificate, riconciliate**
+  (E.D., 26 dic 2026; MICRO del 28 dic).
+  - *La regola della password offline* è una sola, nell'API e in
+    `dev-stack/offline-password.sh` (`people.password_way`): ORCID qui, oppure
+    attestato da un nodo fidato (letto dal registro delle persone, non da
+    Keycloak), oppure aggiunto sapendolo senza rete — scoraggiato, mai
+    impedito. Il rifiuto dice quale strada manca e come ottenerla. Lo script
+    legge il registro da `EM_PEOPLE_DIR` o dentro il contenitore del server
+    (`python -m app.people password-way`); la password resta scelta dalla
+    persona, su stdin.
+  - *«Non verificata» si vede*: `verification` (`orcid` · `attested` ·
+    `unverified` · `corrected` · `unknown`) in `GET /v1/admin/people` (con
+    `unverified_note` e i conteggi), `PUT /v1/admin/people/{orcid}` (nuovo
+    `unverified: true`), `GET /v1/whoami`, `GET /v1/people`. Un accesso ORCID
+    visto da `/v1/whoami` scrive `orcid_verified_at`.
+  - *La riconciliazione al rientro*: `POST /v1/admin/people/reconcile` sul
+    campo presenta le persone non verificate alla porta firmata
+    `POST /v1/sync/people` dell'istituzionale, che risponde firmato
+    (`em-people-attest`): attestata, corretta o in attesa. Rilanciata non
+    raddoppia niente.
+  - *La correzione dell'iD*: `POST /v1/admin/people/{orcid}/correct` sposta
+    ruoli, proprietà e gruppi all'iD giusto, tiene quello sbagliato come alias
+    (`corrected_to`) e lo scrive nel registro del nodo; le firme nei documenti
+    e nei timbri non si riscrivono.
+
 - **Le versioni fissate, e i loro file** (MICRO-LF2, E.D. 26 dic 2026).
   - *Fissare una versione*: `POST /v1/rooms/{id}/versions` (nome obbligatorio,
     nota, chi e quando; editor e più), l'elenco, una con le sue impronte,

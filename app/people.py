@@ -48,8 +48,9 @@ import datetime
 import json
 import os
 import pathlib
+import sys
 import threading
-from typing import Any, Dict, Iterable, List, Optional, Protocol
+from typing import Any, Dict, Iterable, List, Optional, Protocol, Tuple
 
 from .accredited import check_digit_ok, normalize
 
@@ -115,7 +116,12 @@ class Person:
     def __init__(self, orcid: str, name: str = "", profile: str = "user",
                  added_by: Optional[str] = None, added_at: Optional[str] = None,
                  updated_at: Optional[str] = None, test: bool = False,
-                 verified_by: Optional[str] = None) -> None:
+                 verified_by: Optional[str] = None, verified_at: Optional[str] = None,
+                 orcid_verified_at: Optional[str] = None,
+                 unverified_at: Optional[str] = None, unverified_by: Optional[str] = None,
+                 presented_by: Optional[str] = None, presented_at: Optional[str] = None,
+                 corrected_to: Optional[str] = None, corrected_at: Optional[str] = None,
+                 corrected_by: Optional[str] = None) -> None:
         self.orcid = normalize(orcid) or ""
         self.name = str(name or "").strip()
         self.profile = profile if profile in PROFILES else "user"
@@ -127,18 +133,50 @@ class Person:
         #: arrived in a signed transfer package, `transfer.py`). None when this
         #: node verified them itself, or nobody did.
         self.verified_by = verified_by or None
+        #: when the attestation arrived here (a package, or a reconciliation)
+        self.verified_at = verified_at or None
+        #: when THIS node saw ORCID verify the iD: an ORCID sign-in here
+        #: (`GET /v1/whoami` with `auth_mode: orcid`) or the account's link to
+        #: the realm's ORCID provider. Never on a field node, which does not
+        #: talk to ORCID (E.D., 26 Dec 2026).
+        self.orcid_verified_at = orcid_verified_at or None
+        #: «I know who this is, there is no network, I cannot verify»: the node
+        #: manager said so when adding the person (`PUT /v1/admin/people/{orcid}`
+        #: with `unverified: true`). History, kept after the attestation arrives.
+        self.unverified_at = unverified_at or None
+        self.unverified_by = normalize(unverified_by)
+        #: on the INSTITUTIONAL node: the field node that presented this iD for
+        #: verification at a reconciliation (`POST /v1/sync/people`)
+        self.presented_by = presented_by or None
+        self.presented_at = presented_at or None
+        #: the iD was wrong and is corrected to this one. The record stays, as
+        #: an alias: what the wrong iD signed stays signed by it, and whoever
+        #: reads the signature is told who it is (`correct()`).
+        self.corrected_to = normalize(corrected_to)
+        self.corrected_at = corrected_at or None
+        self.corrected_by = corrected_by or None
+
+    _FIELDS = ("verified_by", "verified_at", "orcid_verified_at", "unverified_at",
+               "unverified_by", "presented_by", "presented_at", "corrected_to",
+               "corrected_at", "corrected_by")
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Person":
         return cls(raw.get("orcid") or "", raw.get("name") or "", raw.get("profile") or "user",
                    raw.get("added_by"), raw.get("added_at"), raw.get("updated_at"),
-                   bool(raw.get("test")), raw.get("verified_by"))
+                   bool(raw.get("test")), **{k: raw.get(k) for k in cls._FIELDS})
 
     def as_dict(self) -> Dict[str, Any]:
-        return {"orcid": self.orcid, "name": self.name, "profile": self.profile,
-                "added_by": self.added_by, "added_at": self.added_at,
-                "updated_at": self.updated_at, "test": self.test,
-                "verified_by": self.verified_by}
+        out = {"orcid": self.orcid, "name": self.name, "profile": self.profile,
+               "added_by": self.added_by, "added_at": self.added_at,
+               "updated_at": self.updated_at, "test": self.test,
+               "verified_by": self.verified_by}
+        # the newer fields only when set: a register written before 28 Dec
+        # 2026 reads the same, and one written after reads the same to it
+        for k in self._FIELDS[1:]:
+            if getattr(self, k):
+                out[k] = getattr(self, k)
+        return out
 
 
 # ── the store: one document, like the group registry ─────────────────────────
@@ -349,3 +387,174 @@ def read_log(limit: int = 200) -> List[Dict[str, Any]]:
                 except ValueError:
                     continue
     return (lines + _MEMORY_LOG)[-limit:]
+
+
+# ── verified, attested, not verified (E.D., 26 Dec 2026) ─────────────────────
+#
+# The ORCID check happens only on the institutional node: a field node never
+# talks to ORCID (no fixed address, often no network). The field inherits the
+# trust through the signed people package, and a person who turns up in the
+# field without being in it can still be added — discouraged, never forbidden —
+# marked «not verified» wherever the name appears, and reconciled at the first
+# contact with the institutional node.
+#
+# The state is READ from the register, never stored as a word of its own: it is
+# what the facts say (an ORCID sign-in seen here, an attestation from a node on
+# the trust list, a correction), so it cannot drift from them.
+
+#: `orcid` — ORCID verified the iD on this node · `attested` — a node on the
+#: trust list says it did · `unverified` — nobody verified it (it may have been
+#: declared so knowingly: `unverified_at`) · `corrected` — the iD was wrong,
+#: see `corrected_to` · `unknown` — not in the register at all
+VERIFICATIONS = ("orcid", "attested", "unverified", "corrected", "unknown")
+
+UNVERIFIED_NOTE = (
+    "Not verified: nobody has checked with ORCID that this iD belongs to this person — "
+    "this node cannot (a field node never talks to ORCID) and no trusted institutional "
+    "node attests it. It is allowed, and discouraged: the person signs in and works, "
+    "and what they sign is theirs and counts like any other signature; but the safe way "
+    "is to bring people in the institutional node's package before leaving. At the "
+    "first contact with the institutional node, reconcile (POST /v1/admin/people/reconcile): "
+    "either the person signs in with ORCID there and the attestation comes back, or the "
+    "iD is corrected, with a trace in this node's log.")
+
+
+def trusted_node_names() -> frozenset:
+    """The names on the trust list, read beside the register — without the
+    signing library, so the command line below runs with a bare `python3`."""
+    root = getattr(PEOPLE_STORE, "root", None)
+    if root is None:
+        from . import transfer
+        return frozenset(transfer.trusted())
+    path = pathlib.Path(root) / "trusted-nodes.json"
+    if not path.is_file():
+        return frozenset()
+    return frozenset(json.loads(path.read_text(encoding="utf-8")).get("nodes", {}))
+
+
+def verification(person: Optional[Person], *, trusted: Optional[Iterable[str]] = None,
+                 linked_here: bool = False) -> str:
+    """One of `VERIFICATIONS` for this register entry. `linked_here` is what
+    Keycloak says when somebody asked it (the account is linked to ORCID)."""
+    if person is None:
+        return "orcid" if linked_here else "unknown"
+    if person.corrected_to:
+        return "corrected"
+    if person.orcid_verified_at or linked_here:
+        return "orcid"
+    names = frozenset(trusted) if trusted is not None else trusted_node_names()
+    if person.verified_by and person.verified_by in names:
+        return "attested"
+    return "unverified"
+
+
+def note_orcid_sign_in(orcid: Optional[str]) -> bool:
+    """This node saw ORCID verify the iD. Written once, for a person already in
+    the register (a sign-in does not ADD anybody). True when it wrote."""
+    key = normalize(orcid)
+    if not key:
+        return False
+    try:
+        reg = registry()
+        person = reg.get(key)
+        if person is None or person.orcid_verified_at:
+            return False
+        person.orcid_verified_at = _now()
+        reg.put(person)
+    except (OSError, ValueError):
+        return False
+    log_event("person.orcid_verified", by=key, orcid=key)
+    return True
+
+
+def password_way(orcid: Optional[str], *, linked_here: bool = False,
+                 environ: Optional[Dict[str, str]] = None) -> Tuple[Optional[str], str]:
+    """`(way, why_not)` for a field password. The rule the API and
+    `dev-stack/offline-password.sh` share (E.D., 26 Dec 2026):
+
+    * `orcid` — ORCID verified the iD HERE (the account is linked, or this node
+      saw an ORCID sign-in);
+    * `attested` — a node on this node's trust list attests ORCID verified it
+      (read from the register, never from Keycloak);
+    * `declared` — the node manager added the person knowingly without a
+      network (`unverified`): discouraged, never forbidden — the person works,
+      and is marked «not verified» until the reconciliation;
+    * `test` — a test iD on a node that allows test people.
+
+    When none holds, `why_not` says what is missing and how to get it."""
+    from . import node_kind
+    key = normalize(orcid) or ""
+    if not node_kind.gives_field_passwords(environ):
+        return None, ("this node declares itself institutional, and an institutional node gives "
+                      "no field passwords: people sign in with ORCID here")
+    if is_test_orcid(key) and test_people_allowed(environ):
+        return "test", ""
+    person = registry().get(key)
+    names = trusted_node_names()
+    state = verification(person, trusted=names, linked_here=linked_here)
+    if state == "orcid":
+        return "orcid", ""
+    if state == "attested":
+        return "attested", ""
+    if state == "corrected":
+        return None, (f"{key} was corrected to {person.corrected_to} on this node: the field "
+                      f"password goes to the right iD ({person.corrected_to})")
+    if person is not None and person.unverified_at:
+        return "declared", ""
+    field = node_kind.kind(environ) == "field"
+    first = (f"(1) ORCID here: {key} never signed in with ORCID on this node"
+             + (" — and a field node never talks to ORCID, so on this node that way is closed."
+                if field else
+                ": the person signs in online with ORCID once, then the password can be given."))
+    if person is None:
+        second = (f"(2) attested by a trusted institutional node: {key} is not in this node's "
+                  "register — import the institutional node's signed people package (People → "
+                  "Import, POST /v1/admin/people-transfer/import), with that node on the trust list.")
+    elif person.verified_by:
+        second = (f"(2) attested by a trusted institutional node: {key} was attested by "
+                  f"«{person.verified_by}», which is not on this node's trust list (any more) — put "
+                  f"its key back (PUT /v1/admin/trusted-nodes/{person.verified_by}) or import a "
+                  "package from a node that is.")
+    else:
+        second = (f"(2) attested by a trusted institutional node: no node on this node's trust "
+                  f"list attests {key} — it arrived «to verify». The person signs in with ORCID "
+                  "at the institutional node, and the reconciliation brings the attestation here "
+                  "(POST /v1/admin/people/reconcile).")
+    third = ("If you know who the person is and there is no network, you may still add them "
+             "as not verified (PUT /v1/admin/people/{orcid} with {\"unverified\": true}): "
+             "discouraged, never forbidden.").replace("{orcid}", key)
+    return None, f"neither way holds for {key}. {first} {second} {third}"
+
+
+# ── the command line: the same rule, for the scripts of the node ────────────
+
+def _main(argv: List[str]) -> int:
+    """`python -m app.people password-way <iD> [--linked]` → one JSON line,
+    `{"orcid", "way", "why", "verification", "verified_by", "note"}`; exit 0
+    when a field password may be given, 4 when not, 2 when the iD is not one.
+    Reads the register where the server would (`EM_PEOPLE_DIR`, `EM_ACL_DIR`,
+    `EM_SNAPSHOT_DIR`): inside the server's container it reads the real one."""
+    if len(argv) < 2 or argv[0] != "password-way":
+        print("usage: python -m app.people password-way <iD> [--linked]", file=sys.stderr)
+        return 2
+    key = normalize(argv[1])
+    if not key or not check_digit_ok(key):
+        print(json.dumps({"orcid": argv[1], "way": None, "why": "not an ORCID iD (check digit)"}))
+        return 2
+    if getattr(PEOPLE_STORE, "root", None) is None:
+        print(json.dumps({"orcid": key, "way": None, "why": (
+            "this process sees no register (EM_PEOPLE_DIR, EM_ACL_DIR or EM_SNAPSHOT_DIR): "
+            "the second way is read from the node's register")}))
+        return 5
+    way, why = password_way(key, linked_here="--linked" in argv[2:])
+    person = registry().get(key)
+    state = verification(person, linked_here="--linked" in argv[2:])
+    print(json.dumps({"orcid": key, "way": way, "why": why, "verification": state,
+                      "verified_by": person.verified_by if person else None,
+                      "note": UNVERIFIED_NOTE if way == "declared" else ""},
+                     ensure_ascii=False))
+    return 0 if way else 4
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main(sys.argv[1:]))

@@ -305,7 +305,8 @@ def test_a_password_for_an_iD_ORCID_verified(be, client, kc):
     answer = client.post(f"/v1/admin/people/{CARLA}/password",
                          json={"password": "tempio-grande-1"}, headers=AUTH)
     assert answer.status_code == 200, answer.text
-    assert answer.json() == {"orcid": CARLA, "password": "set", "temporary": True}
+    assert answer.json() == {"orcid": CARLA, "password": "set", "temporary": True,
+                             "way": "orcid"}
     assert kc.passwords["id-" + CARLA] == ("tempio-grande-1", True)
     # never written to the log
     assert all("tempio" not in str(e) for e in people_module.read_log())

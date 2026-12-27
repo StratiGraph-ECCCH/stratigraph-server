@@ -6817,6 +6817,20 @@ class PersonOut(BaseModel):
     groups: List[str] = Field(default_factory=list)
     added_by: Optional[str] = None
     added_at: Optional[str] = None
+    #: E.D., 26 Dec 2026 — `orcid` (verified with ORCID on this node) ·
+    #: `attested` (a node on the trust list says so: `verified_by`) ·
+    #: `unverified` (nobody did: shown wherever the name appears) · `corrected`
+    #: (the iD was wrong: `corrected_to`) · `unknown` (not in the register)
+    verification: str = "unknown"
+    verified_by: Optional[str] = None
+    verified_at: Optional[str] = None
+    #: added knowingly without a network («I know who this is, I cannot
+    #: verify»), by whom and when — history, kept after the attestation
+    unverified_declared: bool = False
+    unverified_at: Optional[str] = None
+    #: on an institutional node: the field node that presented this iD
+    presented_by: Optional[str] = None
+    corrected_to: Optional[str] = None
     keycloak: Optional[KeycloakFacts] = None
     notes: List[str] = Field(default_factory=list)
 
@@ -6830,11 +6844,23 @@ class PeopleOut(BaseModel):
     create_policy: str = "editors"
     test_people: bool = False
     you: Optional[str] = None
+    #: how many people in each state of `PersonOut.verification`
+    verification: Dict[str, int] = Field(default_factory=dict)
+    #: the sentence the register says beside a person not verified: it
+    #: discourages, it does not forbid (E.D., 26 Dec 2026)
+    unverified_note: str = people_module.UNVERIFIED_NOTE
 
 
 class PersonIn(BaseModel):
     name: Optional[str] = None
     profile: Optional[str] = Field(default=None, description="super · creator · user")
+    #: «I know who this is, there is no network, I cannot verify» (E.D., 26 Dec
+    #: 2026). The person is registered as not verified, said in the answer, and
+    #: reconciled at the first contact with the institutional node. Ignored, with
+    #: a note, for somebody already verified or attested.
+    unverified: bool = Field(default=False, description=(
+        "true: added knowingly without a network — not verified, discouraged, "
+        "never forbidden"))
 
 
 class PasswordIn(BaseModel):
@@ -6879,7 +6905,8 @@ def _deployment_profile(orcid: str) -> Optional[str]:
 
 
 def _person_view(orcid: str, person: Optional["people_module.Person"], acls: Dict[str, Acl],
-                 group_map: Dict[str, Any], listed: frozenset) -> PersonOut:
+                 group_map: Dict[str, Any], listed: frozenset,
+                 trusted: Optional[frozenset] = None) -> PersonOut:
     rooms_in = 0
     owned: List[str] = []
     for room_id, acl in acls.items():
@@ -6902,7 +6929,14 @@ def _person_view(orcid: str, person: Optional["people_module.Person"], acls: Dic
         registered=person is not None, listed=orcid in listed, rooms=rooms_in,
         rooms_owned=sorted(owned), groups=in_groups,
         added_by=person.added_by if person else None,
-        added_at=person.added_at if person else None)
+        added_at=person.added_at if person else None,
+        verification=people_module.verification(person, trusted=trusted),
+        verified_by=person.verified_by if person else None,
+        verified_at=person.verified_at if person else None,
+        unverified_declared=bool(person and person.unverified_at),
+        unverified_at=person.unverified_at if person else None,
+        presented_by=person.presented_by if person else None,
+        corrected_to=person.corrected_to if person else None)
 
 
 def _super_count(register: Dict[str, Any]) -> int:
@@ -6920,6 +6954,13 @@ class NameOut(BaseModel):
     name: str = ""
     #: il nodo lo conosce davvero (registro o lista degli accreditati)
     known: bool = False
+    #: E.D., 26 dic 2026 — se l'iD è verificato, come lo dice il registro:
+    #: `orcid` · `attested` · `unverified` · `corrected` · `unknown`. Una firma
+    #: di una persona `unverified` vale come le altre, e chi la mostra lo dice
+    verification: str = "unknown"
+    #: l'iD era sbagliato ed è stato corretto in questo: la firma resta
+    #: com'era, e chi la legge sa a chi va
+    corrected_to: Optional[str] = None
 
 
 class NamesOut(BaseModel):
@@ -6961,11 +7002,14 @@ def node_names(request: Request,
     """
     _caller(request)
     register = people_module.registry().all()
+    trusted = people_module.trusted_node_names()
 
     def _vista(orcid: str) -> NameOut:
         person = register.get(orcid)
         return NameOut(orcid=orcid, name=(person.name if person else ""),
-                       known=bool(person) or orcid in _listed_ids())
+                       known=bool(person) or orcid in _listed_ids(),
+                       verification=people_module.verification(person, trusted=trusted),
+                       corrected_to=person.corrected_to if person else None)
 
     chiesti = [people_module.normalize(x) or x.strip()
                for x in (ids or "").split(",") if x.strip()]
@@ -6994,14 +7038,23 @@ def node_people(request: Request, keycloak: bool = False) -> PeopleOut:
     for g in group_map.values():
         everybody |= set(g.members)
     kc = keycloak_admin.admin()
-    out = [_person_view(o, register.get(o), acls, group_map, listed)
+    trusted = people_module.trusted_node_names()
+    out = [_person_view(o, register.get(o), acls, group_map, listed, trusted)
            for o in sorted(x for x in everybody if x)]
     if keycloak and kc.configured():
         for p in out:
             p.keycloak = KeycloakFacts(**kc.facts(p.orcid))
+            if p.keycloak.orcid_linked and p.verification in ("unverified", "unknown"):
+                p.verification = "orcid"
+    counts: Dict[str, int] = {}
+    for p in out:
+        counts[p.verification] = counts.get(p.verification, 0) + 1
+        if p.verification == "unverified":
+            p.notes.append("not verified: see unverified_note")
     return PeopleOut(people=out, keycloak=kc.describe(), keycloak_ready=kc.configured(),
                      create_policy=people_module.create_policy(),
-                     test_people=people_module.test_people_allowed(), you=caller)
+                     test_people=people_module.test_people_allowed(), you=caller,
+                     verification=counts)
 
 
 @v1.put("/admin/people/{orcid}", summary="Add a person by ORCID, or change their name or profile (operators)",
@@ -7052,8 +7105,25 @@ def node_put_person(orcid: str, body: PersonIn, request: Request) -> PersonOut:
         person.name = body.name.strip()
     person.profile = wanted
     person.test = people_module.is_test_orcid(key)
+    trusted = people_module.trusted_node_names()
+    before = people_module.verification(person, trusted=trusted)
+    declared_now = False
+    if body.unverified and before in ("orcid", "attested", "corrected"):
+        declared_note = (f"already {before}"
+                         + (f" (by «{person.verified_by}»)" if before == "attested" else "")
+                         + ": the «not verified» mark is not set")
+    else:
+        declared_note = ""
+        if body.unverified and not person.unverified_at:
+            person.unverified_at = people_module._now()
+            person.unverified_by = caller
+            declared_now = True
     reg.put(person)
-    view = _person_view(key, person, _all_acls(), groups().all(), _listed_ids())
+    view = _person_view(key, person, _all_acls(), groups().all(), _listed_ids(), trusted)
+    if declared_note:
+        view.notes.append(declared_note)
+    if view.verification == "unverified":
+        view.notes.append(people_module.UNVERIFIED_NOTE)
     kc = keycloak_admin.admin()
     if kc.configured():
         try:
@@ -7066,7 +7136,8 @@ def node_put_person(orcid: str, body: PersonIn, request: Request) -> PersonOut:
     else:
         view.notes.append("Keycloak is not reachable from the server: the account is "
                           "created by dev-stack/accredit.sh")
-    people_module.log_event("person.put", by=caller, orcid=key, profile=wanted)
+    people_module.log_event("person.put", by=caller, orcid=key, profile=wanted,
+                            **({"unverified": True} if declared_now else {}))
     return view
 
 
@@ -7126,8 +7197,12 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
     """The password for the field: the person signs in with their iD and this
     password when there is no network, and the node attests who they are.
 
-    Only for an iD ORCID verified once on this node (the account is linked to
-    the ORCID provider) — or a test person on a node that allows them. The
+    The rule (E.D., 26 Dec 2026, `people.password_way`): an iD ORCID verified on
+    this node (the account is linked to the ORCID provider), OR one a node on the
+    trust list attests (the register's `verified_by`), OR a person added
+    knowingly without a network (`unverified`, discouraged and never forbidden:
+    the answer says it) — or a test person on a node that allows them. When none
+    holds, the refusal says what is missing and how to get it. The
     password is temporary unless told otherwise: Keycloak asks for a new one at
     the first sign-in. It is never logged and never returned.
 
@@ -7158,19 +7233,26 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
         if user is None:
             raise HTTPException(status_code=404, detail=(
                 f"{key} has no account on this node: add the person first (People)"))
-        test_ok = people_module.is_test_orcid(key) and people_module.test_people_allowed()
-        here = people_module.registry().get(key)
-        attested = bool(here and here.verified_by and transfer_module.is_trusted_node(here.verified_by))
-        if not test_ok and not attested and not kc.linked_to_orcid(user["id"]):
-            raise HTTPException(status_code=409, detail=(
-                f"{key} never signed in with ORCID on this node. The node attests only an "
-                "iD ORCID verified once: the person signs in online with ORCID first, then "
-                "the password can be given."))
+        # the rule `dev-stack/offline-password.sh` shares (E.D., 26 Dec 2026):
+        # ORCID here, OR attested by a trusted institutional node (read from
+        # the register), OR added knowingly without a network — the last one
+        # discouraged and never forbidden, and said in the answer
+        way, why = people_module.password_way(key)
+        if way is None and kc.linked_to_orcid(user["id"]):
+            way = "orcid"
+        if way is None:
+            raise HTTPException(status_code=409, detail=why)
         kc.set_password(user["id"], body.password, temporary=body.temporary)
     except keycloak_admin.KeycloakError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
-    people_module.log_event("person.password", by=caller, orcid=key, temporary=body.temporary)
-    return {"orcid": key, "password": "set", "temporary": body.temporary}
+    people_module.log_event("person.password", by=caller, orcid=key, temporary=body.temporary,
+                            way=way)
+    out: Dict[str, Any] = {"orcid": key, "password": "set", "temporary": body.temporary,
+                           "way": way}
+    if way == "declared":
+        out["verification"] = "unverified"
+        out["note"] = people_module.UNVERIFIED_NOTE
+    return out
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -9161,7 +9243,8 @@ def node_export_people(body: ExportIn, request: Request) -> Dict[str, Any]:
     rows = []
     for orcid in sorted(wanted):
         person = register.get(orcid)
-        verified = bool(person and person.verified_by)
+        verified = bool(person and (person.verified_by or person.orcid_verified_at)
+                        and not person.corrected_to)
         if not verified and kc.configured():
             verified = bool(kc.facts(orcid).get("orcid_linked"))
         rows.append({"orcid": orcid, "name": person.name if person else "",
@@ -9271,10 +9354,341 @@ def node_import_people(body: ImportIn, request: Request) -> ImportOut:
         out.groups_created.append(gid)
     if not kc.configured():
         out.notes.append("Keycloak is not reachable from the server: accounts are created by dev-stack/accredit.sh")
+    if out.to_verify:
+        out.notes.append(f"{len(out.to_verify)} not verified (to_verify): "
+                         + people_module.UNVERIFIED_NOTE)
     people_module.log_event("transfer.import", by=caller, sender=view.sender,
                             added=len(out.added), updated=len(out.updated),
                             profiles=len(out.profiles_applied))
     return out
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# THE PEOPLE OF THE FIELD NODE — reconciled at the first contact (E.D., 26 Dec 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# A person added in the field without a network is `unverified` (`app/people.py`).
+# At the first contact with the institutional node the field PRESENTS them
+# (`POST /v1/admin/people/reconcile` here, `POST /v1/sync/people` there — the
+# field is the caller, the only direction that works in the field: design of
+# the twinning, §4). Two outcomes, and neither loses a signature:
+#
+# * the person signed in with ORCID at the institutional node: the signed answer
+#   attests it, `verified_by` fills in here and the mark goes away;
+# * the iD was wrong and a manager corrects it (here or there): the access moves
+#   to the right iD, the wrong one stays in the register as an ALIAS pointing to
+#   the right one, and the node's log says who did it and when. What the wrong
+#   iD signed in the documents and in the stamps is NOT rewritten — the merge
+#   keeps the original attributor (measured on 24 Dec 2026), a pinned version
+#   is identified by its bytes, and a silent reattribution is exactly what the
+#   decision forbids. Whoever reads the signature reads `corrected_to` beside it
+#   (`GET /v1/people`).
+
+#: at most this many people in one reconciliation
+MAX_RECONCILE = 1000
+
+
+class CorrectIn(BaseModel):
+    #: the right iD
+    to: str
+
+
+class CorrectOut(BaseModel):
+    orcid: str
+    to: str
+    #: False when the same correction was already there (nothing done twice)
+    changed: bool = False
+    #: the rooms where a role (or the ownership) moved to the right iD
+    rooms: List[str] = Field(default_factory=list)
+    groups: List[str] = Field(default_factory=list)
+    #: what stays as it was, said so nobody believes otherwise
+    kept: str = ("what the wrong iD signed (documents, stamps, history) stays signed by it; "
+                 "the register points it to the right iD (corrected_to), and GET /v1/people "
+                 "says so to whoever shows the signature")
+
+
+def _correct_person(wrong: str, right: str, *, by: Optional[str],
+                    decided_at: Optional[str] = None) -> CorrectOut:
+    """Correct an iD: the access moves, the signatures stay, the log says it.
+    Raises ValueError with the sentence when it cannot."""
+    if wrong == right:
+        raise ValueError("the right iD is the same as the wrong one: nothing to correct")
+    reg = people_module.registry()
+    register = reg.all()
+    old = register.get(wrong)
+    if old is not None and old.corrected_to:
+        if old.corrected_to == right:
+            return CorrectOut(orcid=wrong, to=right, changed=False)
+        raise ValueError(f"{wrong} was already corrected to {old.corrected_to} "
+                         f"({old.corrected_at}, by {old.corrected_by})")
+    if right in register and register[right].corrected_to:
+        raise ValueError(f"{right} is itself corrected to {register[right].corrected_to}: "
+                         "correct to that one")
+    if _deployment_profile(wrong):
+        raise ValueError(f"{wrong} is an operator named by the deployment (EM_OPERATORS): "
+                         "corrected there, not here")
+    new = register.get(right) or people_module.Person(
+        right, old.name if old else "", (old.profile if old else "user"), added_by=by)
+    if not new.name and old is not None:
+        new.name = old.name
+    new.test = people_module.is_test_orcid(right)
+    reg.put(new)
+    old = old or people_module.Person(wrong, added_by=by)
+    old.corrected_to = right
+    old.corrected_at = people_module._now()
+    old.corrected_by = by
+    reg.put(old)
+    rooms_moved: List[str] = []
+    for room_id, acl in _all_acls().items():
+        changed = False
+        if acl.owner == wrong:
+            acl.owner = right
+            acl.members.pop(right, None)
+            changed = True
+        if wrong in acl.members:
+            role = acl.members.pop(wrong)
+            have = acl.members.get(right)
+            if acl.owner != right and (have is None or role.rank > have.rank):
+                acl.members[right] = role
+            changed = True
+        if changed:
+            save_acl(room_id, acl)
+            rooms_moved.append(room_id)
+    groups_moved: List[str] = []
+    registry_g = groups()
+    for g in registry_g.all().values():
+        touched = False
+        if g.has(wrong):
+            g.remove(wrong)
+            g.add(right)
+            touched = True
+        if g.owner == wrong:
+            g.owner = right
+            touched = True
+        if touched:
+            registry_g.put(g)
+            groups_moved.append(g.id)
+    people_module.log_event("person.corrected", by=by, orcid=wrong, to=right,
+                            rooms=rooms_moved, groups=groups_moved,
+                            **({"decided_at": decided_at} if decided_at else {}))
+    return CorrectOut(orcid=wrong, to=right, changed=True, rooms=rooms_moved,
+                      groups=groups_moved)
+
+
+@v1.post("/admin/people/{orcid}/correct", summary="Correct a wrong iD: access moves, signatures stay (operators)",
+         response_model=CorrectOut, tags=["node"])
+def node_correct_person(orcid: str, body: CorrectIn, request: Request) -> CorrectOut:
+    """The iD given for a person was wrong (typed in the field, without a network
+    to check it). The roles in the rooms, the ownerships and the groups move to
+    the right iD; the wrong iD stays in the register pointing to the right one;
+    the node's log says who corrected what, when. Nothing the wrong iD signed is
+    rewritten, and nothing is reattributed in silence.
+
+    On the institutional node the correction is also what the next
+    reconciliation from the field brings down (`POST /v1/sync/people`)."""
+    caller = _require_operator(request)
+    wrong = accredited_module.normalize(orcid)
+    if not wrong or not accredited_module.check_digit_ok(wrong):
+        raise HTTPException(status_code=400, detail=f"{orcid!r} is not an ORCID iD (check digit)")
+    right = people_module.valid_orcid(body.to)
+    if not right:
+        raise HTTPException(status_code=400, detail=f"{body.to!r} is not an ORCID iD this node accepts")
+    try:
+        return _correct_person(wrong, right, by=caller)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+class ReconcileIn(BaseModel):
+    #: the institutional node, as this node knows it (trust list and address)
+    peer: str
+    #: only these iDs; absent = every person not verified here
+    people: Optional[List[str]] = None
+
+
+class ReconcileOut(BaseModel):
+    peer: str
+    #: the institutional node answered (with a signed answer this node believes)
+    reached: bool = False
+    #: why not, as a sentence — nothing changed here when it is set
+    why: str = ""
+    #: the iDs presented
+    presented: List[str] = Field(default_factory=list)
+    #: attested now: `verified_by` filled in, the mark gone
+    attested: List[str] = Field(default_factory=list)
+    #: corrected now, from the institutional node's decision
+    corrected: List[CorrectOut] = Field(default_factory=list)
+    #: still not verified, each with what is awaited
+    waiting: List[Dict[str, str]] = Field(default_factory=list)
+    notes: List[str] = Field(default_factory=list)
+
+
+@v1.post("/admin/people/reconcile", summary="Present the people not verified here to a trusted institutional node (operators)",
+         response_model=ReconcileOut, tags=["node"])
+def node_reconcile_people(body: ReconcileIn, request: Request) -> ReconcileOut:
+    """At the first contact with the institutional node: every person this node
+    could not verify is presented there, and the signed answer says, for each,
+    attested (ORCID verified them there), corrected, or still waiting.
+
+    Run it again and nothing doubles: an attested person is no longer presented,
+    a correction already applied is not applied twice, and the institutional
+    node keeps one record per iD."""
+    caller = _require_operator(request)
+    reg = people_module.registry()
+    register = reg.all()
+    trusted = people_module.trusted_node_names()
+    only = ({accredited_module.normalize(o) for o in body.people}
+            if body.people is not None else None)
+    out = ReconcileOut(peer=body.peer)
+    rows: List[Dict[str, Any]] = []
+    skipped_test = 0
+    for orcid, person in sorted(register.items()):
+        if only is not None and orcid not in only:
+            continue
+        if people_module.verification(person, trusted=trusted) != "unverified":
+            continue
+        if person.test:
+            skipped_test += 1
+            continue
+        rows.append({"orcid": orcid, "name": person.name,
+                     "declared_at": person.unverified_at, "declared_by": person.unverified_by,
+                     "added_at": person.added_at})
+    if skipped_test:
+        out.notes.append(f"{skipped_test} test people not presented: an institutional node "
+                         "accepts no test iD")
+    if len(rows) > MAX_RECONCILE:
+        out.notes.append(f"{len(rows)} people to present: the first {MAX_RECONCILE} now, "
+                         "the rest at the next run")
+        rows = rows[:MAX_RECONCILE]
+    out.presented = [r["orcid"] for r in rows]
+    answer, why = peers_module.Transport(body.peer, sender=node_name()).reconcile_people(rows)
+    if why:
+        out.why = why
+        return out
+    good, why, payload = transfer_module.opened(answer, transfer_module.ATTEST)
+    if not good:
+        out.why = f"the answer was not taken: {why}"
+        return out
+    me = node_name() or "this-node"
+    if str(payload.get("to") or "") != me:
+        out.why = (f"the answer is addressed to «{payload.get('to')}», not to this node "
+                   f"(«{me}»): not taken")
+        return out
+    out.reached = True
+    sender = str(payload.get("from") or "")
+    asked = set(out.presented)
+    for row in payload.get("people") or []:
+        orcid = accredited_module.normalize(row.get("orcid"))
+        if not orcid or orcid not in asked:
+            continue            # an answer attests only who was asked about
+        to = accredited_module.normalize(row.get("corrected_to"))
+        if to:
+            if not people_module.valid_orcid(to):
+                out.notes.append(f"{orcid}: the correction to {to!r} is not an iD this node accepts")
+                continue
+            try:
+                done = _correct_person(orcid, to, by=f"node:{sender}",
+                                       decided_at=f"{sender} {row.get('corrected_at') or ''} "
+                                                  f"{row.get('corrected_by') or ''}".strip())
+            except ValueError as exc:
+                out.notes.append(f"{orcid}: {exc}")
+                continue
+            out.corrected.append(done)
+            if row.get("verified"):
+                right = reg.get(to)
+                if right is not None and people_module.verification(right, trusted=trusted) == "unverified":
+                    right.verified_by, right.verified_at = sender, people_module._now()
+                    reg.put(right)
+                    people_module.log_event("person.attested", by=f"node:{sender}", orcid=to,
+                                            via="reconcile", operator=caller)
+            continue
+        if row.get("verified"):
+            person = reg.get(orcid)
+            if person is None:
+                continue
+            person.verified_by = sender
+            person.verified_at = people_module._now()
+            reg.put(person)
+            people_module.log_event("person.attested", by=f"node:{sender}", orcid=orcid,
+                                    via="reconcile", operator=caller,
+                                    verified_there=row.get("verified_at"))
+            out.attested.append(orcid)
+            continue
+        out.waiting.append({"orcid": orcid, "why": str(row.get("why") or "")})
+    if out.presented or out.attested or out.corrected:
+        people_module.log_event("people.reconcile", by=caller, peer=body.peer,
+                                presented=len(out.presented), attested=len(out.attested),
+                                corrected=len(out.corrected), waiting=len(out.waiting))
+    return out
+
+
+@v1_public.post("/sync/people", summary="A trusted field node presents the people it could not verify",
+                tags=["node"], responses={403: {"description": "not signed by a node on the trust list"}})
+def sync_people(body: Dict[str, Any]) -> Dict[str, Any]:
+    """The institutional side of the reconciliation (E.D., 26 Dec 2026).
+
+    For each iD presented: **attested** when ORCID verified it HERE (an ORCID
+    sign-in this node saw, or the account linked to ORCID); **corrected** when
+    a manager here corrected it; otherwise **waiting**, and the iD is kept in
+    this node's register as presented by that field — one record per iD, so a
+    second reconciliation adds nothing. Only this node's own ORCID verification
+    is attested: an attestation is not passed on from a third node.
+
+    The answer is a signed envelope (`em-people-attest`), addressed to the
+    field that asked: an attestation is believed only from a trusted node."""
+    good, why, payload = transfer_module.opened(body, transfer_module.RECONCILE)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    sender = str(payload.get("from") or "")
+    rows = list(payload.get("people") or [])
+    if len(rows) > MAX_RECONCILE:
+        raise HTTPException(status_code=413, detail=(
+            f"{len(rows)} people in one reconciliation: at most {MAX_RECONCILE}"))
+    me = node_name() or "this-node"
+    reg = people_module.registry()
+    kc = keycloak_admin.admin()
+    out: List[Dict[str, Any]] = []
+    for raw in rows:
+        given = str((raw or {}).get("orcid") or "")
+        orcid = people_module.valid_orcid(given)
+        if not orcid:
+            out.append({"orcid": given, "verified": False,
+                        "why": "not an ORCID iD this node accepts (check digit, or a test iD)"})
+            continue
+        person = reg.get(orcid)
+        if person is not None and person.corrected_to:
+            target = reg.get(person.corrected_to)
+            out.append({"orcid": orcid, "corrected_to": person.corrected_to,
+                        "corrected_at": person.corrected_at, "corrected_by": person.corrected_by,
+                        "verified": people_module.verification(target) == "orcid"})
+            continue
+        linked = False
+        if (person is None or not person.orcid_verified_at) and kc.configured():
+            try:
+                linked = bool(kc.facts(orcid).get("orcid_linked"))
+            except keycloak_admin.KeycloakError:
+                linked = False
+        if person is not None and linked and not person.orcid_verified_at:
+            person.orcid_verified_at = people_module._now()
+            reg.put(person)
+        if (person is not None and person.orcid_verified_at) or linked:
+            out.append({"orcid": orcid, "verified": True,
+                        "verified_at": person.orcid_verified_at if person else None})
+            continue
+        if person is None:
+            person = people_module.Person(orcid, str(raw.get("name") or ""), "user",
+                                          presented_by=sender, presented_at=people_module._now())
+            reg.put(person)
+            people_module.log_event("person.presented", by=f"node:{sender}", orcid=orcid)
+        elif not person.presented_by:
+            person.presented_by, person.presented_at = sender, people_module._now()
+            reg.put(person)
+            people_module.log_event("person.presented", by=f"node:{sender}", orcid=orcid)
+        out.append({"orcid": orcid, "verified": False, "why": (
+            f"presented at «{me}», not verified there yet: the person signs in with ORCID at "
+            f"«{me}» (its manager adds them in People if they have no account), or a manager "
+            "there corrects the iD; the next reconciliation brings the answer down")})
+    return transfer_module.sealed(transfer_module.ATTEST, me, to=sender, people=out)
 
 
 # ── the one exception: a room nobody can manage any more ─────────────────────
@@ -11133,6 +11547,17 @@ class WhoAmI(BaseModel):
     #: so a page shows the create box exactly when the server would accept it
     profile: str = "user"
     may_create: bool = False
+    #: E.D., 26 Dec 2026 — whether this iD is verified, as the node's register
+    #: says (`PersonOut.verification`): `orcid` · `attested` · `unverified` ·
+    #: `corrected` · `unknown`. A person added in the field without a network
+    #: is `unverified`, signs and works, and is shown so wherever the name is
+    verification: Optional[str] = None
+    #: the trusted node that attests ORCID verified the iD (`attested`)
+    verified_by: Optional[str] = None
+    #: the sentence beside a person not verified, for the page to show
+    unverified_note: Optional[str] = None
+    #: the iD was corrected to this one (`corrected`)
+    corrected_to: Optional[str] = None
 
 
 @v1.get("/whoami", summary="Who this token says you are", response_model=WhoAmI, tags=["meta"])
@@ -11159,7 +11584,25 @@ def member_whoami(request: Request) -> WhoAmI:
         raise HTTPException(
             status_code=503,
             detail=f"the node's accredited list cannot be read: {exc}")
+    verification = verified_by = note = corrected_to = None
+    if orcid:
+        # an ORCID sign-in seen here is the first way of being verified: written
+        # once, for a person in the register (a sign-in adds nobody)
+        if mode == "orcid":
+            people_module.note_orcid_sign_in(orcid)
+        try:
+            person = people_module.registry().get(orcid)
+            verification = people_module.verification(person)
+        except (OSError, ValueError):
+            person = None
+        if person is not None:
+            verified_by = person.verified_by if verification == "attested" else None
+            corrected_to = person.corrected_to
+        if verification == "unverified":
+            note = people_module.UNVERIFIED_NOTE
     return WhoAmI(
+        verification=verification, verified_by=verified_by,
+        unverified_note=note, corrected_to=corrected_to,
         orcid=orcid,
         name=principal.get("name") or None,
         enforcing=bool(authenticator.settings.enforcing),

@@ -279,6 +279,9 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/admin/people-transfer/export` | A signed package of people for another node (operators) *(node)* | yes |
 | `POST /v1/admin/people-transfer/preview` | What a people package would do here — nothing changes (operators) *(node)* | yes |
 | `POST /v1/admin/people-transfer/import` | Bring a signed package of people in (operators) *(node)* | yes |
+| `POST /v1/admin/people/{orcid}/correct` | Correct a wrong iD: access moves, signatures stay (operators) *(node)* | yes |
+| `POST /v1/admin/people/reconcile` | Present the people not verified here to a trusted institutional node (operators) *(node)* | yes |
+| `POST /v1/sync/people` | A trusted field node presents the people it could not verify *(node)* | — (a signed envelope) |
 | `POST /v1/admin/sync/held` | Of these digests, which ones this node holds (operators) *(node)* | yes |
 | `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |
 | `PUT /v1/admin/peers/{name}` | Where a trusted node lives (operators) *(node)* | yes |
