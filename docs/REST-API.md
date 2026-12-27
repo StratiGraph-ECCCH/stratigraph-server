@@ -847,7 +847,11 @@ The answer says what happened (`withdrawn`), who had sent the file
 digest that is still named — by this room, by another, or by the resident
 corpus — comes back as `409` with the rooms in the message, and that message is
 also the remedy: detach it there, which is a change to a graph and does not
-touch the bytes, and ask again. Withdrawing a photograph nobody holds any more
+touch the bytes, and ask again. Since 27 December 2026 (MICRO-LF2) a file is
+also **protected** by every pinned version that cites it, and by every
+automatic revision of a room written in the last 90 days: the `409` names which
+version («the version «…» pinned in room … on …») or which revision, and until
+when. Withdrawing a photograph nobody holds any more
 is a `200` saying `withdrawn: false`, because it is a different piece of news
 and not an error.
 
@@ -875,6 +879,120 @@ that name is still written once the document no longer has it.
 it until the node empties it. A gesture made in the field, on a telephone with
 the sun in one's eyes, should not be able to delete anything for real:
 `DELETE /v1/admin/assets/{ref}` is where an operator does that, in two gestures.
+
+## Pinned versions of a room
+
+*MICRO-LF2, 27 Dec 2026.* A person who may write in a room **pins** the state
+of now with a name — the name is required, a note is not — and the node keeps
+who and when:
+
+```http
+POST /v1/rooms/scavo/versions
+{"name": "Delivered to the superintendency", "note": "for the December report"}
+```
+
+The answer is the pinned version: `id`, `name`, `note`, `pinned_by`,
+`pinned_at`, `revision` (the store's revision that had these bytes, when it is
+known), `version` (the document's own version block), `sha256` and `bytes` of
+the document, and `files`, how many files it cites.
+
+**Its identity is the one of `s3dgraphy.container.pin_version`**: the
+`content_digest` of the document (`sha256:<12 hex>` over the graphs and the
+active graph — not the layout, not the presentation). The same content pinned
+twice is the same version: the second call answers `already: true` with the
+first name. What is kept is the room's own bytes, not a document rebuilt by the
+library: the rebuild is not neutral on real rooms (measured on the 171 rooms of
+the development node, 162 change content), and a pin of a document the room
+never had would cite nothing.
+
+| | who |
+|---|---|
+| `POST …/versions` — pin | editor and above |
+| `GET …/versions` — the list, newest first, with `protect_days` | anybody with a role in the room |
+| `GET …/versions/{pin}` — one, with the `digests` it cites | anybody with a role |
+| `GET …/versions/{pin}/document` — opened **read-only**: `{room_id, read_only, role, version, doc}`, the document byte for byte | anybody with a role |
+| `GET …/versions/{pin}/before-restore` — what a restore would find | anybody with a role |
+| `POST …/versions/{pin}/restore` with `{"confirm_room_id": "scavo"}` | the room's admins and owner, the node's operator |
+| `DELETE …/versions/{pin}` | the room's admins and owner, the node's operator |
+
+The routes, in full:
+
+```
+POST   /v1/rooms/{room_id}/versions
+GET    /v1/rooms/{room_id}/versions
+GET    /v1/rooms/{room_id}/versions/{pin_id}
+GET    /v1/rooms/{room_id}/versions/{pin_id}/document
+GET    /v1/rooms/{room_id}/versions/{pin_id}/before-restore
+POST   /v1/rooms/{room_id}/versions/{pin_id}/restore
+DELETE /v1/rooms/{room_id}/versions/{pin_id}
+GET    /v1/rooms/{room_id}/download
+GET    /v1/rooms/{room_id}/versions/{pin_id}/download
+POST   /v1/assets/held
+```
+
+**A restore is a new revision.** Nothing is deleted: the room's history stays.
+With people inside it goes as the restore of DTC8: their working copy is
+retired (it no longer saves), they hear `room_repaired` and are closed out with
+`4409`, and opening the room again gives the restored version; what they had
+not saved yet is lost with the old copy. The answer carries `revision`,
+`sha256`, `retired_members`, `files` and `kept_closed`.
+
+**The embargo is today's.** Opening a past version opens no file: files are
+asked of the room (`GET …/asset/{ref}`), and the gate reads the document of
+today. Restoring one makes it the document of today, so: a file under an
+embargo running today that the version would leave open stays **closed** — in
+the book of repairs, for everybody, until a person decides
+(`POST …/repair/release`); and a study under embargo today restored to a
+version that does not have it is refused with `409`, `code:
+"embargo_would_lift"`.
+
+**Before restoring**, `before-restore` lists the files the version cites:
+`present`, `in_trash` (recoverable until `purge_after`: the restore takes them
+back) and `missing`, with `counts`; and what today's embargo would keep closed
+(`kept_closed`) or refuse (`study_would_lift`, `may_restore`).
+
+**A pinned version protects its files for as long as it is kept**, and the
+automatic revisions of a room protect theirs for 90 days
+(`EM_REVISION_PROTECT_DAYS`): see *Withdrawing a photograph* below and
+`docs/NODE-ADMIN-API.md`. When the room is deleted for good, its pinned
+versions go with it.
+
+### Taking a room or a version into a folder
+
+```http
+GET /v1/rooms/scavo/download
+GET /v1/rooms/scavo/versions/sha256:6ac1e0b2f7d4/download
+```
+
+What `s3dgraphy.places.room_export` (MICRO-LF1) needs, in one answer, format
+`em-room-download/1`: the document's address and `sha256`, and for every file
+the document cites its fingerprint, `size`, `media_type`, the `names` the
+document gives it, and its `state` for the person asking — `open` (with the
+`url` through the room's gate), `withheld` (an embargo or the room's default),
+`missing`, `in_trash` or `unread`. The gates are today's.
+
+**Resumable without a session.** A file is named by its fingerprint: one
+already there with that sha256 is done; one half-written continues with a
+`Range` request on its url (`206`). The document of a pinned version never
+changes. `…/versions/{pin}/document` has the shape of `GET …/document`
+(`{…, "doc": …}`), so `room_export(fetch_document=…)` reads it as it is.
+
+### «Which of these do you have?»
+
+```http
+POST /v1/assets/held
+{"refs": ["sha256:9f2c…", "sha256:04ab…"]}
+```
+
+For EMStudio, which says in how many places each file is. Every digest passes
+the three gates of `GET /v1/assets/{ref}`, read once for the whole list, and
+the answer says no more than `HEAD /v1/assets/{ref}` would say file by file:
+`held` (held and yours, with `size`, `media_type` and `verified_at`, when the
+store check last read the bytes again and found them whole), `refused` (held,
+and the gate refuses you: the 403), `missing` (the 404 — and a file in the
+node's trash, which is not a place), `unread`, `invalid`. At most 2000 digests
+in one question (`413` beyond). `POST /v1/admin/sync/held` is the question
+between nodes, for operators, and passes through no gate.
 
 ## The next free number, kept aside
 

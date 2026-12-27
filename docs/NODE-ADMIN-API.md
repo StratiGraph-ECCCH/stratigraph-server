@@ -844,6 +844,61 @@ own / From the tools», a «tool: EMStudio» tag, the **tool's** version in the
 version column, and in the details the system, what the person was doing, the
 date of the consent, the same error from others, the sender as an internal id.
 
+## The files the trash will not take
+
+*MICRO-LF2, 27 Dec 2026.* Until then the trash asked who cites a file only of
+the **current** revision of every room (`_who_mentions`), and of the resident
+corpus. Now it also asks:
+
+- every **pinned version** of every room (`POST /v1/rooms/{id}/versions`):
+  always, for as long as the version is kept;
+- every **automatic revision** of a room written in the last
+  `EM_REVISION_PROTECT_DAYS` days (90). Only a store that keeps a history has
+  them (Postgres `documents`); a directory or memory holds the current revision
+  only, which was already asked.
+
+The three deletions ask it: a photograph withdrawn from a room
+(`DELETE /v1/rooms/{id}/asset/{ref}`), the operator's two gestures on
+`DELETE /v1/admin/assets/{ref}` (with `bulk=true` too), and the node's own
+emptying of the trash after thirty days — which asks the histories once for
+every file due, and puts a protected file back out of the trash. Whoever is
+refused reads which version protects the file, or which revision and until
+when. A register that will not read protects (fail closed). A protected file is
+not listed in `GET /v1/admin/assets/orphans`; pinning a version takes the
+files it cites out of the trash.
+
+Measured on the development node, read-only (855 revisions of 171 rooms,
+359 MB): the current revisions cite 937 distinct files, the revisions of the
+last 90 days 939 — two more, both in `podere-sette-2026` (revisions 1–5 of
+22–23 Dec). None of the two has a record in `asset_home`, none is in the trash
+or marked orphan, and no version is pinned yet: today nothing would change. One
+question to the history costs about 0.4 s on that table.
+
+## The store check
+
+A slow round reads again the bytes of every file the node holds (the homes'
+record and, where the store can list itself, the store) and computes their
+fingerprint. A file whose bytes no longer give it — `changed`, `short`,
+`missing`, `unread` — is an `ERROR` line of `stratigraph.store`, one entry per
+file in the register of problems (`GET /v1/admin/problems`), and keeps the date
+it was last found whole (`verified_at`) beside `failed_since`.
+
+| variable | default | |
+|---|---|---|
+| `EM_STORE_CHECK` | `1` | `0` switches it off (the tests' setting) |
+| `EM_STORE_CHECK_MBPS` | `8` | never faster than this many MB a second |
+| `EM_STORE_CHECK_DAYS` | `30` | each file at most once in this many days |
+| `EM_STORE_CHECK_EVERY` | `60` | minutes between rounds (a round stops at 90% of it) |
+| `EM_STORE_CHECK_START` | `600` | seconds after start-up before the first round |
+| `EM_STORE_CHECK_DIR` | `<EM_SNAPSHOT_DIR>/store-check` | where the dates go without Postgres (`asset_verified` with it) |
+
+Files never verified come first, then the oldest. `GET /v1/admin/store-check`
+(operators) says the totals (`known`, `verified`, `failed`, `never`), the
+oldest date, the last round and, file by file, when it was last verified
+(`failed_only=true` for the broken ones). `POST /v1/admin/store-check/run?limit=50&max_seconds=60`
+makes a round now, within a bound, at the same speed; `409` while one is
+running. A person reads the same date in `POST /v1/assets/held`.
+
 ## The rest of the console's routes
 
 These were already described in `docs/REST-API.md` and `docs/NODE-CONSOLE.md`;

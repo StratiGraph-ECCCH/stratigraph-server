@@ -6,6 +6,36 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Le versioni fissate, e i loro file** (MICRO-LF2, E.D. 26 dic 2026).
+  - *Fissare una versione*: `POST /v1/rooms/{id}/versions` (nome obbligatorio,
+    nota, chi e quando; editor e più), l'elenco, una con le sue impronte,
+    `…/document` in sola lettura, `DELETE` (chi gestisce la stanza o
+    l'operatore), `…/restore` come revisione nuova con le persone dentro come
+    in DTC8. L'identità è quella di `pin_version` (`content_digest`) sui byte
+    della stanza; registro in Postgres `room_pins`, una cartella o la memoria
+    (`app/pinned.py`, `app/versions.py`). Le versioni vanno con la stanza
+    eliminata per sempre.
+  - *I file protetti*: il cestino chiede anche alle versioni fissate (sempre)
+    e alle revisioni automatiche degli ultimi `EM_REVISION_PROTECT_DAYS` (90)
+    giorni — ritiro, eliminazione dell'operatore anche in blocco, svuotamento;
+    il 409 dice quale versione o revisione, e fino a quando; un file protetto
+    non è un orfano.
+  - *L'embargo è quello di oggi*: ripristinare tiene chiusi (libro delle
+    riparazioni, `RepairBook.hold`) i file sotto embargo oggi che la versione
+    aprirebbe; un embargo dello studio che la versione non ha → 409
+    `embargo_would_lift`.
+  - *Prima di ripristinare*: `…/versions/{pin}/before-restore`, i file
+    presenti, nel cestino (recuperabili) e mancanti; il ripristino riprende dal
+    cestino quelli che cita.
+  - *La verifica del deposito* (`app/store_check.py`): un giro lento rilegge i
+    byte e controlla l'impronta (`EM_STORE_CHECK*`); il guasto va nel registro
+    dei problemi; `GET /v1/admin/store-check`, `POST …/run`.
+  - *«Quali di questi hai?»*: `POST /v1/assets/held`, con il cancello di
+    `GET /v1/assets/{ref}`, e `verified_at`.
+  - *Lo scarico*: `GET /v1/rooms/{id}/download` e `…/versions/{pin}/download`
+    (`em-room-download/1`), con ripresa per impronta e `Range`, per
+    `room_export` di LF1.
+
 - **Le politiche 3 e 4 del guidatore** (E.D., 25 dic 2026; MICRO del 27 dic).
   - *Solo il grafo, con poca linea*: `POST /v1/rooms/{id}/sync?peer=…&mode=graph`
     consegna timbri, corpus e stanza **senza i byte**. I file che il pari non ha

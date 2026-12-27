@@ -303,6 +303,18 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/rooms/{room_id}/repair/preview` | Preview a repair of a room with a method and choices (writes nothing) *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/repair/apply` | Apply a previewed repair: a new revision, confirmed by a person *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/repair/release` | Open again files a repair kept closed (a person decides) *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/versions` | Pin a version of the room: the state of now, with a name *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/versions` | The pinned versions of a room *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/versions/{pin_id}` | One pinned version, with the files it cites *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/versions/{pin_id}/document` | A pinned version, opened read-only *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/versions/{pin_id}/before-restore` | Before restoring: the files present, in the trash and missing *(rooms)* | yes |
+| `POST /v1/rooms/{room_id}/versions/{pin_id}/restore` | Restore a pinned version as a new revision (managers, operators) *(rooms)* | yes |
+| `DELETE /v1/rooms/{room_id}/versions/{pin_id}` | Delete a pinned version (managers of the room, operators) *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/download` | What to download to take a room into a folder (resumable) *(rooms)* | yes |
+| `GET /v1/rooms/{room_id}/versions/{pin_id}/download` | What to download to take a pinned version into a folder (resumable) *(rooms)* | yes |
+| `POST /v1/assets/held` | Of these digests, which ones this node holds for you *(assets)* | yes |
+| `GET /v1/admin/store-check` | When each file was last read again and found whole (operators) *(node)* | yes |
+| `POST /v1/admin/store-check/run` | Read files of the store again now, within a bound (operators) *(node)* | yes |
 | `GET /v1/admin/repairs` | The repairs of this node's rooms, and the files they keep closed (operators) *(node)* | yes |
 | `GET /v1/admin/problems` | The node's register of problems, grouped (operators) *(node)* | yes |
 | `GET /v1/admin/problems/export` | The register of problems in one file (operators) *(node)* | yes |

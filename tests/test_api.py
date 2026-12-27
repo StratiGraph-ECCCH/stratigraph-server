@@ -349,6 +349,12 @@ def test_the_openapi_schema_is_served():
                       #: politica dell'operatore, non un dato (24 dic 2026,
                       #: `app/delivery.py`)
                       ("PUT", "/v1/admin/sync/auto"),
+                      #: una VERSIONE FISSATA si elimina (MICRO-LF2, 27 dic
+                      #: 2026): è un segno accanto alla stanza — «questo stato
+                      #: si cita» — non il racconto di ciò che si è trovato;
+                      #: la stanza e la sua storia restano tutte. Solo chi la
+                      #: gestisce, o l'operatore
+                      ("DELETE", "/v1/rooms/{room_id}/versions/{pin_id}"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

@@ -315,13 +315,15 @@ def storia(documents_dsn, monkeypatch):
     from app.assets import InMemoryAssetStore
     from app.store import PostgresSnapshotStore
 
+    # byte SUOI: il database di prova è uno per tutto il giro, e una stanza
+    # d'altre prove che cita gli stessi byte li proteggerebbe
+    room = f"storia-{uuid.uuid4().hex[:8]}"
     assets = InMemoryAssetStore()
-    embargoed = assets.put(PIXELS, "image/png")["ref"]
-    plain = assets.put(FREE, "text/plain")["ref"]
+    embargoed = assets.put(PIXELS + room.encode(), "image/png")["ref"]
+    plain = assets.put(FREE + room.encode(), "text/plain")["ref"]
     monkeypatch.setattr(main_module, "ASSET_STORE", assets)
     monkeypatch.setattr(asset_homes, "ASSET_HOMES", asset_homes.InMemoryAssetHomes())
     store = PostgresSnapshotStore(documents_dsn)
-    room = f"storia-{uuid.uuid4().hex[:8]}"
     prima = document(room, embargoed=embargoed, plain=plain)
     store.put(room, prima)
     dopo = json.loads(json.dumps(prima))
