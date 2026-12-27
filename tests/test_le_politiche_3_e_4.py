@@ -6,8 +6,8 @@
   la casa del mittente. Al giro pieno successivo i byte arrivano e i
   riferimenti si chiudono da soli — nessun registro: la differenza si richiede.
 * **3 · la finestra, con l'ora del campo** — `window: {from, to, tz, outside}`
-  in `sync-auto.json`. Il fuso si dichiara (senza `tz` la finestra non si
-  accende, e la porta lo dice); la mezzanotte scavalcata è il caso normale;
+  in `sync-auto.json`. Il fuso si dichiara (senza `tz` la porta rifiuta la
+  finestra con 422, dal 27 dic); la mezzanotte scavalcata è il caso normale;
   fuori finestra `nothing` oppure `graph`.
 
 Il pari si finge come nelle prove del guidatore: lo stesso processo, store
@@ -113,23 +113,27 @@ def test_dentro_tutto_fuori_niente_o_solo_il_grafo():
     assert delivery.read_window(NOTTE)["outside"] == "nothing"
 
 
-def test_senza_tz_la_finestra_non_si_accende_e_la_porta_lo_dice(case):
+def test_senza_tz_la_finestra_si_rifiuta_e_la_porta_dice_come_scriverlo(case):
+    """Fino al 27 dic la finestra senza fuso si scriveva spenta e il giro
+    tornava a mandare tutto; E.D. (domanda 1): si rifiuta, niente scritto.
+    Il resto è in `test_le_risposte_di_ed.py`."""
     from app import peers
     peers.remember("nodo-mittente", "https://pi-isn.invalid/em", by="prova")
     client = TestClient(main_module.app)
     r = client.put("/v1/admin/sync/auto", json={
         "enabled": True, "peer": "nodo-mittente", "rooms": [STANZA],
         "window": {"from": "22:00", "to": "06:00", "outside": "graph"}})
-    assert r.status_code == 200, r.text
-    w = r.json()["window"]
-    assert w["on"] is False and "tz" in w["why"] and "server" in w["why"]
-    assert r.json()["next_round"]["does"] == "all", \
-        "una finestra spenta non indovina: il giro fa quello che faceva senza finestra"
+    assert r.status_code == 422, r.text
+    assert "tz" in r.json()["detail"] and "server" in r.json()["detail"]
     # un fuso che non esiste: lo stesso, con la sua frase
     r = client.put("/v1/admin/sync/auto", json={
-        "enabled": True, "window": {"from": "22:00", "to": "06:00", "tz": "Europa/Roma"}})
-    assert r.json()["window"]["on"] is False and "Europa/Roma" in r.json()["window"]["why"]
-    assert delivery.mode_at(delivery.auto_policy(), _at("2026-12-27T12:00")) == "all"
+        "enabled": True, "peer": "nodo-mittente",
+        "window": {"from": "22:00", "to": "06:00", "tz": "Europa/Roma"}})
+    assert r.status_code == 422 and "Europa/Roma" in r.json()["detail"]
+    assert delivery.auto_policy()["enabled"] is False, "niente scritto"
+    # in lettura, una finestra di prima senza fuso resta spenta e lo dice
+    w = delivery.read_window({"from": "22:00", "to": "06:00"})
+    assert w["on"] is False and "tz" in w["why"] and "server" in w["why"]
 
 
 def test_una_finestra_scritta_male_si_rifiuta_e_non_tocca_niente(case):

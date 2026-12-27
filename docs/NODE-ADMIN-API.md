@@ -469,7 +469,20 @@ person chooses theirs at the first sign-in in the field. The answer carries
 `fingerprint` and `fingerprint_spoken` (`26 47 b4 5f …`): the two operators
 compare it by voice — the moment trust passes between two people. Issuing again
 for the same field replaces the ticket not yet used. A campaign already over is
-a `422`.
+a `422`. A window without a time zone this node knows is a `422` too (the rule
+of `PUT /v1/admin/sync/auto`).
+
+**Who manages the field** (E.D., 27 Dec 2026). `"operators": ["0000-…"]` names
+the people who will be the field's operators: they travel with the ticket even
+if no room names them, their proposed profile in the people package is
+`super`, and everybody else's is `user`. The answer repeats them by name —
+`"operators": [{"orcid": "0000-…", "name": "Anna Rossi"}]` — so whoever issues
+sees whom they are appointing before handing the ticket over. Accepting the
+ticket **applies** that profile, but only to the people the field does not have
+yet: a person already there keeps their profile, and the answer says so in
+`notes`. The manual import (`people-transfer/import`) is unchanged: there a
+proposed profile stays a proposal until the receiving operator accepts it
+(`accept_profiles`).
 
 **2 · At the field** — `POST /v1/admin/twinning/accept` with the ticket and the
 fingerprint you were read:
@@ -558,6 +571,13 @@ it is how the machine is set up (E.D., 27 Dec 2026):
 Whoever runs a field node says in the campaign's documents whether its disk is
 encrypted: revoking the keys is a promise about the future, encryption is the
 only one about the past.
+
+**Files under embargo go down to the field** (E.D., 27 Dec 2026). A file under
+embargo that belongs to a room assigned to the field travels with the room, and
+the field's gate applies the same embargo to whoever reads it there — so the
+archaeologist works with all their files. The responsibility is the operator's:
+**a field node that receives material under embargo goes on an encrypted
+disk**, and revoking its trust does not call back the bytes already written.
 
 ## The panel «Sincronizzazione» (28 Dec 2026)
 

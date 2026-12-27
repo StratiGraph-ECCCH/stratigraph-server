@@ -6,6 +6,32 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Le risposte di E.D. alle dieci domande della notte** (27 dic 2026).
+  - *La finestra senza fuso si rifiuta*: `PUT /v1/admin/sync/auto` con una `window` senza
+    `tz`, o con un fuso che il nodo non conosce, risponde **422 e non scrive niente** (prima
+    la scriveva spenta, e il giro tornava a mandare tutto). La frase dice che le ore sono
+    quelle del campo, che il nodo non le indovina dall'orologio del server, e come si scrive
+    (`"tz": "Europe/Rome"`). Lo stesso all'emissione di un biglietto. Senza `window` e con `{}`
+    come prima; una finestra già scritta senza fuso si legge spenta con la sua frase e non
+    impedisce di spegnere il giro.
+  - *Il file in viaggio si dice*: `GET` e `HEAD` di `/v1/assets/{ref}` e
+    `/v1/rooms/{id}/asset/{ref}` per un file che la stanza cita e i cui byte sono ancora al
+    nodo che l'ha mandata «solo il grafo» restano **404**, ma il corpo porta
+    `state: "in_transit"`, `room` e `home: {node, room, since}` (sulla testa
+    `X-EM-State`, `X-EM-From-Node`, `X-EM-From-Room`, `X-EM-Since`), a chi ha un ruolo nella
+    stanza che aspetta. Un file davvero mancante, trattenuto o nel cestino resta com'era.
+  - *Il biglietto porta chi gestisce il campo*: `operators` in
+    `POST /v1/admin/twinning/ticket` nomina gli iD che saranno operatori del campo (profilo
+    proposto `super`, tutti gli altri `user`); la risposta li ripete per nome; l'accettazione
+    applica il profilo solo a chi il campo non ha ancora, e lo dice per gli altri. L'import a
+    mano (`people-transfer/import`) non cambia.
+  - *L'indirizzo del gemellaggio*: `fcn-up.sh` scrive `EM_TWINNING_URL` in
+    `.fcn-indirizzo.env` per un nodo `EM_NODE_KIND=institutional` (`sg_twinning_url` in
+    `platform.sh`), e ne rispetta una già detta in `.env.dev` o nell'ambiente.
+  - *L'embargo scende sul campo*: scritto in `docs/NODE-ADMIN-API.md`, accanto alla cifratura,
+    che un campo che riceve materiale sotto embargo va su un disco cifrato e che revocare la
+    fiducia non richiama i byte già scritti.
+
 - **Il pannello «Sincronizzazione» nella console** (E.D., 25 e 27 dic 2026; MICRO del 28 dic).
   - Un modulo nuovo, `app/node_admin/modules/sincronizzazione.js`, per gli operatori, dopo
     «Trasferimenti»: *gemellare* (emetti il biglietto, importalo con l'impronta scritta come

@@ -2051,10 +2051,10 @@ def _byte_range(header: Optional[str], size: int):
 # `api_route` for both gave FastAPI one id for two operations (it warned
 # «Duplicate Operation ID», 18 Nov 2026), and a generated client trips on it.
 @v1.api_route("/rooms/{room_id}/asset/{ref:path}", summary="Download an asset of a room (Range requests welcome)",
-        responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "the graph does not let you have it (yet)"}}, methods=["GET"], operation_id="get_asset_v1_rooms__room_id__asset__ref__get",
+        responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "the graph does not let you have it (yet)"}, 404: {"description": "no such bytes on this node — or not yet: `state: in_transit` in the body (X-EM-State on HEAD) names the node and room they are coming from"}}, methods=["GET"], operation_id="get_asset_v1_rooms__room_id__asset__ref__get",
               tags=["assets"])
 @v1.api_route("/rooms/{room_id}/asset/{ref:path}", summary="Download an asset of a room (Range requests welcome)",
-        responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "the graph does not let you have it (yet)"}}, methods=["HEAD"], operation_id="get_asset_v1_rooms__room_id__asset__ref__head",
+        responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "the graph does not let you have it (yet)"}, 404: {"description": "no such bytes on this node — or not yet: `state: in_transit` in the body (X-EM-State on HEAD) names the node and room they are coming from"}}, methods=["HEAD"], operation_id="get_asset_v1_rooms__room_id__asset__ref__head",
               tags=["assets"])
 async def get_asset(room_id: str, ref: str, request: Request) -> Response:
     """Fetch an asset by reference — if the graph says you may have it yet.
@@ -2102,6 +2102,66 @@ async def get_asset(room_id: str, ref: str, request: Request) -> Response:
     return await _serve_asset(room_id, ref, request)
 
 
+async def _in_transit_404(room_id: Optional[str], ref: str, request: Request
+                          ) -> Optional[Response]:
+    """**In viaggio si dice** (E.D., 27 dic 2026, domanda 2). Un file che la
+    stanza cita e i cui byte sono ancora al nodo che l'ha mandata «solo il
+    grafo» (politica 4) resta 404 — il byte qui non c'è, e il codice di stato
+    non mente — ma il corpo dice che cosa succede, con un campo che uno
+    strumento riconosce senza leggere la prosa:
+
+        {"detail": "...", "state": "in_transit", "room": <la stanza che aspetta>,
+         "home": {"node": <chi li ha>, "room": <la loro stanza là>, "since": ...}}
+
+    La testa (HEAD) non ha corpo: lo stesso nelle intestazioni `X-EM-State`,
+    `X-EM-From-Node`, `X-EM-From-Room`, `X-EM-Since`.
+
+    Lo legge chi ha un ruolo nella stanza che aspetta i byte (la stanza della
+    rotta, o una qualunque delle stanze che li aspettano per la rotta senza
+    stanza): nomina un nodo e una stanza, e a chi non è di quella stanza il 404
+    di sempre non insegna niente. None: il 404 di sempre — anche per un file
+    davvero mancante, trattenuto o nel cestino, che restano come sono."""
+    from . import asset_homes
+    try:
+        if asset_homes.ASSET_HOMES.in_trash(ref):
+            return None
+        marks = asset_homes.ASSET_HOMES.away(ref)
+    except Exception:  # noqa: BLE001 — a record that will not read: the plain 404
+        return None
+    if not marks:
+        return None
+    for waiting in ([room_id] if room_id is not None else sorted(marks)):
+        mark = marks.get(waiting)
+        if not mark:
+            continue
+        try:
+            _acl, _room, role, _who = await _acting_role(waiting, request)
+        except HTTPException:
+            continue
+        except Exception:  # noqa: BLE001 — a room that will not read: not told
+            continue
+        if role is None:
+            continue
+        node, there, since = (str(mark.get("node") or ""), mark.get("home") or None,
+                              str(mark.get("since") or ""))
+        where = f"«{node}»" + (f" (room «{there}» there)" if there else "")
+        body = {"detail": (f"{ref} is on its way, not lost: the room «{waiting}» cites it and "
+                           f"its bytes are still at {where}"
+                           + (f" since {since}" if since else "")
+                           + ". They arrive with the next full delivery; ask again then"),
+                "state": "in_transit", "room": waiting,
+                "home": {"node": node, "room": there, "since": since}}
+        headers = {"X-EM-State": "in_transit", "X-EM-From-Node": node}
+        if there:
+            headers["X-EM-From-Room"] = str(there)
+        if since:
+            headers["X-EM-Since"] = since
+        if request.method == "HEAD":
+            return Response(status_code=404, headers=headers)
+        return JSONResponse(status_code=404, content=body, headers=headers)
+    return None
+
+
 async def _serve_asset(room_id: Optional[str], ref: str, request: Request) -> Response:
     """The body of `GET …/asset/{ref}` — and of `GET /v1/assets/{ref}`, which
     names no room (`room_id` None): the same three gates, in the same order,
@@ -2115,6 +2175,9 @@ async def _serve_asset(room_id: Optional[str], ref: str, request: Request) -> Re
     # after the gates, and only the ones asked for.
     meta = ASSET_STORE.head(ref)
     if meta is None:
+        told = await _in_transit_404(room_id, ref, request)
+        if told is not None:
+            return told
         raise HTTPException(status_code=404, detail=f"no asset {ref}")
     if room_id is not None:
         try:
@@ -2214,11 +2277,11 @@ async def _serve_asset(room_id: Optional[str], ref: str, request: Request) -> Re
 # `…/v1/assets/sha256:<hex>` keeps working when the bytes change bucket — the
 # address is the digest, and the key in the store is the node's business.
 @v1.api_route("/assets/{ref:path}", summary="Download an asset by its digest, through no room (Range requests welcome)",
-              responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "no room holding it lets you have it (yet)"}, 404: {"description": "no such bytes on this node"}},
+              responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "no room holding it lets you have it (yet)"}, 404: {"description": "no such bytes on this node — or not yet: `state: in_transit` in the body (X-EM-State on HEAD) names the node and room they are coming from"}},
               methods=["GET"], operation_id="get_asset_by_digest_v1_assets__ref__get",
               tags=["assets"])
 @v1.api_route("/assets/{ref:path}", summary="Download an asset by its digest, through no room (Range requests welcome)",
-              responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "no room holding it lets you have it (yet)"}, 404: {"description": "no such bytes on this node"}},
+              responses={200: {"description": "the bytes, with license and author in the headers"}, 206: {"description": "a byte range"}, 403: {"description": "no room holding it lets you have it (yet)"}, 404: {"description": "no such bytes on this node — or not yet: `state: in_transit` in the body (X-EM-State on HEAD) names the node and room they are coming from"}},
               methods=["HEAD"], operation_id="get_asset_by_digest_v1_assets__ref__head",
               tags=["assets"])
 async def get_asset_by_digest(ref: str, request: Request) -> Response:
@@ -8800,8 +8863,10 @@ class AutoWindowOut(BaseModel):
     to: str = ""
     tz: str = ""
     outside: str = "nothing"
-    #: whether the window is in force; False with `why` when its time zone is
-    #: missing or unknown — then every round sends everything
+    #: whether the window is in force. A window is written only with a time
+    #: zone this node knows (27 Dec 2026); False with `why` is a window written
+    #: before that rule, by hand, or by a ticket whose zone this node lacks —
+    #: then every round sends everything until it is said again
     on: bool = False
     why: str = ""
 
@@ -8875,10 +8940,13 @@ def put_auto_sync(body: AutoSyncIn, request: Request) -> AutoSyncOut:
     **La finestra** (politica 3): `window: {"from": "22:00", "to": "06:00",
     "tz": "Europe/Rome", "outside": "graph"}` — le ore del CAMPO. Fuori
     finestra il giro non fa niente (`outside: "nothing"`, il difetto) o manda
-    solo il grafo (`"graph"`). Senza `tz` la finestra si scrive ma resta
-    spenta, e la risposta lo dice in `window.why`: il nodo non indovina l'ora
-    del server. Ore scritte male: 422, niente scritto. La risposta porta
-    `next_round` (quando e che cosa) e `next_in_window`.
+    solo il grafo (`"graph"`). Senza `tz`, o con un fuso che il nodo non
+    conosce, la finestra si rifiuta con 422 e non si scrive niente (E.D., 27
+    dic): il nodo non indovina l'ora del server, e una finestra spenta
+    lascerebbe il giro mandare tutto. Ore scritte male: 422, niente scritto.
+    Una finestra scritta prima di questa regola si legge spenta con la sua
+    frase in `window.why`, e non impedisce di spegnere il giro. La risposta
+    porta `next_round` (quando e che cosa) e `next_in_window`.
     """
     from .rooms import now_iso
     caller = _require_operator(request)
@@ -8888,7 +8956,11 @@ def put_auto_sync(body: AutoSyncIn, request: Request) -> AutoSyncOut:
         raise HTTPException(status_code=409, detail=(
             f"«{peer}» is not a trusted node with an address on this node: "
             "trust its key, write its address, then switch this on"))
-    if "window" in body.model_fields_set:
+    # la finestra DETTA adesso si rifiuta senza un fuso che il nodo conosce
+    # (E.D., 27 dic, domanda 1); quella già scritta e riportata no, così una
+    # finestra di prima non impedisce di spegnere il giro
+    told_now = "window" in body.model_fields_set
+    if told_now:
         window = body.window or None
     else:
         window = before.get("window")
@@ -8897,7 +8969,7 @@ def put_auto_sync(body: AutoSyncIn, request: Request) -> AutoSyncOut:
             enabled=body.enabled, peer=peer,
             rooms=before["rooms"] if body.rooms is None else body.rooms,
             every=before["every"] if body.every is None else body.every,
-            by=caller, at=now_iso(), window=window)
+            by=caller, at=now_iso(), window=window, strict=told_now)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"the window: {exc}") from None
     return _auto_out(policy)
@@ -9625,9 +9697,15 @@ def node_export_people(body: ExportIn, request: Request) -> Dict[str, Any]:
     return _people_package(list(body.rooms), list(body.people), caller)
 
 
-def _people_package(room_ids: List[str], named: List[str], caller: Optional[str]) -> Dict[str, Any]:
+def _people_package(room_ids: List[str], named: List[str], caller: Optional[str], *,
+                    field_profiles: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """The signed people package of these rooms (plus whoever is named) — the
-    export's work, also what a twinning ticket carries (27 Dec 2026)."""
+    export's work, also what a twinning ticket carries (27 Dec 2026).
+
+    `field_profiles` (a ticket, E.D. 27 Dec 2026, question 8): the profile each
+    person is PROPOSED for on the field — `super` for the ones the ticket
+    appoints, `user` for everybody else — instead of the profile they have
+    here: being an operator of the centre says nothing about the field."""
     acls = _all_acls()
     group_map = groups().all()
     wanted: set = set()
@@ -9655,7 +9733,9 @@ def _people_package(room_ids: List[str], named: List[str], caller: Optional[str]
         if not verified and kc.configured():
             verified = bool(kc.facts(orcid).get("orcid_linked"))
         rows.append({"orcid": orcid, "name": person.name if person else "",
-                     "profile": _deployment_profile(orcid) or (person.profile if person else "user"),
+                     "profile": (field_profiles.get(orcid, "user") if field_profiles is not None
+                                 else _deployment_profile(orcid)
+                                 or (person.profile if person else "user")),
                      "verified": verified, "test": people_module.is_test_orcid(orcid),
                      "groups": sorted(g.id for g in group_map.values() if g.has(orcid))})
     teams = [group_map[g].as_dict() for g in sorted(team_ids) if g in group_map]
@@ -9809,6 +9889,11 @@ class TwinTicketIn(BaseModel):
     ca: str = ""
     #: whoever else travels with the people of the rooms
     people: List[str] = Field(default_factory=list)
+    #: who will MANAGE the field (E.D., 27 Dec 2026): these iDs arrive there as
+    #: operators (`super`), and travel even if no room names them. Everybody
+    #: else arrives as a user, as before. The answer repeats them by name, so
+    #: whoever issues sees whom they are appointing before handing it over
+    operators: List[str] = Field(default_factory=list)
     #: the field's first policies — `{"enabled", "every", "window"}`, the same
     #: words as `PUT /v1/admin/sync/auto` (policies 1, 3 and 4; the room rides
     #: by hand is policy 2, always there). Absent: written switched off
@@ -9827,6 +9912,9 @@ class TwinTicketOut(BaseModel):
     campaign_ends: str
     rooms: List[str]
     people: int = 0
+    #: whom this ticket appoints as the field's operators — `{orcid, name}` —
+    #: said in clear before the ticket leaves
+    operators: List[Dict[str, str]] = Field(default_factory=list)
     state: str = "expected"
 
 
@@ -9847,7 +9935,7 @@ def _policies(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                            "every": max(30, int(raw.get("every") or delivery_module.AUTO_EVERY))}
     if raw.get("window"):
         try:
-            w = delivery_module.read_window(raw["window"])
+            w = delivery_module.read_window(raw["window"], strict=True)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=f"the window: {exc}") from None
         out["window"] = {k: w[k] for k in ("from", "to", "tz", "outside")}
@@ -9889,22 +9977,35 @@ async def twinning_ticket(body: TwinTicketIn, request: Request) -> TwinTicketOut
         raise HTTPException(status_code=422, detail=(
             "the root certificate does not look like a PEM certificate, or ssl refuses it"))
     policies = _policies(body.policies)
-    package = _people_package(list(body.rooms), list(body.people), caller)
+    appointed: List[str] = []
+    for raw in body.operators:
+        key = accredited_module.normalize(raw)
+        if not key or not people_module.valid_orcid(key):
+            raise HTTPException(status_code=422, detail=(
+                f"`operators` are ORCID iDs of the people who will manage the field: not {raw!r}"))
+        if key not in appointed:
+            appointed.append(key)
+    package = _people_package(list(body.rooms), list(body.people) + appointed, caller,
+                              field_profiles={o: "super" for o in appointed})
     try:
         ticket = twinning_module.issue(
             sender=node_name() or "this-node", field=field, url=address, ca=ca.strip(),
             rooms=list(body.rooms), people=package, policies=policies,
-            campaign_ends=body.campaign_ends, by=caller)
+            campaign_ends=body.campaign_ends, by=caller, operators=appointed)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     fp = transfer_module.fingerprint(transfer_module.public_b64())
     people_module.log_event("twinning.ticket", by=caller, field=field, rooms=sorted(body.rooms),
                             people=len(package.get("people") or []),
+                            operators=list(ticket.get("operators") or []),
                             campaign_ends=ticket["campaign_ends"])
+    names = {p.get("orcid"): str(p.get("name") or "") for p in package.get("people") or []}
     return TwinTicketOut(field=field, ticket=ticket, fingerprint=fp,
                      fingerprint_spoken=twinning_module.spoken(fp),
                      expires_at=ticket["expires_at"], campaign_ends=ticket["campaign_ends"],
-                     rooms=list(ticket["rooms"]), people=len(package.get("people") or []))
+                     rooms=list(ticket["rooms"]), people=len(package.get("people") or []),
+                     operators=[{"orcid": o, "name": names.get(o, "")}
+                                for o in ticket.get("operators") or []])
 
 
 class TwinAcceptIn(BaseModel):
@@ -9970,7 +10071,21 @@ def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
     notes: List[str] = []
     package = payload.get("people")
     if isinstance(package, dict) and package.get("people") is not None:
-        people_out = _import_people(ImportIn(package=package), caller, trusted_as=name)
+        # chi gestirà il campo (E.D., 27 dic, domanda 8): il profilo proposto dal
+        # biglietto si applica alle persone che il biglietto porta e che questo
+        # nodo non ha ancora; chi c'è già resta com'è, e lo si dice
+        register = people_module.registry().all()
+        appoint = []
+        for orcid in payload.get("operators") or []:
+            key = accredited_module.normalize(orcid) or ""
+            if key in register:
+                notes.append(f"{key}: the ticket names them an operator of this field, and this "
+                             f"node already has them as «{register[key].profile}»: left as it is "
+                             "(PUT /v1/admin/people/{orcid} to change it)")
+            elif key:
+                appoint.append(key)
+        people_out = _import_people(ImportIn(package=package, accept_profiles=appoint),
+                                    caller, trusted_as=name)
     else:
         people_out = ImportOut(notes=["the ticket carried no people"])
     told = payload.get("policies") or {}
@@ -9993,6 +10108,13 @@ def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
                 rooms=list(payload.get("rooms") or []),
                 every=int(told.get("every") or delivery_module.AUTO_EVERY), by=caller,
                 at=now_iso(), window=None)
+        # il biglietto è stato emesso con un fuso che il centro conosce; se
+        # questo nodo non lo conosce la finestra resta scritta, spenta, e lo si
+        # dice: un'accettazione non si rifiuta per la finestra (27 dic)
+        w = policy.get("window")
+        if w and not w.get("on") and w.get("why"):
+            notes.append(f"the ticket's window is written but off here: {w['why']}. "
+                         "Say it again with PUT /v1/admin/sync/auto")
     twinning_module.record_accepted(name, payload, key, by=caller)
     me = node_name() or "this-node"
     receipt = twinning_module.receipt(sender=me, payload=payload)

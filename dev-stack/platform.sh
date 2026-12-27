@@ -413,3 +413,27 @@ sg_engine_enabled() {
     *) return 0 ;;
   esac
 }
+
+#: L'INDIRIZZO DEL GEMELLAGGIO (E.D., 27 dicembre 2026, domanda 10). Il server
+#: non sa da sé a quale indirizzo un nodo da campo lo raggiungerà: il biglietto
+#: (`POST /v1/admin/twinning/ticket`) prende l'URL dalla richiesta o da
+#: `EM_TWINNING_URL`, e non lo indovina. Per un nodo ISTITUZIONALE `fcn-up.sh`
+#: la scrive in `.fcn-indirizzo.env` con il prefisso dell'API, così il giorno
+#: del gemellaggio non dipende da come è arrivata la richiesta.
+#:
+#:   sg_twinning_url TIPO BASE_PUBBLICA [DETTA]
+#:
+#: Stampa l'indirizzo da scrivere, o niente: DETTA (dall'ambiente o da
+#: `.env.dev`) se c'è — si rispetta; altrimenti BASE_PUBBLICA (`EM_PUBLIC_BASE`,
+#: `https://HOST:PORTA/em`) se il TIPO è `institutional`; per ogni altro tipo
+#: niente, perché un campo o un banco personale non emettono biglietti.
+sg_twinning_url() {
+  local kind told
+  kind="$(printf '%s' "${1:-}" | tr -d "\"' " | tr '[:upper:]' '[:lower:]')"
+  told="$(printf '%s' "${3:-}" | tr -d "\"' ")"
+  if [ -n "$told" ]; then
+    printf '%s\n' "$told"
+  elif [ "$kind" = "institutional" ] && [ -n "${2:-}" ]; then
+    printf '%s\n' "${2%/}"
+  fi
+}

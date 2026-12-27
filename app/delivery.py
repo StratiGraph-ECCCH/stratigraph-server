@@ -872,12 +872,15 @@ def auto_policy() -> Dict[str, Any]:
 
 def set_auto_policy(*, enabled: bool, peer: str, rooms: List[str], every: int,
                     by: Optional[str], at: str,
-                    window: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                    window: Optional[Dict[str, Any]] = None,
+                    strict: bool = False) -> Dict[str, Any]:
     """Scrive la politica. `window` si valida prima (ValueError: niente scritto)
-    e si conserva com'è stata detta, senza i campi calcolati."""
+    e si conserva com'è stata detta, senza i campi calcolati. `strict`: la
+    finestra è detta adesso, e senza un fuso che il nodo conosce si rifiuta
+    (`read_window`); una finestra già scritta che si riporta non lo è."""
     told = None
     if window:
-        w = read_window(window)
+        w = read_window(window, strict=strict)
         told = {k: w[k] for k in ("from", "to", "tz", "outside")}
     policy = {"enabled": bool(enabled), "peer": str(peer or ""),
               "rooms": sorted({str(r).strip() for r in rooms or [] if str(r).strip()}),
@@ -910,13 +913,20 @@ def _minutes(text: Any, field: str) -> int:
     return h * 60 + m
 
 
-def read_window(raw: Any) -> Dict[str, Any]:
+def read_window(raw: Any, *, strict: bool = False) -> Dict[str, Any]:
     """La finestra detta → `{from, to, tz, outside, on, why}`.
 
     ValueError per una finestra scritta male (ore che non sono ore, `from` uguale
-    a `to`, un `outside` sconosciuto): quella non si scrive. Un fuso mancante o
-    che non esiste invece si scrive, e la finestra resta SPENTA con la sua frase:
-    è la porta che dice che cosa manca invece di indovinare l'ora del server."""
+    a `to`, un `outside` sconosciuto): quella non si scrive.
+
+    **Il fuso** (E.D., 27 dic 2026, domanda 1). Con `strict` — chi SCRIVE una
+    finestra adesso: la porta, il biglietto — un fuso mancante o sconosciuto è
+    un ValueError come le ore sbagliate, e non si scrive niente: l'errore lo
+    vede chi configura, non chi paga la bolletta tre giorni dopo, perché una
+    finestra spenta lascia il giro mandare tutto. Senza `strict` — chi LEGGE ciò
+    che è già scritto (il file di prima, una mano nel file) — la finestra resta
+    SPENTA con la sua frase: una politica già scritta non si rompe in lettura, e
+    spegnere il giro resta sempre possibile."""
     if not isinstance(raw, dict):
         raise ValueError("the window is an object: {\"from\": \"22:00\", \"to\": \"06:00\", "
                          "\"tz\": \"Europe/Rome\"}")
@@ -930,6 +940,10 @@ def read_window(raw: Any) -> Dict[str, Any]:
     tz = str(raw.get("tz") or "").strip()
     out = {"from": f"{start // 60:02d}:{start % 60:02d}", "to": f"{end // 60:02d}:{end % 60:02d}",
            "tz": tz, "outside": outside, "on": False, "why": ""}
+    if strict and not tz:
+        raise ValueError(TZ_MISSING)
+    if strict and _zone(tz) is None:
+        raise ValueError(TZ_UNKNOWN.format(tz=tz))
     if not tz:
         out["why"] = ("the window has no `tz`, so it is OFF: the hours are the field's, and "
                       "this node does not guess them from the server's clock. Say the time zone "
@@ -943,6 +957,17 @@ def read_window(raw: Any) -> Dict[str, Any]:
         return out
     out["on"] = True
     return out
+
+
+#: Le frasi del rifiuto (strict): le ore sono quelle del campo, il nodo non le
+#: indovina dall'orologio del server, e come si scrive il fuso.
+TZ_MISSING = ("the window has no `tz`: its hours are the FIELD's, and this node does not guess "
+              "them from the server's clock. Say the time zone of the site, as an IANA name — "
+              "\"tz\": \"Europe/Rome\" — and write the window again. Nothing was written: "
+              "a window without its time zone would be off, and every round would send everything")
+TZ_UNKNOWN = ("the window's time zone {tz!r} is not one this node knows: its hours are the "
+              "FIELD's, and this node does not guess them from the server's clock. Write it as "
+              "an IANA name — \"tz\": \"Europe/Rome\". Nothing was written")
 
 
 def _zone(name: str):

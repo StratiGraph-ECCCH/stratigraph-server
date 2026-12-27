@@ -227,8 +227,14 @@ def _no_secrets(value: Any, where: str = "ticket") -> None:
 
 def issue(*, sender: str, field: str, url: str, ca: str, rooms: List[str],
           people: Dict[str, Any], policies: Dict[str, Any], campaign_ends: str,
-          by: Optional[str], now: Optional[datetime.datetime] = None) -> Dict[str, Any]:
-    """Il biglietto, firmato, e la riga «atteso» nel registro. ValueError: niente scritto."""
+          by: Optional[str], now: Optional[datetime.datetime] = None,
+          operators: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Il biglietto, firmato, e la riga «atteso» nel registro. ValueError: niente scritto.
+
+    `operators` (E.D., 27 dic 2026, domanda 8): gli iD che gestiranno il campo,
+    in chiaro e firmati dentro il biglietto — è il centro a sapere chi gestirà
+    quel campo. Il loro profilo proposto (`super`) sta anche nelle righe delle
+    persone; l'accettazione lo applica solo a chi il campo non ha ancora."""
     now = now or _utcnow()
     ends = read_day(campaign_ends)
     if not ends:
@@ -241,7 +247,8 @@ def issue(*, sender: str, field: str, url: str, ca: str, rooms: List[str],
         raise ValueError("a ticket assigns at least one room: a field node sees only the rooms "
                          "of its ticket")
     body = {"to": field, "url": url, "ca": ca, "rooms": sorted(set(rooms)),
-            "people": people, "policies": policies, "nonce": secrets.token_hex(16),
+            "people": people, "operators": sorted(set(operators or [])),
+            "policies": policies, "nonce": secrets.token_hex(16),
             "expires_at": _iso(now + datetime.timedelta(days=TICKET_DAYS)),
             "campaign_ends": ends, "made_by": by}
     _no_secrets({k: v for k, v in body.items() if k != "people"})
@@ -254,7 +261,7 @@ def issue(*, sender: str, field: str, url: str, ca: str, rooms: List[str],
         state["issued"][field] = {
             "state": "expected", "nonce": body["nonce"], "rooms": body["rooms"],
             "campaign_ends": ends, "issued_at": ticket["made_at"], "issued_by": by,
-            "expires_at": body["expires_at"], "url": url,
+            "expires_at": body["expires_at"], "url": url, "operators": body["operators"],
             # a ticket issued again for a field already seen keeps what the
             # field said about itself until its next receipt replaces it
             "signs_as": before.get("signs_as"), "field_key": before.get("field_key"),

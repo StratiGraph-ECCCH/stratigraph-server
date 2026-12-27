@@ -250,6 +250,7 @@ export EM_PUBLIC_BASE="https://${PRIMARY}:${HTTPS_PORT}/em"
 INDIRIZZO_FILE=".fcn-indirizzo.env"
 _sf_server="$(env_dev_val EM_STRATIFIELD_SERVER_URL)"
 _sf_rooms="$(env_dev_val EM_STRATIFIELD_ROOM_SERVERS)"
+_twin_url="$(sg_twinning_url "${EM_NODE_KIND:-$(env_dev_val EM_NODE_KIND)}" "$EM_PUBLIC_BASE" "${EM_TWINNING_URL:-$(env_dev_val EM_TWINNING_URL)}")"
 {
   echo "# SCRITTO DA fcn-up.sh — non modificarlo a mano, la prossima corsa lo rifà."
   echo "# L'indirizzo con cui questo nodo è acceso: $(date '+%Y-%m-%d %H:%M:%S%z')"
@@ -257,9 +258,13 @@ _sf_rooms="$(env_dev_val EM_STRATIFIELD_ROOM_SERVERS)"
   echo "EM_PUBLIC_BASE=${EM_PUBLIC_BASE}"
   echo "EM_ROOM_SERVERS=${_sf_rooms:-${EM_PUBLIC_BASE}=http://stratigraph-server:8000}"
   echo "EM_SERVER_URL=${_sf_server:-http://stratigraph-server:8000}"
+  # il biglietto di gemellaggio dice al campo questo indirizzo (solo per un
+  # nodo istituzionale; uno già detto in .env.dev o nell'ambiente si rispetta)
+  [ -n "$_twin_url" ] && echo "EM_TWINNING_URL=${_twin_url}"
 } > "$INDIRIZZO_FILE"
 echo "· indirizzo scritto in dev-stack/${INDIRIZZO_FILE}: lo leggono server, StratiField e catalogo"
 echo "  anche quando li accende qualcun altro con un compose diretto."
+[ -n "$_twin_url" ] && echo "· indirizzo del gemellaggio (EM_TWINNING_URL): ${_twin_url} — è quello che il biglietto dà al campo"
 
 # ── 4 · su (con l'override s3Dgraphy-locale se richiesto) ─────────────────────
 # ── 3-bis · IL REALM IMPARA IL NOME (prima di `up`, perché è un import) ──────

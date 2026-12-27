@@ -449,6 +449,13 @@ above, the same thing is `up -d --scale nodeodm=0`. It runs one reconstruction
 at a time, with ODM held to one thread (`NODEODM_MAX_CONCURRENCY=1`, the value
 measured on the Pi 5); a bigger machine can raise that.
 
+**The twinning address, written once (27 December 2026).** On a node with
+`EM_NODE_KIND=institutional` in `.env.dev`, `./fcn-up.sh <host>` writes
+`EM_TWINNING_URL=https://<host>:8443/em` in `.fcn-indirizzo.env`, so a twinning
+ticket tells the field where to answer however the request arrived; an
+`EM_TWINNING_URL` already said in `.env.dev` or in the environment is kept as it is
+(for instance the numeric address, when the field cannot resolve `<host>.local`).
+
 Postgres is **the house of the documents** (`app/documents.py`): one row per
 `(project_id, revision)`, so a room's history is a set of addressable states and
 not only a sequence of operations in the oplog. `raw bytea` is the only column

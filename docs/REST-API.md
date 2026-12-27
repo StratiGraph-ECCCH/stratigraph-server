@@ -1748,6 +1748,32 @@ bytes */<size>`) and `If-Range` behave exactly as on the room route, and the
 gates run before the range is looked at. No token → 401; bytes this node does
 not hold → 404; not a `sha256:` reference → 400.
 
+### A file on its way (E.D., 27 Dec 2026)
+
+A room delivered «graph only» (policy 4) cites bytes that are still at the
+node that sent it. Asking for them, on this route or on the room route, is
+still a **404** — the bytes are not here, and the status code does not lie —
+but the body says what is happening, with a field a tool can read without
+reading the sentence:
+
+    404 {"detail": "sha256:… is on its way, not lost: the room «scavo-2027» cites
+                    it and its bytes are still at «pi-campo» (room «podere-sette»
+                    there) since 2026-12-27T03:51:12Z. They arrive with the next
+                    full delivery; ask again then",
+         "state": "in_transit",
+         "room": "scavo-2027",
+         "home": {"node": "pi-campo", "room": "podere-sette",
+                  "since": "2026-12-27T03:51:12Z"}}
+
+`room` is the room here that waits for the bytes; `home` is where they live now
+(`home.room` may be `null` when the sender did not say). HEAD has no body: the
+same in `X-EM-State: in_transit`, `X-EM-From-Node`, `X-EM-From-Room`,
+`X-EM-Since`. It is told to whoever has a role in the waiting room (on
+`/v1/assets/{ref}`, in any of the rooms that wait for it); anybody else, and
+every file that is really missing, withheld or in the trash, gets the 404 of
+always, `{"detail": "no asset sha256:…"}`. When the bytes arrive the mark goes
+by itself and the file is served.
+
 ## What a room needs, and what this node holds
 
 `GET /v1/rooms/{room_id}/inventory` answers both halves of one question. It
@@ -1934,9 +1960,14 @@ mark (`"in_transit": {"node": "campo", "home": "podere-sette-2026", "since":
 
 The hours are the **field's**, because the line that counts is the site's: the
 time zone is declared. Without `tz`, or with one this node does not know, the
-window is written but stays **off** — `window.on: false` and a sentence in
-`window.why` — and every round sends everything, as without a window: the node
-does not guess the hour from the server's clock. A window that crosses
+window is **refused with 422 and nothing is written** (E.D., 27 Dec 2026): the
+node does not guess the hour from the server's clock, and a window without its
+zone would leave every round sending everything — the traffic the operator
+wanted to avoid, found three days later on the bill. The sentence says how to
+write it (`"tz": "Europe/Rome"`, an IANA name). A window written before this
+rule (or by hand in `sync-auto.json`) still reads as **off**, with
+`window.on: false` and its sentence in `window.why`, and does not stop anybody
+from switching the round off. A window that crosses
 midnight (`from` after `to`) is the ordinary case; `from` is included and `to`
 excluded. Outside the window a round does `outside: "nothing"` (the default:
 that is what a window is) or `"graph"` (policy 4) — «graph only by day,
