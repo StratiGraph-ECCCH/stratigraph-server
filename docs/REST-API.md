@@ -2115,6 +2115,7 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |
 | `PUT /v1/admin/peers/{name}` | Where a trusted node lives (operators) *(node)* | yes |
 | `DELETE /v1/admin/peers/{name}` | Forget where a node lives (operators) *(node)* | yes |
+| `POST /v1/admin/peers/{name}/knock` | Knock at a peer: does its name resolve, does it answer (operators) *(node)* | yes |
 | `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | — (a signed envelope) |
 | `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | — (a signed envelope) |
 | `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | — (a signed envelope) |
@@ -2130,6 +2131,7 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/sync` | Deliver this room to a peer now: bytes, corpus, graph *(assets)* | yes |
 | `GET /v1/admin/sync/auto` | The automatic delivery: on or off, to whom, which rooms (operators) *(node)* | yes |
 | `PUT /v1/admin/sync/auto` | Switch the automatic delivery on or off (operators) *(node)* | yes |
+| `GET /v1/admin/sync/last` | The last delivery that went through, and why the last one did not, per room (operators) *(node)* | yes |
 | `GET /v1/rooms/{room_id}/asset-home/{ref}` | Where a file lives, which rooms cite it, and what you may do *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/asset-home/{ref}` | Make this room the file's only home (no bytes travel) *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/uploads` | Start a resumable upload of a large file *(assets)* | yes |

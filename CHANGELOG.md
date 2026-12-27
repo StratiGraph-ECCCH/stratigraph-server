@@ -6,6 +6,22 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il pannello «Sincronizzazione» nella console** (E.D., 25 e 27 dic 2026; MICRO del 28 dic).
+  - Un modulo nuovo, `app/node_admin/modules/sincronizzazione.js`, per gli operatori, dopo
+    «Trasferimenti»: *gemellare* (emetti il biglietto, importalo con l'impronta scritta come
+    la si è sentita, la ricevuta che chiude il giro; i quattro gesti a mano e la bussata per
+    chi ripara; ogni coppia col suo stato, anche a metà), *le politiche* (automatico, ogni
+    quanto, stanze, finestra con l'ora del campo, che cosa fuori finestra), *che cosa sta dove*
+    per stanza letto al momento dal piano (al sicuro di là, solo qui, in viaggio, da nessuna
+    parte, da ritirare) con «manda adesso» che mostra il piano prima, *le persone della
+    coppia* (attestate da chi, verificate qui, non verificate, corrette, presentate; la
+    riconciliazione; l'aggiunta senza rete, sconsigliata e mai impedita). Italiano e inglese.
+  - `POST /v1/admin/peers/{name}/knock`: la bussata di prova, con ciò che la risoluzione del
+    nome risponde da questo nodo. Un nome che non si risolve (il `.local` fra Pi e Mac) ora si
+    dice per nome in ogni chiamata a un pari, con la strada dell'indirizzo numerico.
+  - `GET /v1/admin/sync/last`: l'ultima consegna riuscita, l'ultima fallita col perché e
+    l'ultimo ritiro, per stanza e pari, in memoria da quando il processo è acceso.
+
 - **Il biglietto di gemellaggio e il ritiro** (E.D., 27 dic 2026; MICRO del 29 dic).
   - *Il biglietto*: `POST /v1/admin/twinning/ticket` (istituzionale) emette per
     UN campo una busta firmata `em-twinning-ticket` — chiave e impronta, CA

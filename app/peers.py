@@ -285,6 +285,126 @@ def _channel(name: str) -> Tuple[str, Any, str]:
     return where, context, ""
 
 
+# ── il nome che non si risolve (il pannello «Sincronizzazione», 28 dic 2026) ──
+#
+# Sulla coppia il Pi non sapeva chiamare il Mac: `mac-dev.local` non si
+# risolveva dal contenitore del server, e la frase era «did not answer:
+# <urlopen error [Errno -2] Name or service not known>» — vera, e muta su che
+# cosa fare. Qui la stessa frase dice QUALE nome, CHE COSA ha risposto la
+# risoluzione, e le due strade: l'indirizzo numerico o un nome che questa
+# macchina sa risolvere. Detta una volta, la ripetono il piano, la consegna, il
+# giro automatico, la riconciliazione e il ritiro, perché passano tutti di qui.
+
+#: Quanto si aspetta la risoluzione di un nome nella bussata: un nome `.local`
+#: che nessuno annuncia fa aspettare il resolver di sistema per secondi, e la
+#: bussata deve tornare con una frase, non restare appesa.
+RESOLVE_TIMEOUT = 5.0
+
+
+def _is_numeric(host: str) -> bool:
+    import ipaddress
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def name_hint(host: str) -> str:
+    """Che cosa fare quando un nome non si risolve da qui: una frase."""
+    local = host.lower().endswith(".local")
+    why = ("A «.local» name is answered by mDNS (Bonjour on a Mac, avahi on Linux), which "
+           "often does not reach inside a container or across a router. " if local else "")
+    return (why + "Write the peer's numeric address instead (PUT /v1/admin/peers/{name}, e.g. "
+            "https://192.168.1.20:8443/em) — then the certificate check wants a certificate "
+            "that names that address, and if it does not, the next knock says so — or make "
+            f"«{host}» resolvable on this machine (an entry in the hosts file of the server, "
+            "or of its container).")
+
+
+def resolve(host: str, timeout: float = RESOLVE_TIMEOUT) -> Dict[str, Any]:
+    """Che cosa risponde la risoluzione di un nome, DA QUESTO PROCESSO — cioè
+    dal contenitore del server, che è quello che chiama davvero e che può non
+    vedere l'mDNS che il computer ospite vede. `{host, numeric, ok,
+    addresses, error}`."""
+    import concurrent.futures
+    import socket
+
+    host = str(host or "")
+    if not host:
+        return {"host": "", "numeric": False, "ok": False, "addresses": [],
+                "error": "the address names no host"}
+    if _is_numeric(host):
+        return {"host": host, "numeric": True, "ok": True, "addresses": [host.strip("[]")],
+                "error": ""}
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        found = pool.submit(socket.getaddrinfo, host, None).result(timeout=timeout)
+        addresses = sorted({str(row[4][0]) for row in found})
+        return {"host": host, "numeric": False, "ok": bool(addresses),
+                "addresses": addresses, "error": "" if addresses else "no address"}
+    except concurrent.futures.TimeoutError:
+        return {"host": host, "numeric": False, "ok": False, "addresses": [],
+                "error": f"no answer from the resolver in {timeout:g} s"}
+    except OSError as exc:
+        return {"host": host, "numeric": False, "ok": False, "addresses": [],
+                "error": str(exc)}
+    finally:
+        pool.shutdown(wait=False)
+
+
+def did_not_answer(where: str, exc: BaseException) -> str:
+    """La frase di un pari che non ha risposto. Quando la ragione è un nome
+    che non si risolve, lo dice per nome, con ciò che il resolver ha risposto e
+    con le strade per uscirne; altrimenti la frase di sempre."""
+    import socket
+    import urllib.error
+
+    import ssl
+
+    reason = getattr(exc, "reason", None) if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        # `urlopen` wraps the refused certificate in a URLError, so the branch
+        # that names the certificate in `_post` never fired: the Pi at its
+        # numeric address said «did not answer» while it HAD answered
+        # (measured on 27 Dec 2026, panel lab run)
+        return (f"{where} answered, and its certificate was refused "
+                f"({reason.verify_message or reason}). A field node signs with its own "
+                "certificate authority: declare the peer's root certificate together with its "
+                "address, and this node will trust that one. At a numeric address the "
+                "certificate must also name that address.")
+    if isinstance(reason, socket.gaierror):
+        host = urllib.parse.urlsplit(where).hostname or where
+        return (f"{where} did not answer: the name «{host}» does not resolve from this node "
+                f"(the resolver said: {reason}). {name_hint(host)}")
+    return f"{where} did not answer: {exc}"
+
+
+def knock(name: str, *, sender: str, timeout: int = TIMEOUT) -> Dict[str, Any]:
+    """La bussata di prova del gemellaggio: il nome si risolve? il pari
+    risponde, e accetta la nostra busta? Una domanda a lista vuota (`ask_plan`
+    con niente da chiedere: un viaggio, e «raggiunto» diventa una misura).
+    Non muove niente."""
+    import time
+
+    where = address_of(name) or ""
+    out: Dict[str, Any] = {"name": name, "address": where, "trusted": transfer.is_trusted_node(name),
+                           "reached": False, "why": "", "seconds": 0.0, "resolution": None,
+                           "hint": ""}
+    if not where:
+        _w, _c, out["why"] = _channel(name)
+        return out
+    host = urllib.parse.urlsplit(where).hostname or ""
+    out["resolution"] = resolve(host)
+    started = time.monotonic()
+    _held, _awaited, why = ask_plan(name, [], sender=sender, timeout=timeout)
+    out["seconds"] = round(time.monotonic() - started, 3)
+    out["reached"], out["why"] = not why, why
+    if not out["resolution"]["ok"]:
+        out["hint"] = name_hint(host)
+    return out
+
+
 def _post_raw(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],
               timeout: int) -> Tuple[Optional[bytes], str]:
     """Come `_post`, per una risposta che sono byte (il ritiro di un file)."""
@@ -308,7 +428,7 @@ def _post_raw(where: str, path: str, context: Any, body: bytes, headers: Dict[st
         return None, (f"{where} answered, and its certificate was refused "
                       f"({exc.verify_message or exc}): declare the peer's root certificate")
     except Exception as exc:                       # noqa: BLE001
-        return None, f"{where} did not answer: {exc}"
+        return None, did_not_answer(where, exc)
 
 
 def _post(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],
@@ -335,7 +455,7 @@ def _post(where: str, path: str, context: Any, body: bytes, headers: Dict[str, s
                     f"A field node signs with its own certificate authority: declare the peer's "
                     f"root certificate together with its address, and this node will trust that one.")
     except Exception as exc:                       # noqa: BLE001 — non ha risposto
-        return {}, f"{where} did not answer: {exc}"
+        return {}, did_not_answer(where, exc)
 
 
 # ── consegnare (il guidatore, 24 dic 2026: `app/delivery.py`) ────────────────

@@ -7861,6 +7861,52 @@ def put_peer(name: str, body: PeerIn, request: Request) -> PeerOut:
                    added_by=got.get("added_by"), added_at=str(got.get("added_at") or ""))
 
 
+class KnockResolution(BaseModel):
+    host: str = ""
+    #: the address is a number: nothing to resolve
+    numeric: bool = False
+    ok: bool = False
+    addresses: List[str] = Field(default_factory=list)
+    #: what the resolver answered, word for word, when it did not resolve
+    error: str = ""
+
+
+class KnockOut(BaseModel):
+    name: str
+    address: str = ""
+    trusted: bool = False
+    #: the peer answered, and took this node's signed question
+    reached: bool = False
+    #: why not, in a sentence — the same sentence the plan and the delivery say
+    why: str = ""
+    seconds: float = 0.0
+    #: what resolving the address's host answered FROM THIS NODE (from inside
+    #: its container, which is what calls): None when there is no address
+    resolution: Optional[KnockResolution] = None
+    #: what to do when the name does not resolve: the numeric address, or a
+    #: name this machine can resolve
+    hint: str = ""
+
+
+@v1.post("/admin/peers/{name}/knock", summary="Knock at a peer: does its name resolve, does it answer (operators)",
+         response_model=KnockOut, tags=["node"])
+async def knock_peer(name: str, request: Request) -> KnockOut:
+    """La bussata di prova (il pannello «Sincronizzazione», 28 dic 2026): dopo
+    la fiducia e l'indirizzo, la terza cosa del gemellaggio. Una domanda firmata
+    a lista vuota — un viaggio, nessun file — e l'esito in una frase:
+    raggiunto, oppure perché no.
+
+    **Il nome che non si risolve si dice per nome** (il problema aperto della
+    coppia: il Pi non risolve `mac-dev.local`): quale nome, che cosa ha
+    risposto la risoluzione da questo nodo, e che si può scrivere l'indirizzo
+    numerico. Non muove niente e non scrive niente."""
+    from starlette.concurrency import run_in_threadpool
+    _require_operator(request)
+    told = await run_in_threadpool(peers_module.knock, name, sender=node_name())
+    return KnockOut(**{**told, "resolution": (KnockResolution(**told["resolution"])
+                                              if told.get("resolution") else None)})
+
+
 @v1.delete("/admin/peers/{name}", summary="Forget where a node lives (operators)", tags=["node"])
 def delete_peer(name: str, request: Request) -> Dict[str, Any]:
     _require_operator(request)
@@ -8648,9 +8694,69 @@ async def room_sync_now(room_id: str, request: Request,
     return SyncRunOut(peer=peer, **report)
 
 
+#: THE LAST OUTCOME of each room towards each peer, IN THIS PROCESS'S MEMORY
+#: (the panel «Sincronizzazione», 28 Dec 2026): when it last went through and
+#: why it last did not. Not a register of transfers, and nothing reads it to
+#: decide anything — what is where is asked to the peer every time (the plan);
+#: this is only what the last attempts SAID, gone at a restart, and the panel
+#: says since when. The failures also stay in the register of problems.
+_SYNC_LAST: Dict[str, Dict[str, Any]] = {}
+import datetime as _sync_dt  # noqa: E402 — only for the line below
+_SYNC_SINCE: str = _sync_dt.datetime.now(_sync_dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _sync_remember(report: Dict[str, Any], peer: str, how: str) -> None:
+    from .rooms import now_iso
+    room_id = str(report.get("room_id") or "")
+    if not room_id:
+        return
+    at = now_iso()
+    entry = _SYNC_LAST.setdefault(f"{room_id}|{peer}", {"room": room_id, "peer": peer})
+    failed = report.get("failed") or []
+    if report.get("done") and not failed:
+        entry["ok"] = {"at": at, "how": how, "mode": report.get("mode", "all"),
+                       "sent": len(report.get("sent") or []),
+                       "bytes_sent": int(report.get("bytes_sent") or 0),
+                       "in_transit": len(report.get("in_transit") or [])}
+    elif not report.get("push_skipped"):
+        entry["failed"] = {"at": at, "how": how,
+                           "why": str(report.get("why") or (f"{len(failed)} item(s) failed"
+                                                            if failed else "not done")),
+                           "failed": len(failed),
+                           "peer_reached": bool(report.get("peer_reached"))}
+    took = report.get("pull")
+    if took:
+        entry["pull"] = {"at": at, "how": how, "done": bool(took.get("done")),
+                         "taken": len(took.get("taken") or []),
+                         "bytes_taken": int(took.get("bytes_taken") or 0),
+                         "why": str(took.get("why") or "")}
+
+
+class SyncLastOut(BaseModel):
+    #: since when this process remembers (its start)
+    since: str = ""
+    kept: str = "memory"
+    rooms: List[Dict[str, Any]] = Field(default_factory=list)
+    note: str = ""
+
+
+@v1.get("/admin/sync/last", summary="The last delivery that went through, and why the last one did not, per room (operators)",
+        response_model=SyncLastOut, tags=["node"])
+def sync_last(request: Request) -> SyncLastOut:
+    """Per stanza e per pari: l'ultima consegna riuscita (`ok`), l'ultima non
+    riuscita col suo perché (`failed`), l'ultimo ritiro (`pull`). **Da quando
+    il processo è acceso, in memoria**: non è un registro e non decide niente —
+    che cosa sta dove lo dice il piano, chiesto al pari al momento."""
+    _require_operator(request)
+    return SyncLastOut(since=_SYNC_SINCE, rooms=[dict(v) for _k, v in sorted(_SYNC_LAST.items())],
+                       note=("what the last attempts said since this node started; what is "
+                             "where is the plan, asked now. Failures also stay in Problems."))
+
+
 def _sync_failed(report: Dict[str, Any], peer: str, *, how: str) -> None:
     """MICRO-DTC8 · a synchronisation that did not complete is a line in the
     log and an entry in the register: one per room, peer and reason."""
+    _sync_remember(report, peer, how)
     failed = report.get("failed") or []
     took = report.get("pull")
     if took and not took.get("done"):

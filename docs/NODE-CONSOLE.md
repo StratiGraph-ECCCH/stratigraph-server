@@ -89,6 +89,7 @@ now points one way (module → shell) and `boot()` runs after they have register
 | `groups.js` | `GET /v1/groups` | the teams, and the rooms where each holds a role |
 | `permissions.js` | `GET /v1/admin/people`, `GET /v1/admin/rooms`, `GET /v1/groups` | who holds which role in which room, read only |
 | `transfers.js` | `GET /v1/admin/node-key`, `GET /v1/admin/trusted-nodes` | the node's key, the trust list, and the signed packages of people |
+| `sincronizzazione.js` | `GET /v1/admin/twinning`, `GET /v1/admin/sync/auto`, `GET /v1/rooms/{id}/sync-plan`, `GET /v1/admin/people` | the pair of nodes: issuing and importing the twinning ticket (the fingerprint big, the receipt), the four gestures by hand and the test knock, the policies, what is where per room read now from the plan (safe there, only here, in transit, nowhere, to take), «send now» with the plan first, and the people verified, not verified and reconciled |
 | `storage.js` | `GET /v1/admin/storage`, `GET /v1/admin/assets` | the stores by name, the space of each room, missing containers, orphan digests, and the files one by one |
 | `trash.js` | `GET /v1/admin/trash` | the rooms and files in the trash, until when, and taking them back |
 | `health.js` | `GET /v1/admin/health`, `GET /v1/admin/node-kind` | per-service state with latency, what the bucket holds, the versions in view, and what the node's kind still lacks |

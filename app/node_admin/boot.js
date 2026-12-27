@@ -20,6 +20,7 @@ import "./modules/people.js";
 import "./modules/groups.js";
 import "./modules/permissions.js";
 import "./modules/transfers.js";
+import "./modules/sincronizzazione.js";
 import "./modules/storage.js";
 import "./modules/trash.js";
 import "./modules/resources.js";

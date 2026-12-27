@@ -286,6 +286,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |
 | `PUT /v1/admin/peers/{name}` | Where a trusted node lives (operators) *(node)* | yes |
 | `DELETE /v1/admin/peers/{name}` | Forget where a node lives (operators) *(node)* | yes |
+| `POST /v1/admin/peers/{name}/knock` | Knock at a peer: does its name resolve, does it answer (operators) *(node)* | yes |
 | `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | — (a signed envelope) |
 | `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | — (a signed envelope) |
 | `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | — (a signed envelope) |
@@ -301,6 +302,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/rooms/{room_id}/sync` | Deliver this room to a peer now: bytes, corpus, graph *(assets)* | yes |
 | `GET /v1/admin/sync/auto` | The automatic delivery: on or off, to whom, which rooms (operators) *(node)* | yes |
 | `PUT /v1/admin/sync/auto` | Switch the automatic delivery on or off (operators) *(node)* | yes |
+| `GET /v1/admin/sync/last` | The last delivery that went through, and why the last one did not, per room (operators) *(node)* | yes |
 | `GET /v1/people` | The names this node can put to an iD *(node)* | yes |
 | `GET /v1/admin/people` | Everybody this node knows, with their profile (operators) *(node)* | yes |
 | `PUT /v1/admin/people/{orcid}` | Add a person by ORCID, or change their name or profile (operators) *(node)* | yes |

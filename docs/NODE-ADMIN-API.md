@@ -559,6 +559,44 @@ Whoever runs a field node says in the campaign's documents whether its disk is
 encrypted: revoking the keys is a promise about the future, encryption is the
 only one about the past.
 
+## The panel «Sincronizzazione» (28 Dec 2026)
+
+The console has a panel for the pair of nodes (`app/node_admin/modules/sincronizzazione.js`,
+operators only), in the order somebody meets the gestures: **twinning** (issue the ticket on
+the institutional node, import it on the field node with the fingerprint typed as heard, take
+the receipt back; the four gestures by hand — this node's key, trust, address and root
+certificate, the knock — stay under «The four gestures by hand» for whoever repairs), **the
+policies** (`GET`/`PUT /v1/admin/sync/auto`), **what is where** per room, **the people of the
+pair**. A pair that is half done is shown half done: trusted without an address, a ticket whose
+receipt has not come back, a campaign that ended.
+
+**What is where is read now.** Each row asks `GET /v1/rooms/{id}/sync-plan?peer=…` when the
+panel opens: safe there (`both`), only here (`to_send`, with the bytes), in transit, nowhere;
+on a field node with a ticket, «to take» is `GET /v1/admin/twinning/peers/{peer}/waiting`,
+asked now; on the institutional node, «what this node keeps for its field nodes» is
+`GET /v1/admin/twinning/fields/{field}/waiting`. Nothing is recorded to draw the page. The
+last deliveries come from `GET /v1/admin/sync/last`, which is what this process saw since it
+started (the failures also stay in the register of problems).
+
+**Send now** (policy 2) shows the plan first — how many files, how many MB, how many in
+transit or nowhere — and offers *send everything*, *only the graph* or *not now*.
+
+**The knock** — `POST /v1/admin/peers/{name}/knock` — resolves the host of the peer's address
+**from this node** (from inside its container, which is what calls, and which often does not
+see the mDNS the host machine sees), then asks the peer a signed question with nothing in it:
+
+    {"name": "mac-dev", "address": "https://mac-dev.local:8443/em", "reached": false,
+     "why": "https://mac-dev.local:8443/em did not answer: the name «mac-dev.local» does not
+             resolve from this node (the resolver said: [Errno -2] Name or service not known). …",
+     "resolution": {"host": "mac-dev.local", "numeric": false, "ok": false, "addresses": [],
+                    "error": "[Errno -2] Name or service not known"},
+     "hint": "A «.local» name is answered by mDNS … Write the peer's numeric address instead …"}
+
+The same sentence now reaches every call to a peer (the plan, the delivery, the automatic
+round, the reconciliation, the pull), because they all go through the same `_post`. A numeric
+address has nothing to resolve; the certificate check then wants a certificate that names that
+address, and when it does not, the knock says *that* instead.
+
 ## A node has a trash
 
 Nothing the console removes goes away at once. A room or a file goes into the
@@ -1108,6 +1146,8 @@ they are listed here so the console's whole API is on one page.
 | `GET /v1/admin/health` | The node's services, and how they are doing |
 | `POST /v1/admin/sync/held` | Of these digests, which ones this node holds — the question a peer asks before it sends (at most 2000 at a time) |
 | `GET /v1/admin/peers` · `PUT, DELETE /v1/admin/peers/{name}` | Where a trusted node lives: its address, and if needed its root certificate, for a node already on the trust list |
+| `POST /v1/admin/peers/{name}/knock` | The test knock: one signed question with nothing to ask — `reached`, or `why`; and `resolution` (what resolving the address's host answered from this node) with a `hint` when the name does not resolve |
+| `GET /v1/admin/sync/last` | Per room and peer, the last delivery that went through, the last that did not and why, the last pull — in this process's memory since it started, never a register |
 | `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise), and the window at the field's hour (`window: {from, to, tz, outside}`, outside `nothing` or `graph`); the answer says when the next round falls, what it will do, and the first round inside the window |
 
 ## Where to read more
