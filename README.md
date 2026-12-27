@@ -246,6 +246,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/rooms/{room_id}/iiif/{target_id}/manifest` | The IIIF manifest of one item of a room *(iiif)* | — |
 | `POST /v1/photogrammetry` | Reconstruct a set of photographs into a placed 3D model *(photogrammetry)* | yes |
 | `GET /v1/photogrammetry/{job_id}` | How a photogrammetry job is going *(photogrammetry)* | yes |
+| `POST /v1/rooms/{room_id}/documents/{document_id}/placement` | Place a document's 3D model: the judge decides whether it becomes a representation model *(photogrammetry)* | yes |
 | `POST /v1/projections` | Project traces drawn on photographs onto the model *(photogrammetry)* | yes |
 | `GET /v1/projections/{job_id}` | How a projection is going *(photogrammetry)* | yes |
 | `GET /v1/rooms/{room_id}/projections` | The proposals made for this room's units *(photogrammetry)* | yes |

@@ -15,6 +15,15 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **La collocazione dichiarata promuove il documento a RM** (29 dic 2026).
+  `POST /v1/rooms/{id}/documents/{doc}/placement`: le quattro componenti, ognuna con la sua
+  origine e, per un `prior`, il sensore o le parole di chi colloca (conservate nella
+  descrizione della trasformazione, la stessa frase di EMStudio). Decide il giudice di
+  s3Dgraphy (`space_admission`): studio georiferito, quattro misurate; sistema locale, scala e
+  orizzontamento misurati. Rifiutato, il documento resta documento (422, niente scritto); un
+  RM ricollocato male resta nel grafo con i suoi legami e smette di mostrarsi, solo con
+  `leaves_view: true` (altrimenti 409). In `docs/REST-API.md`.
+
 - **Le ultime tre della coppia** (27 dic 2026).
   - *Tutte le persone del nodo nel biglietto*: nel pannello «Sincronizzazione» una casella,
     spenta per default, riempie `people` del biglietto con tutti gli iD che il nodo conosce

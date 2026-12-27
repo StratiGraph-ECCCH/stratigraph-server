@@ -1058,6 +1058,61 @@ network, so this works as it does anywhere. A phone that cannot reach the node
 has no reservation to offer, and StratiField says so rather than guessing a
 number.
 
+## Placing a model: when a document becomes a representation model
+
+A photogrammetric model that arrived without control points lands as a
+**document** (the campaign document of its series): it is in the room, it is
+not in the Space. It enters the Space as a representation model (RM) when
+somebody places it and says, for each of the four components of the
+placement, where it comes from. Whether that is enough is not decided here:
+the judge is s3Dgraphy's `space_admission`, the same one EMStudio asks.
+
+```http
+POST /v1/rooms/podere-sette-2026/documents/<campaign document>/placement
+{"components": {
+   "scale":       {"origin": "prior", "sensor": "measured_distance",
+                   "how": "tape between the two poles, 2.00 m"},
+   "levelling":   {"origin": "prior", "sensor": "imu_gravity"},
+   "orientation": {"origin": "arbitrary"},
+   "position":    {"origin": "arbitrary"}},
+ "transform": {"rotation": [[1,0,0],[0,1,0],[0,0,1]],
+               "translation": [0, 0, 0], "scale": 0.5}}
+```
+
+* **The origins**: `prior` (a measure) or `arbitrary`. `control` is the
+  engine's word (control points travel to `POST /v1/photogrammetry`). A
+  component not said is «I don't know»; placing again inherits nothing.
+* **What a `prior` rests on**: a `sensor`, or the person's words — `rests`
+  `model` with `on` (the id of a model or survey already placed that it
+  matches), or `rests` `known` / just `how`. A `prior` with neither is a 422.
+  The words are kept in the transform's `description`, the same sentence
+  EMStudio writes («placed by hand · scale: prior (measured_distance):
+  «…»; …»).
+* **The rule** (E.D., 26–27 Dec 2026): in a georeferenced study the four
+  components measured; in a study that is not georeferenced, a local system —
+  scale and levelling measured, orientation and position measured or declared
+  `arbitrary`.
+
+| What happens | Status | Written |
+|---|---|---|
+| admitted, no RM yet | 201 | the RM (`rm_id_for` the model), its epoch, the transform |
+| admitted, the RM was there | 200 | the transform (the RM keeps its epoch unless `epoch` is given) |
+| refused, no RM yet | 422 | nothing: the document stays a document |
+| refused, the RM is in the Space | 409 | nothing — unless `leaves_view: true` (an RM already out of view needs no confirmation) |
+| …with `leaves_view: true` | 200 | the transform only; the RM stays in the graph with its links and is no longer shown |
+
+A refusal's body (`detail` on 422 and 409, the body itself on 200) carries
+`verdict`, `system` (`georeferenced` / `local`), `state`, `epsg`, `missing`
+(`[{component, origin, why}]`, origin `null` = not declared), `message` (the
+judge's sentence) and `admission` (its whole answer). An admitted placement
+says `rm_id`, `epoch_id`, `transform_id`, `placed` (four measured) or
+`placement: local`, and who placed it and when (`placed_by`, `placed_at`: the
+transform's birth stamps). The same placement written by EMStudio and by this
+door is one RM and one transform; a placement identical to an earlier one,
+while another is in force, is written as a copy born now
+(`<rm>-registration-<n>`, `chosen_again: true`). An RM with no registration
+transform at all (placed in Blender) is never judged.
+
 ## Carrying a trace from a photograph onto the model
 
 Somebody photographed a layer and drew the outline of a unit on one of the
@@ -2202,6 +2257,7 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/rooms/{room_id}/iiif/{target_id}/manifest` | The IIIF manifest of one item of a room *(iiif)* | — |
 | `POST /v1/photogrammetry` | Reconstruct a set of photographs into a placed 3D model *(photogrammetry)* | yes |
 | `GET /v1/photogrammetry/{job_id}` | How a photogrammetry job is going *(photogrammetry)* | yes |
+| `POST /v1/rooms/{room_id}/documents/{document_id}/placement` | Place a document's 3D model: the judge decides whether it becomes a representation model *(photogrammetry)* | yes |
 | `POST /v1/projections` | Project traces drawn on photographs onto the model *(photogrammetry)* | yes |
 | `GET /v1/projections/{job_id}` | How a projection is going *(photogrammetry)* | yes |
 | `GET /v1/rooms/{room_id}/projections` | The proposals made for this room's units *(photogrammetry)* | yes |

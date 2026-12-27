@@ -4378,6 +4378,202 @@ async def photogrammetry_job(job_id: str, request: Request) -> PhotogrammetryJob
     return PhotogrammetryJob(**job.as_dict())
 
 
+# ── the placement: a declared placement promotes a document to an RM ─────────
+#
+# MICRO «la collocazione promuove a RM» (29 Dec 2026; E.D. 26 Dec 23:05 and 27
+# Dec 00:12). The door for whoever does not have the room's graph open —
+# StratiField, any REST caller; EMStudio writes the same thing into the live
+# graph itself, and the two give the same RM and the same transform. The judge
+# is s3Dgraphy's `space_admission`; what is here is the reading of the room, the
+# shape of the declaration and the write — see `app/placement.py`.
+
+
+class PlacementDeclaredIn(PlacementComponentIn):
+    """One component of a placement by hand: its origin and, for a `prior`, what
+    it rests on — a sensor, or the words of whoever places it (E.D., 27 Dec
+    2026: a placement by hand is a measure when the person says what they
+    relied on, and those words are kept). The same fields as EMStudio's
+    `Declared` (`place-model.ts`)."""
+
+    #: `model` — it matches a model or a survey already placed (which: `on`);
+    #: `known` — «I know where it is» (how: `how`)
+    rests: Optional[str] = None
+    #: with `rests: model`, the id of the node it matches, in this room
+    on: Optional[str] = None
+    #: the person's words, kept as written in the transform's description
+    how: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _rests_on_a_prior(self) -> "PlacementDeclaredIn":
+        from . import placement as pl
+
+        if self.rests is not None and self.rests not in pl.RESTS:
+            raise ValueError(f"{self.rests!r}: a component rests on "
+                             f"{' or '.join(pl.RESTS)}")
+        if (self.rests or self.on) and self.origin != "prior":
+            raise ValueError("what a component rests on details a `prior`, and "
+                             f"this one is {self.origin!r}")
+        if self.on and self.rests != "model":
+            raise ValueError("`on` names the model it matches: `rests` `model`")
+        return self
+
+
+class PlacementComponentsIn(BaseModel):
+    """The four components. One not said is «I don't know» — a placement made
+    again inherits nothing from the one before (E.D., 25 Dec 2026)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    scale: Optional[PlacementDeclaredIn] = None
+    levelling: Optional[PlacementDeclaredIn] = None
+    orientation: Optional[PlacementDeclaredIn] = None
+    position: Optional[PlacementDeclaredIn] = None
+
+
+class PlacementNumbersIn(BaseModel):
+    """The similarity: what a `RegistrationTransformNode` holds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: 3×3, row-major; identity when absent
+    rotation: Optional[List[List[float]]] = None
+    #: [x, y, z]; the origin when absent
+    translation: Optional[List[float]] = None
+    #: a positive number; 1 when absent
+    scale: Optional[float] = None
+    #: the frame it lands in; null = a site-local frame (EMStudio writes null)
+    crs: Optional[str] = None
+    rms: Optional[float] = None
+    residuals: Optional[Dict[str, float]] = None
+
+
+class PlacementAskIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: the 3D model of the document; needed only when it holds more than one
+    model_id: Optional[str] = None
+    components: PlacementComponentsIn = Field(default_factory=PlacementComponentsIn)
+    transform: PlacementNumbersIn = Field(default_factory=PlacementNumbersIn)
+    #: an EpochNode id, or a payload for a new one (`promote_model_to_rm`).
+    #: Absent: an RM that exists keeps its epoch; a new one gets the epoch
+    #: covering the document's date, or a new «Stato attuale»
+    epoch: Optional[Union[str, Dict[str, Any]]] = None
+    #: an RM that is in the Space, placed again without what it needs, leaves
+    #: it (it stays in the graph): said, not discovered — false is a 409
+    leaves_view: bool = False
+
+
+class PlacementOut(BaseModel):
+    #: the judge's: `admitted`, `refused` (`unsaid` never: a placement is given)
+    verdict: str
+    #: `georeferenced` or `local`, and the georeference's state and EPSG
+    system: Optional[str] = None
+    state: Optional[str] = None
+    epsg: Optional[int] = None
+    #: `placed` (four measured) or `local` (a local system)
+    placement: Optional[str] = None
+    #: `[{component, origin, why}]` — `origin` null = not declared
+    missing: List[Dict[str, Any]] = Field(default_factory=list)
+    signals: List[Dict[str, Any]] = Field(default_factory=list)
+    #: the judge's sentence
+    message: Optional[str] = None
+    written: bool
+    #: will whoever draws show it in the Space
+    shown: bool
+    placed: Optional[bool] = None
+    created: Optional[bool] = None
+    document_id: str
+    model_id: str
+    rm_id: Optional[str] = None
+    transform_id: Optional[str] = None
+    #: the same placement as one written before, while another is in force:
+    #: a copy `<rm>-registration-<n>`, born now, so it is the one in force
+    #: (as EMStudio's «Go back to this one»)
+    chosen_again: bool = False
+    epoch_id: Optional[str] = None
+    #: who placed it and when: the transform's birth stamps
+    placed_by: Optional[str] = None
+    placed_at: Optional[str] = None
+    #: the transform's description: what each component rests on
+    words: str
+    why: Optional[str] = None
+    warnings: List[str] = Field(default_factory=list)
+    ops_applied: int = 0
+    refused: List[Dict[str, Any]] = Field(default_factory=list)
+    #: the judge's whole answer (`space_admission`)
+    admission: Dict[str, Any] = Field(default_factory=dict)
+
+
+@v1.post("/rooms/{room_id}/documents/{document_id}/placement",
+         summary="Place a document's 3D model: the judge decides whether it becomes a representation model",
+         response_model=PlacementOut, tags=["photogrammetry"])
+async def place_document(room_id: str, document_id: str, request: Request,
+                         response: Response,
+                         ask: PlacementAskIn = Body(...)) -> PlacementOut:
+    """Declare the placement of a document's 3D model; s3Dgraphy judges it.
+
+    **Who may**: editor and above, as every write.
+
+    **The components** — `scale`, `levelling`, `orientation`, `position` —
+    each with its `origin` (`prior` or `arbitrary`; `control` stays the
+    engine's) and, for a `prior`, the `sensor` (`lidar`, `imu_gravity`,
+    `compass`, `gnss`, `measured_distance`) or what it rests on: `rests`
+    `model` with `on` (the node it matches), or `known`, and the person's
+    words in `how`. A `prior` with no sensor and no words is a 422. The words
+    are kept in the transform's `description`. A component not said is «I
+    don't know»: nothing is inherited from the placement before.
+
+    **The judge is `s3dgraphy.api.space_admission`.** A georeferenced study
+    takes the four components measured; a study that is not georeferenced is a
+    local system — scale and levelling measured, orientation and position
+    measured or declared `arbitrary`.
+
+    * admitted → **201** with a new representation model (`rm_id_for` the
+      model), its epoch, the transform; **200** when the RM was there and is
+      placed again. `placed_by`, `placed_at`.
+    * refused, no RM yet → **422**, nothing written: the document stays a
+      document. `detail` carries `verdict`, `system`, `missing`, `message`.
+    * refused, the RM there → **409** unless `leaves_view` is true; with it,
+      **200**: the new transform is written and is the one in force, the RM
+      stays in the graph with all its links and is no longer shown.
+
+    An RM with no registration transform at all is never judged: this door is
+    not the way to it, and nothing here changes how it is shown.
+    """
+    from . import placement as pl
+
+    _acl, room, role, who = await _acting_role(room_id, request)
+    if role is None or not role.can_write:
+        raise HTTPException(status_code=403,
+                            detail="placing a model in this room needs editor or "
+                                   "above: it writes a placement and may write a "
+                                   "representation model")
+    if who is None and authenticator.settings.enforcing:
+        raise HTTPException(status_code=403,
+                            detail="a placement with nobody's name on it is a "
+                                   "record nobody can defend: sign in")
+    from s3dgraphy.editorial import now_iso
+
+    declared = {c: v for c, v in
+                ask.components.model_dump(exclude_none=True).items() if v}
+    try:
+        out, ops, graph_id = pl.plan(
+            room.document, document_id, declared=declared,
+            numbers=ask.transform.model_dump(), model_id=ask.model_id,
+            epoch=ask.epoch, author=who, at=now_iso(),
+            leaves_view=ask.leaves_view)
+    except pl.PlacementError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from None
+    outcome = await _ws.apply_from_connector(
+        room, ops, source=pl.PLACEMENT_SOURCE, graph_id=graph_id, author=who,
+        auth=signature_auth(authenticator.require_token(request)))
+    out["ops_applied"] = outcome.get("applied", 0)
+    out["refused"] = outcome.get("refused") or []
+    if out.get("created"):
+        response.status_code = 201
+    return PlacementOut(**out)
+
+
 # ── projection: a trace drawn on a photograph becomes a proposal in 3D ───────
 #
 # The same two-door shape as photogrammetry — start, poll — and a third that

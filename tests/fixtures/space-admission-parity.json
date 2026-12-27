@@ -1,0 +1,5447 @@
+{
+ "about": "MICRO-COL1 (5): may a model enter the Space? The cases s3dgraphy.photogrammetry.space_admission, EMStudio and StratiGraph Server answer alike. Georeferenced study: four components measured. Not georeferenced: a local system — scale and levelling measured, orientation and position measured or declared arbitrary. No registration transform: unsaid. ask.transform = a new placement (keyword arguments of a RegistrationTransformNode); ask.model = the placement in force. Written by make_space_admission_parity.py.",
+ "cases": [
+  {
+   "name": "new placement · georeferenced · four priors",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · four controls",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "control",
+     "levelling_origin": "control",
+     "orientation_origin": "control",
+     "position_origin": "control"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · a local frame: scale and levelling measured, orientation and position arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "orientation",
+      "arbitrary"
+     ],
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · only the position arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · only the orientation arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "control",
+     "orientation_origin": "arbitrary",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "orientation",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · orientation not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "orientation",
+      null
+     ],
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · position not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "orientation",
+      "arbitrary"
+     ],
+     [
+      "position",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · scale arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "arbitrary",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      "arbitrary"
+     ],
+     [
+      "orientation",
+      "arbitrary"
+     ],
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · scale not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ],
+     [
+      "orientation",
+      "arbitrary"
+     ],
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · levelling arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "arbitrary",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      "arbitrary"
+     ],
+     [
+      "orientation",
+      "arbitrary"
+     ],
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · levelling not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · nothing declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {}
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ],
+     [
+      "levelling",
+      null
+     ],
+     [
+      "orientation",
+      null
+     ],
+     [
+      "position",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · a LiDAR scan: scale only",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "arbitrary",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary",
+     "sensors": {
+      "scale": "lidar"
+     }
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      "arbitrary"
+     ],
+     [
+      "orientation",
+      "arbitrary"
+     ],
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · georeferenced · by hand, with what it rests on",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary",
+     "sensors": {
+      "scale": "measured_distance",
+      "levelling": "imu_gravity"
+     }
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "orientation",
+      "arbitrary"
+     ],
+     [
+      "position",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · four priors",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · four controls",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "control",
+     "levelling_origin": "control",
+     "orientation_origin": "control",
+     "position_origin": "control"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · a local frame: scale and levelling measured, orientation and position arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "local",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · only the position arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "local",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · only the orientation arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "control",
+     "orientation_origin": "arbitrary",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "local",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · orientation not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "orientation",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · position not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "position",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · scale arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "arbitrary",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · scale not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · levelling arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "arbitrary",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · levelling not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · nothing declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {}
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ],
+     [
+      "levelling",
+      null
+     ],
+     [
+      "orientation",
+      null
+     ],
+     [
+      "position",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · a LiDAR scan: scale only",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "arbitrary",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary",
+     "sensors": {
+      "scale": "lidar"
+     }
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      "arbitrary"
+     ]
+    ],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · local · by hand, with what it rests on",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary",
+     "sensors": {
+      "scale": "measured_distance",
+      "levelling": "imu_gravity"
+     }
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "local",
+    "missing": [],
+    "signals": [],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · four priors",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": "placed",
+    "missing": [],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · four controls",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "control",
+     "levelling_origin": "control",
+     "orientation_origin": "control",
+     "position_origin": "control"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": "placed",
+    "missing": [],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · a local frame: scale and levelling measured, orientation and position arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": "local",
+    "missing": [],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · only the position arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": "local",
+    "missing": [],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · only the orientation arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "control",
+     "orientation_origin": "arbitrary",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": "local",
+    "missing": [],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · orientation not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "orientation",
+      null
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · position not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "position",
+      null
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · scale arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "arbitrary",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      "arbitrary"
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · scale not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · levelling arbitrary",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "arbitrary",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      "arbitrary"
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · levelling not declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "orientation_origin": "prior",
+     "position_origin": "prior"
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      null
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · nothing declared",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {}
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ],
+     [
+      "levelling",
+      null
+     ],
+     [
+      "orientation",
+      null
+     ],
+     [
+      "position",
+      null
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · a LiDAR scan: scale only",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "arbitrary",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary",
+     "sensors": {
+      "scale": "lidar"
+     }
+    }
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": null,
+    "missing": [
+     [
+      "levelling",
+      "arbitrary"
+     ]
+    ],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "new placement · legacy_default · by hand, with what it rests on",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 4326,
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "transform": {
+     "scale_origin": "prior",
+     "levelling_origin": "prior",
+     "orientation_origin": "arbitrary",
+     "position_origin": "arbitrary",
+     "sensors": {
+      "scale": "measured_distance",
+      "levelling": "imu_gravity"
+     }
+    }
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "legacy_default",
+    "placement": "local",
+    "missing": [],
+    "signals": [
+     "legacy_default_frame"
+    ],
+    "transform_id": "new"
+   }
+  },
+  {
+   "name": "in force · georeferenced · four priors",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "glb"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · georeferenced · a local frame (signalled when georeferenced)",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "arbitrary",
+         "position_origin": "arbitrary",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": "local",
+    "missing": [],
+    "signals": [
+     "local_in_georeferenced_study"
+    ],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · georeferenced · read from the RM",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · georeferenced · placed again without the scale",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       },
+       {
+        "id": "t2",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-27T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       },
+       {
+        "id": "e_glb_t2",
+        "source": "glb",
+        "target": "t2",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "t2"
+   }
+  },
+  {
+   "name": "in force · georeferenced · placed again, measured, after a local frame",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "arbitrary",
+         "position_origin": "arbitrary",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       },
+       {
+        "id": "t2",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-27T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       },
+       {
+        "id": "e_glb_t2",
+        "source": "glb",
+        "target": "t2",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t2"
+   }
+  },
+  {
+   "name": "in force · georeferenced · a control set, nothing declared (the shape)",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       },
+       {
+        "id": "gcp",
+        "node_type": "gcp_set",
+        "name": "GCP",
+        "data": {
+         "crs": "EPSG:32633",
+         "points": []
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       },
+       {
+        "id": "e_t_gcp",
+        "source": "t1",
+        "target": "gcp",
+        "edge_type": "has_gcp_set"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "glb"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · georeferenced · an RM with no registration transform (Blender)",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "unsaid",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [],
+    "signals": [],
+    "transform_id": null
+   }
+  },
+  {
+   "name": "in force · georeferenced · an RM with no resource at all",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "epsg": 32633,
+         "shift_x": 2355500.0,
+         "shift_y": 4617500.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "unsaid",
+    "system": "georeferenced",
+    "state": "declared",
+    "placement": null,
+    "missing": [],
+    "signals": [],
+    "transform_id": null
+   }
+  },
+  {
+   "name": "in force · local · four priors",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "glb"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · local · a local frame (signalled when georeferenced)",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "arbitrary",
+         "position_origin": "arbitrary",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "local",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · local · read from the RM",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · local · placed again without the scale",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       },
+       {
+        "id": "t2",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-27T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       },
+       {
+        "id": "e_glb_t2",
+        "source": "glb",
+        "target": "t2",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "refused",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [
+     [
+      "scale",
+      null
+     ]
+    ],
+    "signals": [],
+    "transform_id": "t2"
+   }
+  },
+  {
+   "name": "in force · local · placed again, measured, after a local frame",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "arbitrary",
+         "position_origin": "arbitrary",
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       },
+       {
+        "id": "t2",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "scale_origin": "prior",
+         "levelling_origin": "prior",
+         "orientation_origin": "prior",
+         "position_origin": "prior",
+         "created_at": "2026-12-27T10:00:00Z"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       },
+       {
+        "id": "e_glb_t2",
+        "source": "glb",
+        "target": "t2",
+        "edge_type": "has_registration_transform"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t2"
+   }
+  },
+  {
+   "name": "in force · local · a control set, nothing declared (the shape)",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       },
+       {
+        "id": "t1",
+        "node_type": "registration_transform",
+        "name": "Registration",
+        "data": {
+         "scale": 1.0,
+         "translation": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "rotation": [
+          [
+           1.0,
+           0.0,
+           0.0
+          ],
+          [
+           0.0,
+           1.0,
+           0.0
+          ],
+          [
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "created_at": "2026-12-20T10:00:00Z"
+        }
+       },
+       {
+        "id": "gcp",
+        "node_type": "gcp_set",
+        "name": "GCP",
+        "data": {
+         "crs": "EPSG:32633",
+         "points": []
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       },
+       {
+        "id": "e_glb_t1",
+        "source": "glb",
+        "target": "t1",
+        "edge_type": "has_registration_transform"
+       },
+       {
+        "id": "e_t_gcp",
+        "source": "t1",
+        "target": "gcp",
+        "edge_type": "has_gcp_set"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "glb"
+   },
+   "expect": {
+    "verdict": "admitted",
+    "system": "local",
+    "state": "undeclared",
+    "placement": "placed",
+    "missing": [],
+    "signals": [],
+    "transform_id": "t1"
+   }
+  },
+  {
+   "name": "in force · local · an RM with no registration transform (Blender)",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       },
+       {
+        "id": "glb",
+        "node_type": "resource",
+        "name": "US 42 · model",
+        "data": {
+         "url": "us42.glb",
+         "url_type": "3d_model"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       },
+       {
+        "id": "e_rm_glb",
+        "source": "rm",
+        "target": "glb",
+        "edge_type": "has_linked_resource"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "unsaid",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [],
+    "signals": [],
+    "transform_id": null
+   }
+  },
+  {
+   "name": "in force · local · an RM with no resource at all",
+   "graph": {
+    "header": {
+     "format": "em.json",
+     "version": "1.0"
+    },
+    "graphs": {
+     "g": {
+      "graph_id": "g",
+      "name": "g",
+      "nodes": [
+       {
+        "id": "geo_g",
+        "node_type": "geo_position",
+        "name": "geo_position",
+        "data": {
+         "shift_x": 0.0,
+         "shift_y": 0.0,
+         "shift_z": 0.0
+        }
+       },
+       {
+        "id": "doc",
+        "node_type": "document",
+        "name": "Serie US 42",
+        "data": {}
+       },
+       {
+        "id": "rm",
+        "node_type": "representation_model",
+        "name": "US 42",
+        "data": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "e_doc_rm",
+        "source": "doc",
+        "target": "rm",
+        "edge_type": "has_representation_model"
+       }
+      ]
+     }
+    }
+   },
+   "ask": {
+    "model": "rm"
+   },
+   "expect": {
+    "verdict": "unsaid",
+    "system": "local",
+    "state": "undeclared",
+    "placement": null,
+    "missing": [],
+    "signals": [],
+    "transform_id": null
+   }
+  }
+ ]
+}
