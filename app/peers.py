@@ -266,6 +266,13 @@ def _channel(name: str) -> Tuple[str, Any, str]:
     if not where:
         return "", None, (f"«{name}» has no address on this node, or is no longer trusted: "
                           "add its public key and then its address")
+    # the end of the campaign (twinning ticket, E.D. 27 Dec 2026): said here,
+    # once, so that the plan, the delivery, the reconciliation and the pull all
+    # stop with the same sentence instead of failing in silence
+    from . import twinning
+    ended = twinning.peer_ended(name)
+    if ended:
+        return "", None, ended
     radice = ca_of(name)
     context = None
     if where.startswith("https://"):
@@ -276,6 +283,32 @@ def _channel(name: str) -> Tuple[str, Any, str]:
             except Exception as exc:      # noqa: BLE001
                 return "", None, f"the certificate authority declared for «{name}» will not load: {exc}"
     return where, context, ""
+
+
+def _post_raw(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],
+              timeout: int) -> Tuple[Optional[bytes], str]:
+    """Come `_post`, per una risposta che sono byte (il ritiro di un file)."""
+    import ssl
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(f"{where}{path}", data=body, method="POST",
+                                     headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as answer:
+            return answer.read(), ""
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = str(json.loads(exc.read().decode("utf-8")).get("detail") or "")
+        except Exception:                          # noqa: BLE001
+            detail = ""
+        return None, f"{where} answered {exc.code}" + (f": {detail}" if detail else "")
+    except ssl.SSLCertVerificationError as exc:
+        return None, (f"{where} answered, and its certificate was refused "
+                      f"({exc.verify_message or exc}): declare the peer's root certificate")
+    except Exception as exc:                       # noqa: BLE001
+        return None, f"{where} did not answer: {exc}"
 
 
 def _post(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],
@@ -401,6 +434,37 @@ class Transport:
         26 dic 2026). La risposta è una busta firmata (`transfer.ATTEST`): chi
         chiama la apre e ci crede solo se viene da un nodo fidato."""
         return self._json("/v1/sync/people", transfer.RECONCILE, 60, people=people)
+
+    # ── il ritiro (E.D., 27 dic 2026): il campo chiama e si porta a casa ─────
+
+    def pull(self, step: str, room_id: str, **fields: Any) -> Tuple[Dict[str, Any], str]:
+        """Un passo del ritiro (`plan`, `stamps`, `corpus`, `room`). La risposta è
+        una busta firmata dal pari: si apre con la chiave fidata sotto il nome
+        CHIAMATO (`transfer.opened_from`) e si crede solo così, perché porta il
+        grafo e i diritti che questo nodo scriverà."""
+        from . import delivery
+        answer, why = self._json("/v1/sync/pull", delivery.PULL, 120, step=step,
+                                 room=room_id, **fields)
+        if why:
+            return {}, why
+        good, why, payload = transfer.opened_from(answer, delivery.PULLED, self.name)
+        if not good:
+            return {}, f"the answer was not taken: {why}"
+        if payload.get("step") != step or payload.get("room") != room_id:
+            return {}, "the answer is not for the question asked (step or room differ): not taken"
+        return payload, ""
+
+    def pull_bytes(self, room_id: str, ref: str, size: int = 0) -> Tuple[Optional[bytes], str]:
+        """I byte di un file, dal pari. Si verificano col digest da chi chiama."""
+        from . import delivery
+        where, context, why = _channel(self.name)
+        if why:
+            return None, why
+        envelope = transfer.sealed(delivery.PULL, self.sender, step="bytes", room=room_id,
+                                   ref=ref)
+        return _post_raw(where, "/v1/sync/pull", context,
+                         json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
+                         {"Content-Type": "application/json"}, _bytes_timeout(size))
 
     def send_stamps(self, records: List[Dict[str, Any]], words: Dict[str, Any],
                     room_id: str) -> Tuple[Dict[str, Any], str]:

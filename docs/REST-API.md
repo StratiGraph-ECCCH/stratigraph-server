@@ -1986,6 +1986,51 @@ spoken to anybody, which on that same bench made empty rooms look healthy while
 the channel was broken. One empty question costs a round trip and turns
 «reached» from an assumption into a measurement.
 
+### The pull: the field calls, and takes (27 Dec 2026)
+
+The four doors above are all **push**: whoever has the data calls. A field
+node has no address and no resolvable name, so the institutional node cannot
+call it; the field calls, and since 27 Dec 2026 it **takes in the same call**.
+A field that accepted a twinning ticket (`docs/NODE-ADMIN-API.md`, «Twinning a
+field node») runs, for each room of its ticket, the push as before and then the
+pull from `POST /v1/sync/pull` on the institutional node, a signed envelope
+(`stratigraph-sync-pull`) with a `step`:
+
+* `plan` — every file the room cites, with `size`, `media_type`, `home` and a
+  `state`: `open` (the field may take it), `withheld` with `why`, `missing`
+  (not on the institutional node either) or `unread`;
+* `stamps` — `refs` and what the field holds of their stamps (`held`, the
+  shape of `stamp_index.held`) and of their words' history (`words`): the
+  stamps it lacks, a hundred at a time (`more`);
+* `bytes` — one `ref`: the raw bytes (the field checks them against the
+  digest), `403` for a file not given;
+* `corpus` — `refs`: the corpus section of the open ones;
+* `room` — the room record (title, containers, owner and members, the
+  document) with `absent` for the files the institutional node lacks too.
+
+Every answer but the bytes is a signed envelope (`stratigraph-sync-pulled`)
+addressed to the caller, opened on the field with the key it trusts under the
+name it CALLED (`transfer.opened_from`). **What may be taken is decided by the
+institutional node**: only the rooms of the field's ticket (`403` otherwise);
+in them, a file kept closed by a repair or in the trash is withheld; an
+embargo stated by a room not on the ticket withholds it; a licence said
+anywhere opens it; otherwise its one home decides — a home on the ticket (or
+none recorded) opens it, a home in another room withholds it. An embargo stated
+by an assigned room does not keep the file at the centre: the room goes to the
+field with its people, and the field's own gate applies that embargo to
+persons there.
+
+The field writes what it takes as a delivery that came in: the bytes with
+their home in the room, the stamps through the index (`via: sync:<peer>`), the
+corpus by the same merge, the room by the same door code (a file withheld is
+excused from «bytes first»; with `mode=graph` the files are not taken and are
+marked in transit, home at the centre). The delivery report gains a `pull`
+part — `{reached, done, why, plan, taken, bytes_taken, already_here, failed,
+withheld, missing_there, in_transit, stamps, corpus, room, seconds}` — and a
+`push_skipped` sentence when the room was not on the field yet. **A pull that
+fails does not change `done`**, which is the push's. No register: run again,
+the plan is asked again and only the difference comes.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -2074,6 +2119,14 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | — (a signed envelope) |
 | `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | — (a signed envelope) |
 | `POST /v1/sync/room` | A trusted node delivers a room's graph, after its bytes *(node)* | — (a signed envelope) |
+| `POST /v1/sync/pull` | A twinned field node takes what this node keeps for it *(node)* | — (a signed envelope) |
+| `POST /v1/admin/twinning/ticket` | Issue a twinning ticket for one field node (operators) *(node)* | yes |
+| `POST /v1/admin/twinning/accept` | Accept a twinning ticket: trust, address, people, policies (operators) *(node)* | yes |
+| `POST /v1/admin/twinning/receipt` | Take a field node's receipt: from expected to seen (operators) *(node)* | yes |
+| `GET /v1/admin/twinning` | The field nodes this node twinned, and the nodes that twinned it (operators) *(node)* | yes |
+| `GET /v1/admin/twinning/fields/{field}/waiting` | What this node keeps for a field node (operators) *(node)* | yes |
+| `GET /v1/admin/twinning/peers/{peer}/waiting` | What the institutional node keeps for this node, asked now (operators) *(node)* | yes |
+| `POST /v1/admin/twinning/peers/{peer}/round` | Push and take every room of the ticket now (operators) *(node)* | yes |
 | `POST /v1/rooms/{room_id}/sync` | Deliver this room to a peer now: bytes, corpus, graph *(assets)* | yes |
 | `GET /v1/admin/sync/auto` | The automatic delivery: on or off, to whom, which rooms (operators) *(node)* | yes |
 | `PUT /v1/admin/sync/auto` | Switch the automatic delivery on or off (operators) *(node)* | yes |

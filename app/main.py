@@ -75,6 +75,7 @@ from . import reconcile as reconcile_module
 from . import delivery as delivery_module
 from . import numbers as numbers_module
 from . import transfer as transfer_module
+from . import twinning as twinning_module
 from .access import Acl, Group, Role, may_assign, parse_role
 from .access import describe as acl_describe
 from .corpus import (CORPUS_STORE, RESIDENT, canonical_digest, may_read_whole,
@@ -7808,6 +7809,10 @@ class PeerOut(BaseModel):
     ca_declared: bool = False
     added_by: Optional[str] = None
     added_at: str = ""
+    #: the twinning with this peer, when this node accepted its ticket:
+    #: `{campaign_ends, ended, rooms, accepted_at, why}` — `ended` with the
+    #: sentence once the campaign is over (E.D., 27 Dec 2026)
+    twinning: Optional[Dict[str, Any]] = None
 
 
 class PeerIn(BaseModel):
@@ -7829,7 +7834,8 @@ def list_peers(request: Request) -> List[PeerOut]:
     return [PeerOut(name=n, address=str(v.get("address") or ""),
                     trusted=transfer_module.is_trusted_node(n),
                     ca_declared=bool(v.get("ca")),
-                    added_by=v.get("added_by"), added_at=str(v.get("added_at") or ""))
+                    added_by=v.get("added_by"), added_at=str(v.get("added_at") or ""),
+                    twinning=twinning_module.describe_peer(n))
             for n, v in sorted(known.items())]
 
 
@@ -7859,6 +7865,16 @@ def put_peer(name: str, body: PeerIn, request: Request) -> PeerOut:
 def delete_peer(name: str, request: Request) -> Dict[str, Any]:
     _require_operator(request)
     return {"name": name, "forgotten": peers_module.forget(name)}
+
+
+def _twinning_door(payload: Dict[str, Any]) -> None:
+    """The end of the campaign, at the institutional node's doors (E.D., 27 Dec
+    2026): a field twinned by a ticket is refused after the day its ticket
+    names, with the sentence — never a silent failure. A node trusted by hand,
+    without a ticket, has no such day."""
+    ended = twinning_module.sender_ended(str(payload.get("from") or ""))
+    if ended:
+        raise HTTPException(status_code=403, detail=ended)
 
 
 @v1_public.post("/sync/ask", summary="A trusted node asks which digests this one holds",
@@ -7893,6 +7909,7 @@ async def sync_ask(body: Dict[str, Any]) -> HeldOut:
     good, why, payload = transfer_module.opened(body, reconcile_module.ASK)
     if not good:
         raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
     refs = [str(r).strip() for r in (payload.get("refs") or []) if str(r).strip()]
     if len(refs) > reconcile_module.MAX_REFS:
         raise HTTPException(status_code=413, detail=(
@@ -7981,6 +7998,7 @@ async def sync_bytes(request: Request) -> Dict[str, Any]:
     good, why, payload = transfer_module.opened(envelope, delivery_module.BYTES)
     if not good:
         raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
     ref = str(payload.get("ref") or "")
     if not asset_ref_valid(ref):
         raise HTTPException(status_code=400, detail=f"not an asset reference: {ref!r}")
@@ -8039,6 +8057,7 @@ async def sync_corpus(body: Dict[str, Any]) -> Dict[str, Any]:
     good, why, payload = transfer_module.opened(body, delivery_module.CORPUS)
     if not good:
         raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
     section = payload.get("section")
     has_stamps = "stamps" in payload or "words" in payload
     if section is None and not has_stamps:
@@ -8099,6 +8118,16 @@ async def sync_room(body: Dict[str, Any]) -> Dict[str, Any]:
     good, why, payload = transfer_module.opened(body, delivery_module.ROOM)
     if not good:
         raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
+    return await _receive_room(payload, sender=str(payload.get("from") or ""))
+
+
+async def _receive_room(payload: Dict[str, Any], *, sender: str,
+                        excused: Iterable[str] = ()) -> Dict[str, Any]:
+    """The room door's work, for a delivery that came in (`POST /v1/sync/room`)
+    and for a room this node went to take (the pull, 27 Dec 2026). `excused`:
+    digests the graph may cite without the bytes being here — in the pull, the
+    files the peer withheld from this node (its decision, not a wrong order)."""
     room_id = _one_segment(payload.get("room"))
     document = payload.get("document")
     if not isinstance(document, dict) or not isinstance(document.get("graphs"), dict):
@@ -8107,7 +8136,7 @@ async def sync_room(body: Dict[str, Any]) -> Dict[str, Any]:
     absent = [str(r) for r in payload.get("absent") or []]
     cited = _digests_in(document)
     missing = delivery_module.cited_and_missing(cited, ASSET_STORE.head,
-                                                absent + sorted(travelling))
+                                                absent + sorted(travelling) + list(excused))
     if missing:
         raise HTTPException(status_code=409, detail=(
             f"the graph cites {len(missing)} digest(s) this node does not hold and the "
@@ -8162,9 +8191,8 @@ async def sync_room(body: Dict[str, Any]) -> Dict[str, Any]:
             raise HTTPException(status_code=409, detail=(
                 f"somebody entered the room {room_id!r} meanwhile: try again"))
         report = {**merged, "written": False}
-    marked, closed = _note_in_transit(room_id, cited, travelling, absent,
-                                      sender=str(payload.get("from") or ""))
-    _sync_log.info("room from %s: %s (created=%s, in transit %d)", payload.get("from"),
+    marked, closed = _note_in_transit(room_id, cited, travelling, absent, sender=sender)
+    _sync_log.info("room from %s: %s (created=%s, in transit %d)", sender,
                    room_id, created, marked)
     return {"room_id": room_id, "created": created, "acl_filled": acl_changed,
             "absent": len(absent), "in_transit": marked, "in_transit_closed": closed,
@@ -8288,18 +8316,266 @@ class _LocalSource:
                 "document": self.document}
 
 
+class _LocalSink:
+    """The pull's sink on THIS node (27 Dec 2026): the same stores and the same
+    door code a delivery that came in would use — a room taken from the peer is
+    written exactly as a room the peer sent."""
+
+    def __init__(self, peer: str, room_id: str):
+        self.peer = peer
+        self.room_id = room_id
+
+    def has(self, ref: str) -> bool:
+        return ASSET_STORE.head(ref) is not None
+
+    def put(self, ref: str, data: bytes, media_type: str) -> None:
+        got = ASSET_STORE.put(data, media_type or "application/octet-stream")
+        if str((got or {}).get("ref") or ref) != ref:
+            raise ValueError(f"the store filed the bytes as {got.get('ref')}, not {ref}")
+        # their home here is the room they came for, as for a delivery
+        _record_home(ref, self.room_id, None)
+        _arrived(ref)
+
+    def stamps_held(self, refs: List[str]) -> Tuple[List[Dict[str, Any]], Dict[str, List[str]]]:
+        from . import stamp_index
+        mine = stamp_index.speaking_of(refs)
+        pairs = [[e["digest"], e["stamp_sha256"]] for e in mine]
+        return stamp_index.held(pairs), stamp_index.word_keys(refs)
+
+    def take_stamps(self, records: List[Dict[str, Any]], words: Dict[str, Any]) -> Dict[str, Any]:
+        return delivery_module.receive_stamps(records, words, sender=self.peer,
+                                              room=self.room_id)
+
+    def take_corpus(self, section: Dict[str, Any]) -> Dict[str, Any]:
+        from . import asset_homes, stamp_index
+        report, version = RESIDENT.merge(section, author=None)
+        links = stamp_index.dissolve_links(section, ASSET_STORE, asset_homes.ASSET_HOMES,
+                                           via=f"sync:{self.peer}")
+        return {"report": report, "version": version, "links": links}
+
+    def take_room(self, record: Dict[str, Any], excused: List[str],
+                  travelling: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
+        import functools
+        from anyio import from_thread
+        payload = {**record, "in_transit": travelling}
+        try:
+            out = from_thread.run(functools.partial(_receive_room, payload, sender=self.peer,
+                                                    excused=excused))
+        except HTTPException as exc:
+            return {}, str(exc.detail)
+        return out, ""
+
+
+def _pulls_from(peer: str, room_id: str) -> bool:
+    """Whether this node takes `room_id` from `peer`: it accepted a ticket from
+    that peer, and the ticket names the room. The peer decides what it gives;
+    this only spares a call that would be refused."""
+    got = twinning_module.accepted().get(peer)
+    return bool(got) and room_id in (got.get("rooms") or [])
+
+
 async def _drive_room(room_id: str, peer: str, mode: str = "all") -> Dict[str, Any]:
     import copy as _copy
     from starlette.concurrency import run_in_threadpool
     room = await rooms().find(room_id)
+    pulling = _pulls_from(peer, room_id)
+    if room is None and not pulling:
+        raise HTTPException(status_code=404, detail=f"no room {room_id!r} on this node")
+    source = None
+    if room is not None:
+        async with room.lock:
+            document = _copy.deepcopy(room.document)
+        source = _LocalSource(room_id, document)
+    transport = peers_module.Transport(peer, sender=node_name())
+    sink = _LocalSink(peer, room_id) if pulling else None
+    return await run_in_threadpool(
+        lambda: delivery_module.drive(source, transport, room_id=room_id, mode=mode, sink=sink))
+
+
+# ── the pull door: the field calls, and takes what waits for it (27 Dec 2026) ─
+
+def _assigned(sender: str) -> Tuple[str, Dict[str, Any]]:
+    """The field that signs as `sender`, and its ticket — or 403 with why."""
+    got = twinning_module.field_of_sender(sender)
+    if got is None:
+        raise HTTPException(status_code=403, detail=(
+            f"«{sender}» holds no twinning ticket from this node: a node takes only the rooms "
+            "its ticket assigns (POST /v1/admin/twinning/ticket, then its receipt)"))
+    return got
+
+
+async def _pull_verdict(room_id: str, ref: str, assigned: Iterable[str]) -> Tuple[str, str]:
+    """Whether a file of an assigned room goes to the field: `(state, why)`.
+
+    The same questions the gate of `GET …/asset/{ref}` asks, answered for a
+    NODE and not for a person. A node is nobody: what lets it have a file is
+    the ticket, which names the rooms whose people work in the field. So:
+
+    * a file a repair keeps closed, or in the trash: not given;
+    * an embargo stated by a room that is NOT on the ticket: not given (the
+      embargo is granted by the room that states it, and that room did not send
+      its people to the field);
+    * a licence said anywhere publishes it: given;
+    * otherwise its ONE home (F1) decides: a home on the ticket, or no home
+      known (the room cites it, and is its only home) — given; a home in a room
+      not on the ticket — not given: the citing room holds a reference, not a key.
+
+    An embargo stated by an assigned room does NOT keep the file here: the room
+    travels with its people (`acl`) and the field's own gate applies that
+    embargo there, to persons, as this node's does."""
+    from . import asset_homes
+    rooms_ok = set(assigned)
+    digest = _digest_of(ref)
+    if _repair_book().is_held(digest):
+        return "withheld", "kept closed by a repair here, until a person decides"
+    try:
+        if asset_homes.ASSET_HOMES.in_trash(digest):
+            return "withheld", "in this node's trash"
+    except Exception:  # noqa: BLE001 — a record that will not read: no trash known
+        pass
+    published = False
+    for candidate in [room_id] + [r for r in await _rooms_holding(digest) if r != room_id]:
+        try:
+            rights = await _asset_rights(candidate, ref)
+        except Exception:  # noqa: BLE001 — fail-closed, as the gate
+            return "unread", f"what room {candidate!r} says about it will not read right now"
+        if not rights:
+            continue
+        if rights.get("embargo_active") and candidate not in rooms_ok:
+            return "withheld", (f"under embargo until {rights.get('embargo')} by a room that "
+                                "is not on this field's ticket")
+        if rights.get("license") and not rights.get("license_is_default"):
+            published = True
+    if published:
+        return "open", ""
+    home = _home_of(ref)
+    if home and home not in rooms_ok:
+        return "withheld", (f"its home is another room, not on this field's ticket: "
+                            "the room cites it, and does not give it")
+    return "open", ""
+
+
+@v1_public.post("/sync/pull", summary="A twinned field node takes what this node keeps for it",
+                tags=["node"],
+                responses={403: {"description": "not signed by a twinned node, the room is not "
+                                                "on its ticket, or the campaign ended"}})
+async def sync_pull(body: Dict[str, Any]):
+    """The fifth door, the only one where the CALLER takes (27 Dec 2026).
+
+    A field node has no address and no resolvable name: the institutional node
+    cannot call it. So the field calls, pushes what it has through the four
+    doors beside this one, and then takes here, in the same order — `plan`,
+    `stamps`, `bytes` (one file per call, the raw bytes), `corpus`, `room`.
+
+    **What may be taken is decided here**: only the rooms of the field's ticket,
+    and in them each file as `_pull_verdict` says. Every answer but the bytes is
+    a signed envelope (`stratigraph-sync-pulled`) addressed to the caller; the
+    bytes verify themselves by their digest. No register: the plan is computed
+    at each call, and the field takes the difference."""
+    good, why, payload = transfer_module.opened(body, delivery_module.PULL)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
+    sender = str(payload.get("from") or "")
+    field, ticket = _assigned(sender)
+    room_id = _one_segment(payload.get("room"))
+    assigned = list(ticket.get("rooms") or [])
+    if room_id not in assigned:
+        raise HTTPException(status_code=403, detail=(
+            f"the room {room_id!r} is not on the ticket of «{field}»: a field sees only the "
+            "rooms of its ticket"))
+    step = str(payload.get("step") or "")
+    room = await rooms().find(room_id)
     if room is None:
         raise HTTPException(status_code=404, detail=f"no room {room_id!r} on this node")
-    async with room.lock:
-        document = _copy.deepcopy(room.document)
-    transport = peers_module.Transport(peer, sender=node_name())
-    return await run_in_threadpool(
-        lambda: delivery_module.drive(_LocalSource(room_id, document), transport,
-                                      room_id=room_id, mode=mode))
+    me = node_name() or "this-node"
+
+    def answer(**fields: Any) -> Dict[str, Any]:
+        return transfer_module.sealed(delivery_module.PULLED, me, to=sender, step=step,
+                                      room=room_id, **fields)
+
+    async def verdicts(refs: Iterable[str]) -> Dict[str, Tuple[str, str]]:
+        cited = set(_digests_in(room.document))
+        out: Dict[str, Tuple[str, str]] = {}
+        for ref in refs:
+            if ref not in cited:
+                out[ref] = ("withheld", "not cited by this room")
+            elif ASSET_STORE.head(ref) is None:
+                out[ref] = ("missing", "not on this node either")
+            else:
+                out[ref] = await _pull_verdict(room_id, ref, assigned)
+        return out
+
+    def asked() -> List[str]:
+        refs = [str(r) for r in payload.get("refs") or [] if asset_ref_valid(str(r))]
+        if len(refs) > reconcile_module.MAX_REFS:
+            raise HTTPException(status_code=413, detail=(
+                f"at most {reconcile_module.MAX_REFS} digests in one question: ask in pages"))
+        return refs
+
+    if step == "plan":
+        rows = reconcile_module.inventory(_digests_in(room.document), ASSET_STORE.head)
+        told = await verdicts([r["ref"] for r in rows])
+        files = []
+        for r in rows:
+            state, why_not = told[r["ref"]]
+            entry = {"ref": r["ref"], "size": int(r.get("size") or 0),
+                     "media_type": str(r.get("media_type") or ""), "state": state,
+                     "home": _home_of(r["ref"]) or room_id}
+            if why_not:
+                entry["why"] = why_not
+            files.append(entry)
+        return answer(files=files)
+    if step == "bytes":
+        ref = str(payload.get("ref") or "")
+        if not asset_ref_valid(ref):
+            raise HTTPException(status_code=400, detail=f"not an asset reference: {ref!r}")
+        state, why_not = (await verdicts([ref]))[ref]
+        if state != "open":
+            raise HTTPException(status_code=403 if state == "withheld" else 404,
+                                detail=f"{ref} is not given to «{field}»: {why_not}")
+        data = ASSET_STORE.get(ref)
+        if data is None:
+            raise HTTPException(status_code=404, detail=f"{ref} is not on this node")
+        head = ASSET_STORE.head(ref) or {}
+        _sync_log.info("pull by %s: %s (%d) of %s", field, ref, len(data), room_id)
+        return Response(content=data, media_type=str(head.get("media_type")
+                                                     or "application/octet-stream"))
+    if step == "stamps":
+        from . import stamp_index
+        told = await verdicts(asked())
+        refs = [r for r, (st, _w) in told.items() if st == "open"]
+        offered = stamp_index.speaking_of(refs)
+        todo = delivery_module.stamps_to_send(offered, list(payload.get("held") or []))
+        page = todo[:delivery_module.STAMPS_PER_ENVELOPE]
+        have = payload.get("words") or {}
+        words: Dict[str, List[Dict[str, Any]]] = {}
+        for ref in refs:
+            h = stamp_index.hex_of(ref)
+            entries = stamp_index.index().descriptions(h) if h else []
+            known = set((have or {}).get(h) or [])
+            fresh = [e for e in entries if stamp_index.word_key(e) not in known]
+            if fresh:
+                words[h] = fresh
+        return answer(stamps=[delivery_module.stamp_record(e) for e in page], words=words,
+                      more=len(todo) > len(page))
+    if step == "corpus":
+        from .corpus import slice_for
+        told = await verdicts(asked())
+        refs = [r for r, (st, _w) in told.items() if st == "open"]
+        section = slice_for(RESIDENT.read(), refs) if refs else {"nodes": []}
+        return answer(section=section)
+    if step == "room":
+        import copy as _copy
+        async with room.lock:
+            document = _copy.deepcopy(room.document)
+        record = _LocalSource(room_id, document).room_record()
+        refs = reconcile_module.inventory(_digests_in(document), ASSET_STORE.head)
+        record["absent"] = [r["ref"] for r in refs if not r.get("here")]
+        _sync_log.info("pull by %s: room %s", field, room_id)
+        return answer(record=record)
+    raise HTTPException(status_code=400, detail=(
+        f"a pull step is one of plan, stamps, bytes, corpus, room — not {step!r}"))
 
 
 class SyncRunOut(BaseModel):
@@ -8323,6 +8599,14 @@ class SyncRunOut(BaseModel):
     #: the files that went as references in transit (`mode=graph`)
     in_transit: List[str] = Field(default_factory=list)
     seconds: Dict[str, float] = Field(default_factory=dict)
+    #: set when the room is not on this node yet and there was nothing to send
+    push_skipped: str = ""
+    #: the second half (27 Dec 2026): what this node TOOK from the peer, with its
+    #: own outcome — `{reached, done, why, plan, taken, bytes_taken, failed,
+    #: withheld, stamps, corpus, room, seconds}`. Absent when this node takes
+    #: nothing from that peer (no ticket from it naming the room). A pull that
+    #: failed does not change `done`, which is the push's
+    pull: Optional[Dict[str, Any]] = None
 
 
 @v1.post("/rooms/{room_id}/sync", summary="Deliver this room to a peer now: bytes, corpus, graph",
@@ -8368,6 +8652,17 @@ def _sync_failed(report: Dict[str, Any], peer: str, *, how: str) -> None:
     """MICRO-DTC8 · a synchronisation that did not complete is a line in the
     log and an entry in the register: one per room, peer and reason."""
     failed = report.get("failed") or []
+    took = report.get("pull")
+    if took and not took.get("done"):
+        why_pull = str(took.get("why") or "not done")
+        _sync_log.warning(
+            "pull of %r from %s (%s) did not complete: %s", report.get("room_id"), peer, how,
+            why_pull, extra={"problem_kind": "sync",
+                             "problem_key": f"pull|{report.get('room_id')}|{peer}|"
+                                            f"{problems_module.shape(problems_module.scrub(why_pull))}",
+                             "problem_detail": {"room": report.get("room_id"), "peer": peer,
+                                                "failed": len(took.get("failed") or []),
+                                                "peer_reached": took.get("reached")}})
     if report.get("done") and not failed:
         return
     why = str(report.get("why") or (f"{len(failed)} item(s) failed" if failed else "not done"))
@@ -9221,11 +9516,17 @@ def node_export_people(body: ExportIn, request: Request) -> Dict[str, Any]:
     PROPOSED profile, whether this node attests ORCID verified the iD, groups.
     No password, no token. Signed with this node's key."""
     caller = _require_operator(request)
+    return _people_package(list(body.rooms), list(body.people), caller)
+
+
+def _people_package(room_ids: List[str], named: List[str], caller: Optional[str]) -> Dict[str, Any]:
+    """The signed people package of these rooms (plus whoever is named) — the
+    export's work, also what a twinning ticket carries (27 Dec 2026)."""
     acls = _all_acls()
     group_map = groups().all()
     wanted: set = set()
     team_ids: set = set()
-    for room_id in body.rooms:
+    for room_id in room_ids:
         acl = acls.get(room_id) or load_acl(room_id)
         if acl.owner:
             wanted.add(acl.owner)
@@ -9234,7 +9535,7 @@ def node_export_people(body: ExportIn, request: Request) -> Dict[str, Any]:
             team_ids.add(gid)
             if gid in group_map:
                 wanted |= set(group_map[gid].members)
-    for orcid in body.people:
+    for orcid in named:
         key = accredited_module.normalize(orcid)
         if key:
             wanted.add(key)
@@ -9253,13 +9554,19 @@ def node_export_people(body: ExportIn, request: Request) -> Dict[str, Any]:
                      "groups": sorted(g.id for g in group_map.values() if g.has(orcid))})
     teams = [group_map[g].as_dict() for g in sorted(team_ids) if g in group_map]
     package = transfer_module.build(sender=node_name() or "this-node", by=caller,
-                                    rooms=list(body.rooms), people=rows, groups=teams)
-    people_module.log_event("transfer.export", by=caller, rooms=list(body.rooms), people=len(rows))
+                                    rooms=list(room_ids), people=rows, groups=teams)
+    people_module.log_event("transfer.export", by=caller, rooms=list(room_ids), people=len(rows))
     return package
 
 
-def _transfer_view(package: Dict[str, Any]) -> PreviewOut:
-    ok, why, payload = transfer_module.check(package)
+def _transfer_view(package: Dict[str, Any], *, trusted_as: Optional[str] = None) -> PreviewOut:
+    """`trusted_as`: the package came inside a twinning ticket, and is checked
+    against the key this node now trusts under THAT name (the name its manager
+    keeps the institutional node by), not under the name the package says."""
+    if trusted_as:
+        ok, why, payload = transfer_module.opened_from(package, transfer_module.FORMAT, trusted_as)
+    else:
+        ok, why, payload = transfer_module.check(package)
     register = people_module.registry().all()
     rows = []
     for p in payload.get("people") or []:
@@ -9278,7 +9585,7 @@ def _transfer_view(package: Dict[str, Any]) -> PreviewOut:
     teams = [{"id": g.get("id"), "name": g.get("name"), "members": len(g.get("members") or []),
               "here": g.get("id") in here_groups} for g in payload.get("groups") or []]
     raw_key = str(package.get("public_key") or "")
-    return PreviewOut(trusted=ok, why=why, sender=str(payload.get("from") or ""),
+    return PreviewOut(trusted=ok, why=why, sender=(trusted_as or str(payload.get("from") or "")),
                       fingerprint=transfer_module.fingerprint(raw_key) if transfer_module.valid_public_key(raw_key) else "",
                       made_at=payload.get("made_at"), made_by=payload.get("made_by"),
                       rooms=list(payload.get("rooms") or []), people=rows, groups=teams)
@@ -9300,7 +9607,13 @@ def node_import_people(body: ImportIn, request: Request) -> ImportOut:
     password here without signing in with ORCID first. Passwords never travel:
     each person gets a new temporary one on this node."""
     caller = _require_operator(request)
-    view = _transfer_view(body.package)
+    return _import_people(body, caller)
+
+
+def _import_people(body: ImportIn, caller: Optional[str], *,
+                   trusted_as: Optional[str] = None) -> ImportOut:
+    """The import's work, also what accepting a twinning ticket does."""
+    view = _transfer_view(body.package, trusted_as=trusted_as)
     if not view.trusted:
         raise HTTPException(status_code=409, detail=view.why)
     include = set(accredited_module.normalize(o) for o in body.include) if body.include is not None else None
@@ -9361,6 +9674,377 @@ def node_import_people(body: ImportIn, request: Request) -> ImportOut:
                             added=len(out.added), updated=len(out.updated),
                             profiles=len(out.profiles_applied))
     return out
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# THE TWINNING TICKET — two nodes become a pair in one round (E.D., 27 Dec 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# The reasons are in `app/twinning.py`. The institutional node issues a signed
+# ticket for ONE field (trust, address, rooms, people, policies, a nonce, seven
+# days, the end of the campaign); the field accepts it in one gesture and gives
+# back a signed receipt; the institutional node takes the receipt, and from
+# then on the field is «seen». The field always calls (§4 C of the design): it
+# pushes through the four doors and takes through `POST /v1/sync/pull`.
+
+
+class TwinTicketIn(BaseModel):
+    #: the name this node gives the field (the ticket is for it alone)
+    field: str
+    #: the rooms assigned to the field: it sees these and no others
+    rooms: List[str]
+    #: the end of the campaign, YYYY-MM-DD: after it the twinning stops, and says so
+    campaign_ends: str
+    #: where the field answers — this node's address as the field reaches it.
+    #: Empty: `EM_TWINNING_URL`
+    url: str = ""
+    #: this node's root certificate in PEM, when it signs with its own
+    #: authority. Empty: the file named by `EM_TWINNING_CA_FILE`, or none
+    ca: str = ""
+    #: whoever else travels with the people of the rooms
+    people: List[str] = Field(default_factory=list)
+    #: the field's first policies — `{"enabled", "every", "window"}`, the same
+    #: words as `PUT /v1/admin/sync/auto` (policies 1, 3 and 4; the room rides
+    #: by hand is policy 2, always there). Absent: written switched off
+    policies: Optional[Dict[str, Any]] = None
+
+
+class TwinTicketOut(BaseModel):
+    field: str
+    #: the ticket itself: hand it over as a file (`.emtwin`), it carries no secret
+    ticket: Dict[str, Any]
+    #: THIS node's key fingerprint, in pairs: read it aloud to the field's
+    #: operator, who types what they heard when importing
+    fingerprint: str
+    fingerprint_spoken: str
+    expires_at: str
+    campaign_ends: str
+    rooms: List[str]
+    people: int = 0
+    state: str = "expected"
+
+
+def _clean_name(name: str, what: str) -> str:
+    name = str(name or "").strip()
+    if not name or any(c in name for c in "/\\ ") or len(name) > 120:
+        raise HTTPException(status_code=400, detail=f"{what} is one word (no spaces, no slash)")
+    return name
+
+
+def _policies(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    raw = dict(raw or {})
+    unknown = sorted(set(raw) - {"enabled", "every", "window"})
+    if unknown:
+        raise HTTPException(status_code=422, detail=(
+            f"the policies are enabled, every and window: not {', '.join(unknown)}"))
+    out: Dict[str, Any] = {"enabled": bool(raw.get("enabled")),
+                           "every": max(30, int(raw.get("every") or delivery_module.AUTO_EVERY))}
+    if raw.get("window"):
+        try:
+            w = delivery_module.read_window(raw["window"])
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"the window: {exc}") from None
+        out["window"] = {k: w[k] for k in ("from", "to", "tz", "outside")}
+    return out
+
+
+@v1.post("/admin/twinning/ticket", summary="Issue a twinning ticket for one field node (operators)",
+         response_model=TwinTicketOut, tags=["node"])
+async def twinning_ticket(body: TwinTicketIn, request: Request) -> TwinTicketOut:
+    """A signed ticket for ONE field node, valid seven days and used once: this
+    node's key and its fingerprint, the root certificate and the address the
+    field answers at, the rooms assigned, the people of those rooms (the same
+    signed package as `people-transfer/export`), the first policies, a nonce,
+    the expiry and the end of the campaign. **No password, ever**: each person
+    chooses theirs at the first sign-in in the field.
+
+    The answer carries the fingerprint in pairs: it is what is read aloud to the
+    other side, the moment trust passes between two people. Issuing again for
+    the same field replaces the ticket not yet used."""
+    caller = _require_operator(request)
+    field = _clean_name(body.field, "the field's name")
+    for room_id in body.rooms:
+        if await rooms().find(_one_segment(room_id)) is None:
+            raise HTTPException(status_code=404, detail=f"no room {room_id!r} on this node")
+    url = body.url or os.environ.get("EM_TWINNING_URL", "")
+    address = peers_module.valid_address(url)
+    if not address:
+        raise HTTPException(status_code=422, detail=(
+            "say where the field answers (`url`, or EM_TWINNING_URL): this node's address as "
+            "the field reaches it, an http(s) base with no query, e.g. https://em.example.org/em"))
+    ca = body.ca
+    if not ca.strip() and os.environ.get("EM_TWINNING_CA_FILE"):
+        try:
+            ca = pathlib.Path(os.environ["EM_TWINNING_CA_FILE"]).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise HTTPException(status_code=422, detail=(
+                f"EM_TWINNING_CA_FILE will not read: {exc}")) from None
+    if ca.strip() and not peers_module.valid_ca(ca):
+        raise HTTPException(status_code=422, detail=(
+            "the root certificate does not look like a PEM certificate, or ssl refuses it"))
+    policies = _policies(body.policies)
+    package = _people_package(list(body.rooms), list(body.people), caller)
+    try:
+        ticket = twinning_module.issue(
+            sender=node_name() or "this-node", field=field, url=address, ca=ca.strip(),
+            rooms=list(body.rooms), people=package, policies=policies,
+            campaign_ends=body.campaign_ends, by=caller)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    fp = transfer_module.fingerprint(transfer_module.public_b64())
+    people_module.log_event("twinning.ticket", by=caller, field=field, rooms=sorted(body.rooms),
+                            people=len(package.get("people") or []),
+                            campaign_ends=ticket["campaign_ends"])
+    return TwinTicketOut(field=field, ticket=ticket, fingerprint=fp,
+                     fingerprint_spoken=twinning_module.spoken(fp),
+                     expires_at=ticket["expires_at"], campaign_ends=ticket["campaign_ends"],
+                     rooms=list(ticket["rooms"]), people=len(package.get("people") or []))
+
+
+class TwinAcceptIn(BaseModel):
+    ticket: Dict[str, Any]
+    #: the fingerprint the institutional operator READ to you: the ticket enters
+    #: only if it is the ticket's — the explicit confirmation of the comparison
+    fingerprint: str = ""
+    #: the name this node will keep the institutional node by. Empty: the name
+    #: the ticket says it comes from
+    name: str = ""
+
+
+class TwinAcceptOut(BaseModel):
+    peer: str
+    #: the institutional node's fingerprint, as compared
+    fingerprint: str
+    rooms: List[str]
+    campaign_ends: str
+    people: ImportOut
+    policy: Dict[str, Any] = Field(default_factory=dict)
+    #: the signed receipt: carry it back to the institutional node
+    #: (`POST /v1/admin/twinning/receipt` there)
+    receipt: Dict[str, Any]
+    #: THIS node's fingerprint, for the other side to compare in its turn
+    receipt_fingerprint: str
+    notes: List[str] = Field(default_factory=list)
+
+
+@v1.post("/admin/twinning/accept", summary="Accept a twinning ticket: trust, address, people, policies (operators)",
+         response_model=TwinAcceptOut, tags=["node"],
+         responses={409: {"description": "the fingerprint is not the ticket's, the ticket was "
+                                         "already used, it expired, or the campaign ended"}})
+def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
+    """The field's one gesture: everything is checked first — the signature,
+    the fingerprint you compared, that the ticket was never used here, the
+    expiry, the end of the campaign — and only then written, together: the
+    trust, the address, the people, the policies. The ticket is consumed (a
+    second import answers 409 with when it was used), and the answer carries
+    the signed receipt to take back to the institutional node."""
+    caller = _require_operator(request)
+    raw_from = str((body.ticket or {}).get("from") or "")
+    name = _clean_name(body.name or raw_from, "the institutional node's name")
+    try:
+        payload, key = twinning_module.check_ticket(body.ticket, fingerprint=body.fingerprint,
+                                                    name=name)
+    except twinning_module.Refused as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    known = transfer_module.trusted().get(name)
+    if known and known.get("public_key") != key:
+        raise HTTPException(status_code=409, detail=(
+            f"this node already trusts «{name}» with another key "
+            f"({twinning_module.spoken(known.get('fingerprint') or '')}): nothing was written. "
+            "Give the institutional node another name here (`name`), or take the old trust "
+            "away first (DELETE /v1/admin/trusted-nodes/{name})"))
+    address = peers_module.valid_address(str(payload.get("url") or ""))
+    ca = str(payload.get("ca") or "")
+    if not address or (ca.strip() and not peers_module.valid_ca(ca)):
+        raise HTTPException(status_code=400, detail=(
+            "the ticket's address or root certificate does not read: nothing was written"))
+    # ── everything checked: the writes, together ──
+    transfer_module.trust(name, key, caller)
+    peers_module.remember(name, address, caller, ca=ca)
+    notes: List[str] = []
+    package = payload.get("people")
+    if isinstance(package, dict) and package.get("people") is not None:
+        people_out = _import_people(ImportIn(package=package), caller, trusted_as=name)
+    else:
+        people_out = ImportOut(notes=["the ticket carried no people"])
+    told = payload.get("policies") or {}
+    before = delivery_module.auto_policy()
+    from .rooms import now_iso
+    if before.get("enabled") and before.get("peer") and before["peer"] != name:
+        notes.append(f"the automatic delivery already goes to «{before['peer']}»: left as it is. "
+                     f"The ticket's policies were not applied (PUT /v1/admin/sync/auto)")
+        policy = before
+    else:
+        try:
+            policy = delivery_module.set_auto_policy(
+                enabled=bool(told.get("enabled")), peer=name, rooms=list(payload.get("rooms") or []),
+                every=int(told.get("every") or delivery_module.AUTO_EVERY), by=caller,
+                at=now_iso(), window=told.get("window") or None)
+        except ValueError as exc:
+            notes.append(f"the ticket's window does not read here ({exc}): written without it")
+            policy = delivery_module.set_auto_policy(
+                enabled=bool(told.get("enabled")), peer=name,
+                rooms=list(payload.get("rooms") or []),
+                every=int(told.get("every") or delivery_module.AUTO_EVERY), by=caller,
+                at=now_iso(), window=None)
+    twinning_module.record_accepted(name, payload, key, by=caller)
+    me = node_name() or "this-node"
+    receipt = twinning_module.receipt(sender=me, payload=payload)
+    people_module.log_event("twinning.accept", by=caller, peer=name,
+                            fingerprint=transfer_module.fingerprint(key),
+                            rooms=list(payload.get("rooms") or []),
+                            campaign_ends=payload.get("campaign_ends"))
+    notes.append("carry the receipt back to the institutional node "
+                 "(POST /v1/admin/twinning/receipt there): until then it knows this node as "
+                 "expected, not seen, and refuses what it sends")
+    if people_out.added or people_out.updated:
+        notes.append("passwords never travel: each person chooses theirs at the first sign-in "
+                     "here (POST /v1/admin/people/{orcid}/password, for whoever the "
+                     "institutional node attests)")
+    return TwinAcceptOut(peer=name, fingerprint=transfer_module.fingerprint(key),
+                     rooms=list(payload.get("rooms") or []),
+                     campaign_ends=str(payload.get("campaign_ends") or ""),
+                     people=people_out,
+                     policy={k: v for k, v in policy.items() if k in ("enabled", "peer", "rooms",
+                                                                      "every", "window")},
+                     receipt=receipt,
+                     receipt_fingerprint=twinning_module.spoken(
+                         transfer_module.fingerprint(transfer_module.public_b64())),
+                     notes=notes)
+
+
+class TwinReceiptIn(BaseModel):
+    receipt: Dict[str, Any]
+
+
+@v1.post("/admin/twinning/receipt", summary="Take a field node's receipt: from expected to seen (operators)",
+         tags=["node"])
+def twinning_receipt(body: TwinReceiptIn, request: Request) -> Dict[str, Any]:
+    """The receipt the field signed when it accepted the ticket. From here the
+    field is «seen»: its key is on this node's trust list under the name it
+    signs with, and its pushes and pulls are accepted until the end of the
+    campaign. The same receipt twice: nothing doubles. A receipt for the same
+    ticket signed with another key: 409 — the ticket was imported twice."""
+    caller = _require_operator(request)
+    try:
+        got = twinning_module.take_receipt(body.receipt, me=node_name() or "this-node", by=caller)
+    except twinning_module.Refused as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    if not got.get("already"):
+        people_module.log_event("twinning.seen", by=caller, field=got["field"],
+                                signs_as=got.get("signs_as"),
+                                fingerprint=got.get("field_fingerprint"))
+    view = twinning_module.view_issued(got["field"], got)
+    view["already"] = bool(got.get("already"))
+    view["field_fingerprint_spoken"] = twinning_module.spoken(got.get("field_fingerprint") or "")
+    return view
+
+
+@v1.get("/admin/twinning", summary="The field nodes this node twinned, and the nodes that twinned it (operators)",
+        tags=["node"])
+def twinning_list(request: Request) -> Dict[str, Any]:
+    """Two lists, because a node can be either side: the fields this node issued
+    tickets for (expected, seen, expired, ended), and the institutional nodes
+    whose ticket this node accepted (with the end of the campaign)."""
+    _require_operator(request)
+    return {"fields": [twinning_module.view_issued(n, e)
+                       for n, e in sorted(twinning_module.issued().items())],
+            "institutional": [{"peer": n, **(twinning_module.describe_peer(n) or {}),
+                               "issuer": e.get("issuer"),
+                               "issuer_fingerprint": e.get("issuer_fingerprint")}
+                              for n, e in sorted(twinning_module.accepted().items())]}
+
+
+@v1.get("/admin/twinning/fields/{field}/waiting", summary="What this node keeps for a field node (operators)",
+        tags=["node"])
+async def twinning_waiting_for(field: str, request: Request) -> Dict[str, Any]:
+    """Per room of the field's ticket: the files the field may take, those it
+    may not and why, those this node does not hold either. **Computed now, from
+    the rooms — not kept**: what the field already has is known only when it
+    calls (it takes the difference), because there is one place where the truth
+    is written and a list of «sent» would be a second one."""
+    _require_operator(request)
+    entry = twinning_module.issued().get(field)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"this node issued no ticket for «{field}»")
+    assigned = list(entry.get("rooms") or [])
+    out_rooms = []
+    for room_id in assigned:
+        room = await rooms().find(room_id)
+        if room is None:
+            out_rooms.append({"room": room_id, "why": "the room is no longer on this node"})
+            continue
+        rows = reconcile_module.inventory(_digests_in(room.document), ASSET_STORE.head)
+        counts = {"open": 0, "bytes_open": 0, "withheld": [], "missing": 0}
+        for r in rows:
+            if not r.get("here"):
+                counts["missing"] += 1
+                continue
+            state, why_not = await _pull_verdict(room_id, r["ref"], assigned)
+            if state == "open":
+                counts["open"] += 1
+                counts["bytes_open"] += int(r.get("size") or 0)
+            else:
+                counts["withheld"].append({"ref": r["ref"], "state": state, "why": why_not})
+        out_rooms.append({"room": room_id, "cited": len(rows), **counts})
+    return {**twinning_module.view_issued(field, entry), "rooms_waiting": out_rooms,
+            "note": ("what the field lacks of the open files is the difference it computes "
+                     "when it calls: nothing here records what was sent")}
+
+
+@v1.get("/admin/twinning/peers/{peer}/waiting", summary="What the institutional node keeps for this node, asked now (operators)",
+        tags=["node"])
+async def twinning_waiting_here(peer: str, request: Request) -> Dict[str, Any]:
+    """The field's side of the same list: for each room of the ticket, the plan
+    asked to the institutional node now, and what of it is not here yet. Moves
+    nothing."""
+    from starlette.concurrency import run_in_threadpool
+    _require_operator(request)
+    entry = twinning_module.accepted().get(peer)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"this node accepted no ticket from «{peer}»")
+    transport = peers_module.Transport(peer, sender=node_name())
+    out = []
+    for room_id in entry.get("rooms") or []:
+        plan, why = await run_in_threadpool(transport.pull, "plan", room_id)
+        if why:
+            out.append({"room": room_id, "reached": False, "why": why})
+            if "ended" in why or "did not answer" in why:
+                break
+            continue
+        files = plan.get("files") or []
+        todo = [f for f in files if f.get("state") == "open" and ASSET_STORE.head(f["ref"]) is None]
+        out.append({"room": room_id, "reached": True, "cited": len(files),
+                    "to_take": len(todo), "bytes_to_take": sum(int(f.get("size") or 0) for f in todo),
+                    "withheld": [{"ref": f["ref"], "why": f.get("why") or ""}
+                                 for f in files if f.get("state") == "withheld"],
+                    "missing_there": sum(1 for f in files if f.get("state") == "missing"),
+                    "room_here": (await rooms().find(room_id)) is not None})
+    return {"peer": peer, **(twinning_module.describe_peer(peer) or {}), "rooms_waiting": out}
+
+
+@v1.post("/admin/twinning/peers/{peer}/round", summary="Push and take every room of the ticket now (operators)",
+         tags=["node"])
+async def twinning_round(peer: str, request: Request,
+                         mode: Literal["all", "graph"] = Query("all")) -> Dict[str, Any]:
+    """The round the automatic delivery would make, now and by hand: for each
+    room of the ticket, push what this node has, then take what the
+    institutional node keeps for it. Each room's report says both halves."""
+    _require_operator(request)
+    entry = twinning_module.accepted().get(peer)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"this node accepted no ticket from «{peer}»")
+    reports = []
+    for room_id in entry.get("rooms") or []:
+        try:
+            report = await _drive_room(room_id, peer, mode)
+        except HTTPException as exc:
+            report = {"room_id": room_id, "why": str(exc.detail)}
+        _sync_failed(report, peer, how="twinning round")
+        reports.append(report)
+        if not report.get("peer_reached", True) and report.get("why") and not report.get("pull"):
+            break
+    return {"peer": peer, "rooms": reports}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -9641,6 +10325,7 @@ def sync_people(body: Dict[str, Any]) -> Dict[str, Any]:
     good, why, payload = transfer_module.opened(body, transfer_module.RECONCILE)
     if not good:
         raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
     sender = str(payload.get("from") or "")
     rows = list(payload.get("people") or [])
     if len(rows) > MAX_RECONCILE:

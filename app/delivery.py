@@ -124,6 +124,30 @@ finestra, perché un operatore deve vedere che cosa succederà senza aspettare.
 crea derivati dentro una stanza; resta l'ordine dal file più piccolo al più
 grande, che non è un gancio ma un `sorted`. Non c'è niente da spegnere.
 
+## IL RITIRO: IL CAMPO CHIAMA, E NELLA STESSA CHIAMATA SI PORTA A CASA
+
+E.D., 27 dicembre 2026 (MICRO «il biglietto e il ritiro»). Le quattro porte di
+sopra sono di spinta: chi ha i dati chiama. In cantiere il campo non ha
+indirizzo né nome risolvibile, quindi l'istituzionale non lo può chiamare, e
+la famiglia `to_ask` («ce l'ha lui e non io») restava da guardare. Adesso
+`drive(..., sink=…)` ha un secondo tempo: **dopo aver spinto, ritira** (`pull`),
+dalla porta `POST /v1/sync/pull` dell'altro, nello stesso ordine — timbri, byte,
+corpus, stanza — e con le stesse regole: un byte che non arriva ferma il corpus
+e la stanza; la differenza si ricalcola a ogni giro, quindi rilanciare riparte
+da quello che manca e non raddoppia niente.
+
+**Chi può avere che cosa lo decide l'istituzionale**: la porta di là risponde
+solo per le stanze del biglietto di quel campo, e per ogni file dice se è
+`open` (lo si può prendere) o `withheld` con la ragione; il campo non insiste.
+Il resoconto del ritiro è un capitolo a sé (`report["pull"]`): quanti file presi,
+quanti byte, quanto tempo — e **un ritiro che fallisce non tocca l'esito della
+spinta** (`done` resta quello della spinta).
+
+Le risposte del ritiro sono buste firmate (`PULLED`), aperte con la chiave
+fidata sotto il nome del pari CHIAMATO (`transfer.opened_from`): portano il
+grafo e i diritti che il campo scriverà, e la radice TLS protegge il canale ma
+non dice chi ha scritto il contenuto. I byte no: si verificano col digest.
+
 ## LA PORTA È LA FIRMA
 
 Le tre porte di consegna stanno su `v1_public` accanto a `/v1/sync/ask`, per
@@ -157,6 +181,11 @@ from . import reconcile
 BYTES = "stratigraph-sync-bytes"
 CORPUS = "stratigraph-sync-corpus"
 ROOM = "stratigraph-sync-room"
+
+#: Il ritiro (E.D., 27 dic 2026): la domanda del campo e la risposta firmata
+#: dell'istituzionale. Due parole, perché la risposta non apra la domanda.
+PULL = "stratigraph-sync-pull"
+PULLED = "stratigraph-sync-pulled"
 
 #: Quanti timbri in una busta. I timbri veri pesano qualche kilobyte; cento
 #: tengono una busta sotto il mezzo megabyte anche in base64, e una linea che
@@ -494,8 +523,9 @@ def _ask(transport: Any, refs: List[str]) -> Tuple[Dict[str, bool], List[str], s
 
 
 def drive(source: Any, transport: Any, *, room_id: str, mode: str = "all",
-          clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
-    """Una stanza consegnata a un pari. Restituisce il resoconto, misurato.
+          clock: Callable[[], float] = time.monotonic,
+          sink: Any = None) -> Dict[str, Any]:
+    """Una stanza consegnata a un pari, e poi — con `sink` — ritirata da lui.
 
     Si ferma al primo gradino che non riesce, e lo dice: se un file non passa,
     il corpus e la stanza non partono, perché la stanza citerebbe un byte che
@@ -503,7 +533,23 @@ def drive(source: Any, transport: Any, *, room_id: str, mode: str = "all",
 
     `mode="graph"` (politica 4) salta i byte: i file che il pari non ha
     partono come riferimenti in viaggio, con la loro casa di qui.
+
+    `sink` (il ritiro, 27 dic 2026): dopo la spinta, quello che il pari tiene
+    per questo nodo arriva in `report["pull"]`, con il suo esito. `source`
+    None: la stanza qui non c'è ancora, e c'è solo da prendere.
     """
+    report = _push(source, transport, room_id=room_id, mode=mode, clock=clock)
+    if sink is not None:
+        if report.get("peer_reached") or source is None:
+            report["pull"] = pull(sink, transport, room_id=room_id, mode=mode, clock=clock)
+        else:
+            report["pull"] = {"reached": False, "done": False,
+                              "why": "not tried: the peer did not answer the push"}
+    return report
+
+
+def _push(source: Any, transport: Any, *, room_id: str, mode: str,
+          clock: Callable[[], float]) -> Dict[str, Any]:
     if mode not in MODES:
         raise ValueError(f"mode is one of {', '.join(MODES)}, not {mode!r}")
     t0 = clock()
@@ -512,6 +558,13 @@ def drive(source: Any, transport: Any, *, room_id: str, mode: str = "all",
         "plan_before": {}, "sent": [], "already_there": [], "failed": [],
         "bytes_sent": 0, "stamps": {}, "corpus": {}, "room": {}, "plan_after": {},
         "nowhere": [], "in_transit": [], "seconds": {}, "done": False}
+    if source is None:
+        # the room is not on this node yet (it comes with the ticket): nothing
+        # to send, and that is not a failure of the push
+        report["done"] = True
+        report["push_skipped"] = "the room is not on this node yet: nothing to send, only to take"
+        report["seconds"]["total"] = 0.0
+        return report
 
     rows = source.inventory()
     theirs, awaited, why = _ask(transport, [r["ref"] for r in rows])
@@ -620,6 +673,144 @@ def _after(report: Dict[str, Any], source: Any, transport: Any,
         report["plan_after"]["to_send_refs"] = list(four["to_send"])
     report["seconds"]["total"] = round(clock() - t0, 3)
     return report
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# IL RITIRO — chi chiama si porta a casa (E.D., 27 dic 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# Il POZZO (`sink`) è questo nodo visto da chi ritira: `has(ref)`,
+# `put(ref, data, media_type)`, `stamps_held(refs)` → `(coppie tenute, parole
+# tenute)`, `take_stamps(records, words)`, `take_corpus(section)`,
+# `take_room(record, excused, in_transit)` → `(resoconto, perché_no)`.
+# Il TRASPORTO aggiunge `pull(step, room, **campi)` → `(risposta, perché_no)` e
+# `pull_bytes(room, ref, size)` → `(byte | None, perché_no)`.
+
+def pull(sink: Any, transport: Any, *, room_id: str, mode: str = "all",
+         clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
+    """Quello che il pari tiene per questo nodo, portato a casa. Il resoconto.
+
+    Timbri, byte (dal più leggero), corpus, stanza — l'ordine della spinta, e
+    la stessa regola: un file che non arriva ferma il corpus e la stanza.
+    `mode="graph"`: niente byte, e i file che mancano qui arrivano come
+    riferimenti in viaggio con la casa di là. Nessun registro: rilanciato,
+    chiede di nuovo il piano e prende solo la differenza."""
+    t0 = clock()
+    out: Dict[str, Any] = {
+        "reached": False, "done": False, "why": "", "plan": {}, "taken": [],
+        "bytes_taken": 0, "already_here": [], "failed": [], "withheld": [],
+        "missing_there": [], "in_transit": [], "stamps": {}, "corpus": {}, "room": {},
+        "seconds": {}}
+    if getattr(transport, "pull", None) is None:
+        out["why"] = "this transport cannot take from the peer"
+        return out
+
+    def _end(why: str = "") -> Dict[str, Any]:
+        out["why"] = why
+        out["seconds"]["total"] = round(clock() - t0, 3)
+        return out
+
+    plan, why = transport.pull("plan", room_id)
+    out["seconds"]["plan"] = round(clock() - t0, 3)
+    if why:
+        return _end(why)
+    out["reached"] = True
+    files = [f for f in plan.get("files") or [] if isinstance(f, dict) and f.get("ref")]
+    open_ = [f for f in files if f.get("state") == "open"]
+    out["withheld"] = [{"ref": f["ref"], "why": str(f.get("why") or "")}
+                       for f in files if f.get("state") == "withheld"]
+    out["missing_there"] = [f["ref"] for f in files if f.get("state") == "missing"]
+    todo = [f for f in open_ if not sink.has(f["ref"])]
+    out["already_here"] = [f["ref"] for f in open_ if sink.has(f["ref"])]
+    out["plan"] = {"cited": len(files), "open": len(open_), "withheld": len(out["withheld"]),
+                   "missing_there": len(out["missing_there"]), "to_take": len(todo),
+                   "bytes_to_take": sum(int(f.get("size") or 0) for f in todo)}
+
+    # ── 0 · i timbri ─────────────────────────────────────────────────────────
+    t = clock()
+    refs = [f["ref"] for f in open_]
+    stamps = {"taken": 0, "words_taken": 0, "created": 0}
+    out["stamps"] = stamps
+    if refs:
+        for _ in range(1000):            # a page at a time, until nothing is left
+            held, words = sink.stamps_held(refs)
+            got, why = transport.pull("stamps", room_id, refs=refs, held=held, words=words)
+            if why:
+                out["seconds"]["stamps"] = round(clock() - t, 3)
+                return _end(f"the stamps were not taken: {why}")
+            records, told = got.get("stamps") or [], got.get("words") or {}
+            if not records and not told:
+                break
+            done = sink.take_stamps(records, told)
+            stamps["taken"] += len(records)
+            stamps["words_taken"] += sum(len(v) for v in told.values() if isinstance(v, list))
+            stamps["created"] += int((done or {}).get("created") or 0)
+            moved = sum(int((done or {}).get(k) or 0)
+                        for k in ("created", "deposits_added", "words_added"))
+            if not got.get("more") or not moved:
+                break                    # nothing new came in: asking again would loop
+    out["seconds"]["stamps"] = round(clock() - t, 3)
+
+    # ── 1 · i byte, dal più leggero ──────────────────────────────────────────
+    t = clock()
+    if mode != "graph":
+        for f in sorted(todo, key=lambda f: (int(f.get("size") or 0), f["ref"])):
+            ref = f["ref"]
+            data, why = transport.pull_bytes(room_id, ref, int(f.get("size") or 0))
+            if why or data is None:
+                out["failed"].append({"ref": ref, "why": why or "no bytes came"})
+                continue
+            import hashlib
+            if "sha256:" + hashlib.sha256(data).hexdigest() != ref:
+                out["failed"].append({"ref": ref, "why": (
+                    f"the {len(data)} bytes that came are not {ref}: not kept")})
+                continue
+            sink.put(ref, data, str(f.get("media_type") or ""))
+            out["taken"].append(ref)
+            out["bytes_taken"] += len(data)
+    else:
+        out["in_transit"] = [f["ref"] for f in todo]
+    out["seconds"]["bytes"] = round(clock() - t, 3)
+    if out["failed"]:
+        return _end(f"{len(out['failed'])} file(s) did not come: the corpus and the room were "
+                    "NOT taken, because the room would cite bytes that are not here. Run it "
+                    "again: it resumes from the difference")
+
+    # ── 2 · il corpus ────────────────────────────────────────────────────────
+    t = clock()
+    if refs:
+        got, why = transport.pull("corpus", room_id, refs=refs)
+        if why:
+            out["seconds"]["corpus"] = round(clock() - t, 3)
+            return _end(f"the corpus section was not taken: {why}")
+        section = got.get("section")
+        if isinstance(section, dict) and section.get("nodes"):
+            out["corpus"] = {"nodes": len(section["nodes"]),
+                             "report": sink.take_corpus(section) or {}}
+        else:
+            out["corpus"] = {"nodes": 0}
+    else:
+        out["corpus"] = {"nodes": 0}
+    out["seconds"]["corpus"] = round(clock() - t, 3)
+
+    # ── 3 · la stanza ────────────────────────────────────────────────────────
+    t = clock()
+    got, why = transport.pull("room", room_id)
+    if why:
+        out["seconds"]["room"] = round(clock() - t, 3)
+        return _end(f"the room was not taken: {why}")
+    record = got.get("record") or {}
+    excused = [w["ref"] for w in out["withheld"]] + list(out["missing_there"])
+    travelling = [{"ref": f["ref"], "home": f.get("home") or room_id,
+                   "size": f.get("size") or None, "media_type": f.get("media_type") or ""}
+                  for f in todo] if mode == "graph" else []
+    room, why = sink.take_room(record, excused, travelling)
+    out["seconds"]["room"] = round(clock() - t, 3)
+    if why:
+        return _end(f"the room that came was not written here: {why}")
+    out["room"] = room or {}
+    out["done"] = True
+    return _end("")
 
 
 def in_transit(four: Dict[str, List[str]], awaited_there: Iterable[str],

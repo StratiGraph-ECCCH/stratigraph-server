@@ -6,6 +6,41 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il biglietto di gemellaggio e il ritiro** (E.D., 27 dic 2026; MICRO del 29 dic).
+  - *Il biglietto*: `POST /v1/admin/twinning/ticket` (istituzionale) emette per
+    UN campo una busta firmata `em-twinning-ticket` — chiave e impronta, CA
+    radice e URL a cui si risponde (`EM_TWINNING_URL`, `EM_TWINNING_CA_FILE`),
+    stanze assegnate, il pacchetto delle persone di quelle stanze, le
+    politiche iniziali, un nonce, la scadenza a sette giorni e la fine della
+    campagna; nessuna password. La risposta porta l'impronta in gruppi di due
+    cifre, da leggere a voce.
+  - *L'accettazione*: `POST /v1/admin/twinning/accept` (campo) verifica firma,
+    impronta dichiarata da chi importa, uso, scadenza e fine campagna, poi
+    scrive in un gesto fiducia, pari, persone e politiche; il biglietto si
+    consuma (il secondo import: 409 con quando) e la risposta porta la
+    ricevuta firmata. `POST /v1/admin/twinning/receipt` (istituzionale) la
+    prende: il campo da «atteso» diventa «visto» e la sua chiave entra nella
+    lista di fiducia col nome con cui firma. `GET /v1/admin/twinning` mostra
+    i due lati.
+  - *Il ritiro*: la porta firmata `POST /v1/sync/pull` (passi `plan`,
+    `stamps`, `bytes`, `corpus`, `room`) dà a un campo gemellato solo le
+    stanze del suo biglietto e, in esse, ciò che l'istituzionale concede
+    (`open` / `withheld` con la ragione: riparazione, cestino, embargo di una
+    stanza fuori dal biglietto, casa altrove). `delivery.drive` prende un
+    secondo tempo: dopo la spinta ritira, e il resoconto lo dice a parte
+    (`pull`: presi, byte, tempi); un ritiro fallito non tocca `done`. Una
+    stanza non ancora sul campo si prende soltanto (`push_skipped`).
+    `GET /v1/admin/twinning/fields/{field}/waiting` e
+    `…/peers/{peer}/waiting` dicono che cosa aspetta, calcolato al momento;
+    `POST /v1/admin/twinning/peers/{peer}/round` fa il giro a mano.
+  - *La fine della campagna*: dal giorno dopo, il gemellaggio smette e lo
+    dice — nel piano, nella consegna, nel ritiro, in `GET /v1/admin/peers`
+    (`twinning.ended`) e alle porte firmate dell'istituzionale (403 con la
+    frase).
+  - *La cifratura del disco del campo* è una raccomandazione di esercizio,
+    scritta in `docs/NODE-ADMIN-API.md` per Mac e Pi: revocare le chiavi non
+    richiama i byte già scritti.
+
 - **Le persone del nodo da campo: verificate, non verificate, riconciliate**
   (E.D., 26 dic 2026; MICRO del 28 dic).
   - *La regola della password offline* è una sola, nell'API e in

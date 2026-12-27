@@ -438,6 +438,127 @@ history keep the original attributor (the merge keeps it, a pinned version is
 its bytes); `GET /v1/people` tells whoever shows the signature who it belongs
 to. A second, different correction of the same iD is a `409`.
 
+## Twinning a field node with a ticket (E.D., 27 Dec 2026)
+
+Before this, twinning two nodes was four gestures by hand on two machines: the
+trust, the address, the people package, the policy. Now it is a **ticket** and
+a **receipt**, and the field always calls (the institutional node never needs
+to reach it).
+
+**1 · At the institutional node** — `POST /v1/admin/twinning/ticket`:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"field": "pi-campo", "rooms": ["scavo-2027"], "campaign_ends": "2027-03-31",
+       "url": "https://em.cnr.example/em",
+       "policies": {"enabled": true, "every": 300,
+                    "window": {"from": "22:00", "to": "06:00", "tz": "Europe/Rome", "outside": "graph"}}}' \
+  $NODE/v1/admin/twinning/ticket > risposta.json
+jq .ticket risposta.json > pi-campo.emtwin
+jq -r .fingerprint_spoken risposta.json      # read this aloud to the field
+```
+
+The ticket is a signed envelope (`em-twinning-ticket`) for that field alone:
+this node's key, the root certificate (`ca`, or the file named by
+`EM_TWINNING_CA_FILE`) and the address the field answers at (`url`, or
+`EM_TWINNING_URL`), the rooms assigned, the people of those rooms (the same
+signed package as `people-transfer/export`), the first policies (the words of
+`PUT /v1/admin/sync/auto`: `enabled`, `every`, `window`), a nonce, **an expiry
+seven days away**, and **the end of the campaign**. **No password, ever**: each
+person chooses theirs at the first sign-in in the field. The answer carries
+`fingerprint` and `fingerprint_spoken` (`26 47 b4 5f …`): the two operators
+compare it by voice — the moment trust passes between two people. Issuing again
+for the same field replaces the ticket not yet used. A campaign already over is
+a `422`.
+
+**2 · At the field** — `POST /v1/admin/twinning/accept` with the ticket and the
+fingerprint you were read:
+
+```bash
+jq -n --slurpfile t pi-campo.emtwin --arg fp "26 47 b4 5f c3 49 7e 96 fc 08 4a 04" \
+  '{ticket: $t[0], fingerprint: $fp}' |
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d @- $FIELD/v1/admin/twinning/accept > accettato.json
+jq .receipt accettato.json > pi-campo.receipt
+```
+
+Everything is checked first — the signature, **the fingerprint** (missing: `400`
+with the ticket's, to compare; different: `409`, nothing written), that the
+ticket was never used here, the expiry, the end of the campaign — and only then
+written, together: the trust (under `name`, by default the name the ticket
+comes from), the address and the root certificate, the people (attested by
+that name: they can be given a field password), the policy (peer and rooms of
+the ticket; left alone, with a note, when the automatic delivery already goes
+to another peer). **The ticket is consumed**: a second import answers `409`
+«this ticket was already used here on …». Expired: `409` «the ticket expired 1
+day(s) ago (…): a ticket is valid 7 days … Ask the institutional node for a new
+one». A name this node already trusts with another key is a `409`. The answer
+carries `receipt`, signed with the field's key, and `receipt_fingerprint`.
+
+**3 · Back at the institutional node** — `POST /v1/admin/twinning/receipt`
+with `{"receipt": …}`: the field goes from **expected** to **seen**, and its key
+enters the trust list under the name it signs with (`signs_as`, its own node
+name, which need not be the ticket's). Until then the field's calls are refused
+(it is not trusted). The same receipt twice: `"already": true`. A receipt for
+the same ticket signed by another key: `409` («the same ticket imported on two
+nodes»).
+
+**Looking** — `GET /v1/admin/twinning` lists both sides: `fields` (the tickets
+this node issued: `expected`, `seen`, `expired` with the sentence, `ended`) and
+`institutional` (the tickets this node accepted). At the institutional node,
+`GET /v1/admin/twinning/fields/{field}/waiting` says per room what the field may
+take (`open`, `bytes_open`), what it may not and why (`withheld`), what is
+missing here too — computed now from the rooms, never kept: what the field
+already holds is known only when it calls. At the field,
+`GET /v1/admin/twinning/peers/{peer}/waiting` asks the institutional node's plan
+now and says per room `to_take`, `bytes_to_take`, `withheld`, `room_here`.
+
+**The round** — `POST /v1/admin/twinning/peers/{peer}/round[?mode=graph]` at the
+field does now what the automatic delivery does at each round: for each room of
+the ticket, push what is here, then take what waits (`docs/REST-API.md`, «The
+pull»). A room not yet here is only taken (`push_skipped`). Each room's report
+has the push's outcome (`done`, `sent`, …) and the pull's (`pull.done`,
+`pull.taken`, `pull.bytes_taken`, `pull.seconds`), separate.
+
+**The end of the campaign** — on the day after `campaign_ends` (UTC) the twinning
+stops **and says so**: at the field, the plan (`GET …/sync-plan`), the delivery,
+the reconciliation and the pull answer «the twinning with «cnr» ended on
+2027-03-31 …»; `GET /v1/admin/peers` shows `twinning: {"ended": true, "why":
+…}`; at the institutional node every signed door (`/v1/sync/ask`, `bytes`,
+`corpus`, `room`, `people`, `pull`) refuses that field with `403` and the same
+kind of sentence, and the field's state is `ended`. What is on the field stays
+there. A new campaign is a new ticket. A node trusted by hand, without a
+ticket, has no such date — and takes nothing: the pull door answers only for the
+rooms of a ticket.
+
+**Two institutional nodes for one field** is not built and not prevented: a
+second ticket from a second node is accepted like the first, under its own name.
+
+### The field's disk: encryption is an operating recommendation
+
+Revoking a field node (`DELETE /v1/admin/trusted-nodes/{name}` at the
+institutional node, or letting the campaign end) stops it from being accepted
+**from then on**. **It does not call back the bytes already written on the
+field's disk**: a stolen field node carries whatever it took. The only answer
+to theft is that the disk be encrypted, and that is not StratiGraph's code —
+it is how the machine is set up (E.D., 27 Dec 2026):
+
+* **Mac** — System Settings → Privacy & Security → **FileVault** on (or
+  `sudo fdesetup enable`); keep the recovery key away from the machine. With
+  FileVault on, the data volume (Docker's disk image included) is encrypted at
+  rest.
+* **Raspberry Pi** — the SD card or SSD is not encrypted by default. Put the
+  node's data (the Docker volumes, `EM_PEOPLE_DIR`, the asset store) on a
+  **LUKS** partition: `sudo apt install cryptsetup`, `sudo cryptsetup luksFormat
+  /dev/sdX2`, `sudo cryptsetup open /dev/sdX2 emdata`, `mkfs.ext4
+  /dev/mapper/emdata`, mount it where the stack keeps its volumes, and unlock it
+  at boot (a passphrase typed by the person in charge, or a key on a USB stick
+  that does not travel with the Pi). Without the passphrase the card is noise.
+
+Whoever runs a field node says in the campaign's documents whether its disk is
+encrypted: revoking the keys is a promise about the future, encryption is the
+only one about the past.
+
 ## A node has a trash
 
 Nothing the console removes goes away at once. A room or a file goes into the
