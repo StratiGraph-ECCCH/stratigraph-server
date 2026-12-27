@@ -2428,7 +2428,7 @@ async def withdraw_asset(room_id: str, ref: str, request: Request
         return AssetWithdrawn(ref=ref, withdrawn=False, uploaded_by=mandata_da)
 
     chi_nomina = _who_mentions(ref)
-    if chi_nomina["rooms"] or chi_nomina["corpus"]:
+    if _is_named(chi_nomina):
         dove = ", ".join(chi_nomina["rooms"]) or "—"
         raise HTTPException(
             status_code=409,
@@ -2436,6 +2436,7 @@ async def withdraw_asset(room_id: str, ref: str, request: Request
                     f"Rooms: {dove}"
                     + (". And the resident corpus documents them"
                        if chi_nomina["corpus"] else "")
+                    + _protected_clause(chi_nomina)
                     + ". A photograph is named by its content, so withdrawing it "
                       "here would take it from every record that points at it: "
                       "detach it there first — that is a change to a graph, "
@@ -6406,13 +6407,22 @@ async def empty_due_trash(now=None) -> Dict[str, List[str]]:
         except Exception as exc:  # noqa: BLE001
             done["errors"].append(f"room {descriptor.room_id}: {exc}")
     homes = asset_homes.ASSET_HOMES
-    for key, mark in homes.trashed().items():
-        if not trash_module.due(mark.get("trashed_at"), now):
-            continue
+    due_now = {k: m for k, m in homes.trashed().items()
+               if trash_module.due(m.get("trashed_at"), now)}
+    # the rooms' histories asked ONCE for every file due (MICRO-LF2): one
+    # question to the documents' table, not one per file; unread → each file
+    # asks again on its own, and fails closed there
+    from . import pinned as _pinned
+    try:
+        history = _pinned.history_citations(
+            snapshot_store(), [f"sha256:{k}" for k in due_now]) if due_now else {}
+    except Exception:  # noqa: BLE001
+        history = None
+    for key, mark in due_now.items():
         ref = f"sha256:{key}"
         try:
-            who = _who_mentions(ref)
-            if who["rooms"] or who["corpus"]:
+            who = _who_mentions(ref, history=history)
+            if _is_named(who):
                 # nel frattempo qualcuno lo cita di nuovo: torna fuori
                 homes.untrash(ref)
                 continue
@@ -9478,7 +9488,7 @@ async def forget_asset(ref: str, request: Request,
                             detail=f"not an asset reference: {ref!r} "
                                    f"(expected 'sha256:<hex>')")
     who = _who_mentions(ref)
-    if who["rooms"] or who["corpus"]:
+    if _is_named(who):
         where = ", ".join(who["rooms"]) or "—"
         raise HTTPException(
             status_code=409,
@@ -9486,6 +9496,7 @@ async def forget_asset(ref: str, request: Request,
                     f"Rooms: {where}"
                     + (". And the resident corpus documents them"
                        if who["corpus"] else "")
+                    + _protected_clause(who)
                     + ". An asset is addressed by its content, so removing it "
                       "here would take it from every record that points at it. "
                       "Detach it where it is used — that is a change to a graph, "
@@ -9605,11 +9616,24 @@ async def list_orphan_assets(
     wanted = (kind or "").strip().lower().rstrip("/")
     out: List[OrphanAsset] = []
     in_trash = asset_homes.ASSET_HOMES.trashed()
+    # MICRO-LF2 · a file a pinned version cites, or a revision of the last
+    # 90 days, is not an orphan: it could not be deleted. Asked once.
+    from . import pinned as _pinned
+    asked = [f"sha256:{k}" for k in marks]
+    try:
+        protected = set(_pinned.pins().citing(asked))
+        protected |= set(_pinned.history_citations(snapshot_store(), asked))
+    except Exception:  # noqa: BLE001 — fail closed, as the corpus above
+        raise HTTPException(
+            status_code=503,
+            detail="the pinned versions or the rooms' histories will not read, and "
+                   "an asset they might protect cannot be called an orphan: ask "
+                   "again later") from None
     for key, mark in marks.items():
         ref = f"sha256:{key}"
         if key in in_trash:               # nel cestino: sta nell'elenco del cestino
             continue
-        if ref in cited or ref in corpus:
+        if ref in cited or ref in corpus or ref in protected:
             continue
         if any(_room_is_there(r, known)
                for r in asset_homes.ASSET_HOMES.rooms_of(key)):
@@ -9750,7 +9774,8 @@ def _room_ids() -> set:
     return ids
 
 
-def _who_mentions(ref: str) -> Dict[str, Any]:
+def _who_mentions(ref: str, *, history: Optional[Dict[str, Any]] = None
+                  ) -> Dict[str, Any]:
     """WHO still points at these bytes — every room, and the resident corpus.
 
     ════════════════════════════════════════════════════════════════════════════
@@ -9785,7 +9810,53 @@ def _who_mentions(ref: str) -> Dict[str, Any]:
         # FAIL CLOSED, like every other reader of this register: «I cannot read
         # the documentation» must not be allowed to answer «nobody is using it».
         in_corpus = True
-    return {"rooms": citing, "corpus": in_corpus}
+    out = {"rooms": citing, "corpus": in_corpus}
+    out.update(_who_protects(ref, history=history))
+    return out
+
+
+def _who_protects(ref: str, *, history: Optional[Dict[str, Any]] = None
+                  ) -> Dict[str, Any]:
+    """MICRO-LF2, point 2 · until 27 Dec 2026 the trash asked only the CURRENT
+    revision of every room. Now also: every pinned version (always), and the
+    automatic revisions written in the last `EM_REVISION_PROTECT_DAYS` days
+    (90). `history` is the answer of `pinned.history_citations` when the
+    caller asked once for many files (the sweep). Fail closed: a register
+    that will not read protects (`pins_unread`, `history_unread`)."""
+    from . import pinned
+    key = str(ref).lower()
+    out: Dict[str, Any] = {"pins": [], "revisions": [],
+                           "pins_unread": False, "history_unread": False}
+    try:
+        out["pins"] = pinned.pins().citing([key]).get(key, [])
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("stratigraph.pins").warning(
+            "the pinned versions do not read (%s): the file stays protected",
+            type(exc).__name__)
+        out["pins_unread"] = True
+    try:
+        found = (history if history is not None
+                 else pinned.history_citations(snapshot_store(), [key]))
+        out["revisions"] = list(found.get(key, []))
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("stratigraph.pins").warning(
+            "the rooms' histories do not read (%s): the file stays protected",
+            type(exc).__name__)
+        out["history_unread"] = True
+    return out
+
+
+def _is_named(who: Dict[str, Any]) -> bool:
+    """Whether anything still names or protects these bytes."""
+    return bool(who.get("rooms") or who.get("corpus") or who.get("pins")
+                or who.get("revisions") or who.get("pins_unread")
+                or who.get("history_unread"))
+
+
+def _protected_clause(who: Dict[str, Any]) -> str:
+    from . import pinned
+    said = pinned.protection_sentence(who)
+    return (f". Protected by {said}" if said else "")
 
 
 def _digests_in(document: Optional[Dict[str, Any]]) -> set:

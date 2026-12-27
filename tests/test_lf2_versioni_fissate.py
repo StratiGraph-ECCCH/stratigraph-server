@@ -220,3 +220,149 @@ def test_postgres_tiene_le_versioni(documents_dsn):
         assert store.list(room) == []
     finally:
         pool.close()
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# punto 2 · i file protetti
+# ══════════════════════════════════════════════════════════════════════════
+
+def _drop_plain(stanza):
+    """La stanza smette di citare il file libero: solo la versione fissata lo
+    nomina ancora."""
+    doc = json.loads(json.dumps(stanza["store"].get("scavo")))
+    doc["graphs"]["scavo"]["nodes"] = [
+        n for n in doc["graphs"]["scavo"]["nodes"] if n["id"] != "libero"]
+    stanza["store"].put("scavo", doc)
+    stanza["registry"].forget("scavo")
+
+
+def test_una_versione_fissata_protegge_dal_ritiro_e_dice_quale(client, stanza, be):
+    be(CARLA)
+    pin = _pin(client).json()
+    _drop_plain(stanza)
+    be(ANNA)
+    refused = client.delete(f"/v1/rooms/scavo/asset/{stanza['plain']}", headers=HEAD)
+    assert refused.status_code == 409, refused.text
+    detail = refused.json()["detail"]
+    assert "Consegna di dicembre" in detail and pin["id"] in detail
+
+
+def test_una_versione_fissata_protegge_dall_operatore_anche_in_blocco(client, stanza, be):
+    be(CARLA)
+    pin = _pin(client).json()
+    _drop_plain(stanza)
+    be(OPERA)
+    for bulk in ("false", "true"):
+        refused = client.delete(f"/v1/admin/assets/{stanza['plain']}?bulk={bulk}",
+                                headers=HEAD)
+        assert refused.status_code == 409
+        assert "Consegna di dicembre" in refused.json()["detail"]
+    be(DARIO)
+    client.delete(f"/v1/rooms/scavo/versions/{pin['id']}", headers=HEAD)
+    be(OPERA)
+    trashed = client.delete(f"/v1/admin/assets/{stanza['plain']}", headers=HEAD)
+    assert trashed.status_code == 200 and trashed.json()["in_trash"] is True
+
+
+def test_il_cestino_non_vuota_un_file_protetto(client, stanza, be):
+    import asyncio
+    homes = asset_homes.ASSET_HOMES
+    _drop_plain(stanza)
+    homes.trash(stanza["plain"], {"trashed_at": "2026-01-01T00:00:00Z",
+                                  "trashed_by": None, "size": 1})
+    doc = {"graphs": {"g": {"nodes": [{"id": "r", "data": {
+        "checksum": stanza["plain"]}}]}}, "active_graph_id": "g"}
+    record, raw = pinned.make_record("scavo", doc, name="Vecchia", note="", by=None,
+                                     at="2026-01-02T00:00:00Z", revision=None)
+    pinned.pins().put(record, raw)
+    done = asyncio.run(main_module.empty_due_trash())
+    assert stanza["plain"] not in done["assets"]
+    assert stanza["assets"].head(stanza["plain"]) is not None
+    assert not homes.in_trash(stanza["plain"]), "protetto: torna fuori dal cestino"
+
+
+def test_fissare_toglie_dal_cestino_i_file_citati(client, stanza, be):
+    asset_homes.ASSET_HOMES.trash(stanza["plain"], {"trashed_at": pinned.now_iso()})
+    be(CARLA)
+    pin = _pin(client).json()
+    assert pin["untrashed"] == [stanza["plain"]]
+    assert not asset_homes.ASSET_HOMES.in_trash(stanza["plain"])
+
+
+def test_un_file_protetto_non_e_orfano(client, stanza, be):
+    homes = asset_homes.ASSET_HOMES
+    _drop_plain(stanza)
+    homes.release_room(stanza["plain"], "scavo",
+                       orphan={"orphaned_at": "2026-12-01T00:00:00Z",
+                               "origin_room": "vecchia"},
+                       successor=None, by=None, at="2026-12-01T00:00:00Z")
+    be(OPERA)
+    listed = client.get("/v1/admin/assets/orphans", headers=HEAD).json()
+    assert stanza["plain"] in [o["ref"] for o in listed]
+    doc = {"graphs": {"g": {"nodes": [{"id": "r", "data": {
+        "checksum": stanza["plain"]}}]}}, "active_graph_id": "g"}
+    record, raw = pinned.make_record("scavo", doc, name="V", note="", by=None,
+                                     at="2026-12-02T00:00:00Z", revision=None)
+    pinned.pins().put(record, raw)
+    listed = client.get("/v1/admin/assets/orphans", headers=HEAD).json()
+    assert stanza["plain"] not in [o["ref"] for o in listed]
+
+
+@pytest.fixture()
+def storia(documents_dsn, monkeypatch):
+    """Una stanza su Postgres: la revisione 0 cita il file libero, la 1 no."""
+    import uuid
+    from app.assets import InMemoryAssetStore
+    from app.store import PostgresSnapshotStore
+
+    assets = InMemoryAssetStore()
+    embargoed = assets.put(PIXELS, "image/png")["ref"]
+    plain = assets.put(FREE, "text/plain")["ref"]
+    monkeypatch.setattr(main_module, "ASSET_STORE", assets)
+    monkeypatch.setattr(asset_homes, "ASSET_HOMES", asset_homes.InMemoryAssetHomes())
+    store = PostgresSnapshotStore(documents_dsn)
+    room = f"storia-{uuid.uuid4().hex[:8]}"
+    prima = document(room, embargoed=embargoed, plain=plain)
+    store.put(room, prima)
+    dopo = json.loads(json.dumps(prima))
+    dopo["graphs"][room]["nodes"] = [n for n in dopo["graphs"][room]["nodes"]
+                                     if n["id"] != "libero"]
+    store.put(room, dopo)
+    acls = InMemoryAclStore()
+    acls.put(room, Acl(owner=ANNA).as_dict())
+    registry = RoomRegistry(store, InMemoryRoomStore())
+    registry.create(room, title="Storia")
+    monkeypatch.setattr(ws_module, "SNAPSHOT_STORE", store)
+    monkeypatch.setattr(ws_module, "ROOMS", registry)
+    monkeypatch.setattr(ws_module, "ACL_STORE", acls)
+    old = pinned.set_pins(pinned.InMemoryPins())
+    yield {"room": room, "plain": plain, "store": store}
+    pinned.set_pins(old)
+
+
+def test_una_revisione_recente_protegge_e_dice_fino_a_quando(client, storia, be):
+    be(OPERA)
+    refused = client.delete(f"/v1/admin/assets/{storia['plain']}", headers=HEAD)
+    assert refused.status_code == 409, refused.text
+    detail = refused.json()["detail"]
+    assert f"revision 0 of room {storia['room']}" in detail and "until" in detail
+    found = pinned.history_citations(storia["store"], [storia["plain"]])
+    assert found[storia["plain"]][0]["revision"] == 0
+
+
+def test_la_finestra_si_regola(client, storia, be, monkeypatch):
+    monkeypatch.setenv("EM_REVISION_PROTECT_DAYS", "0")
+    be(OPERA)
+    trashed = client.delete(f"/v1/admin/assets/{storia['plain']}", headers=HEAD)
+    assert trashed.status_code == 200 and trashed.json()["in_trash"] is True
+
+
+def test_una_storia_che_non_si_legge_protegge(client, stanza, be, monkeypatch):
+    _drop_plain(stanza)
+
+    def broken(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(pinned, "history_citations", broken)
+    be(OPERA)
+    refused = client.delete(f"/v1/admin/assets/{stanza['plain']}", headers=HEAD)
+    assert refused.status_code == 409 and "did not read" in refused.json()["detail"]
