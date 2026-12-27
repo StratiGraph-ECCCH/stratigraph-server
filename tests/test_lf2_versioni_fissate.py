@@ -489,3 +489,53 @@ def test_prima_di_ripristinare_dice_che_cosa_resterebbe_chiuso(client, stanza, b
     said = client.get(f"/v1/rooms/scavo/versions/{pin['id']}/before-restore",
                       headers=HEAD).json()
     assert [k["digest"] for k in said["kept_closed"]] == [stanza["embargoed"]]
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# punto 6 · «quali di questi hai?»
+# ══════════════════════════════════════════════════════════════════════════
+
+def test_quali_di_questi_hai_con_il_cancello_di_sempre(client, stanza, be, monkeypatch):
+    from app import store_check
+    check = store_check.StoreCheck(store_check.MemoryRecords())
+    check.records.put(stanza["plain"].split(":")[1],
+                      {"ok": True, "verified_at": "2026-12-27T09:00:00Z"})
+    monkeypatch.setattr(store_check, "CHECK", check)
+    nowhere = "sha256:" + "9" * 64
+    asked = [stanza["embargoed"], stanza["plain"], nowhere, "non-un-digest"]
+    be(BRUNO)                                         # viewer
+    said = client.post("/v1/assets/held", headers=HEAD, json={"refs": asked})
+    assert said.status_code == 200, said.text
+    body = said.json()
+    assert [r["ref"] for r in body["held"]] == [stanza["plain"]]
+    assert body["held"][0]["verified_at"] == "2026-12-27T09:00:00Z"
+    assert body["held"][0]["size"] == len(FREE)
+    assert body["refused"] == [stanza["embargoed"]], "sotto embargo: come il 403 di HEAD"
+    assert body["missing"] == [nowhere] and body["invalid"] == ["non-un-digest"]
+    assert body["asked"] == 4
+    # lo stesso cancello: HEAD file per file dice le stesse cose
+    assert client.head(f"/v1/assets/{stanza['plain']}", headers=HEAD).status_code == 200
+    assert client.head(f"/v1/assets/{stanza['embargoed']}", headers=HEAD).status_code == 403
+    be(CARLA)                                         # editor: l'embargo è suo
+    body = client.post("/v1/assets/held", headers=HEAD, json={"refs": asked}).json()
+    assert sorted(r["ref"] for r in body["held"]) == sorted(
+        [stanza["plain"], stanza["embargoed"]])
+    be("0000-0001-0000-0007")                         # nessuno
+    body = client.post("/v1/assets/held", headers=HEAD, json={"refs": asked}).json()
+    assert body["held"] == [] and sorted(body["refused"]) == sorted(
+        [stanza["plain"], stanza["embargoed"]])
+
+
+def test_nel_cestino_non_e_un_luogo(client, stanza, be):
+    asset_homes.ASSET_HOMES.trash(stanza["plain"], {"trashed_at": pinned.now_iso()})
+    be(BRUNO)
+    body = client.post("/v1/assets/held", headers=HEAD,
+                       json={"refs": [stanza["plain"]]}).json()
+    assert body["missing"] == [stanza["plain"]]
+
+
+def test_troppe_impronte_in_una_domanda(client, stanza, be):
+    be(BRUNO)
+    many = [f"sha256:{i:064x}" for i in range(2001)]
+    assert client.post("/v1/assets/held", headers=HEAD,
+                       json={"refs": many}).status_code == 413

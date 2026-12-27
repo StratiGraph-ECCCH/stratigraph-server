@@ -7524,6 +7524,119 @@ async def sync_held(body: HeldIn, request: Request) -> HeldOut:
                    asked=len(answer))
 
 
+class AssetsHeldRow(BaseModel):
+    ref: str
+    size: int = 0
+    media_type: str = ""
+    #: when the store check (`GET /v1/admin/store-check`) last read these
+    #: bytes again and found them whole — None: not yet
+    verified_at: Optional[str] = None
+
+
+class AssetsHeldOut(BaseModel):
+    #: held here, and you may read them: the node is one place they are
+    held: List[AssetsHeldRow] = Field(default_factory=list)
+    #: the node does not hold them (or they are in its trash: not a place)
+    missing: List[str] = Field(default_factory=list)
+    #: held, and the gate refuses you (an embargo, or the room's default) —
+    #: what `HEAD /v1/assets/{ref}` would have said with a 403
+    refused: List[str] = Field(default_factory=list)
+    #: a document or a register that did not read: in doubt, not said
+    unread: List[str] = Field(default_factory=list)
+    #: not a `sha256:<hex>`
+    invalid: List[str] = Field(default_factory=list)
+    asked: int = 0
+    checked_at: str = ""
+
+
+@v1.post("/assets/held", summary="Of these digests, which ones this node holds for you",
+         response_model=AssetsHeldOut, tags=["assets"],
+         responses={413: {"description": "too many digests in one question"}})
+async def assets_held(body: HeldIn, request: Request) -> AssetsHeldOut:
+    """**«Quali di questi hai?»** (MICRO-LF2, punto 6) — per un elenco di
+    impronte, a una persona: serve a EMStudio per dire in quanti luoghi sta
+    ogni file.
+
+    **Lo stesso cancello di sempre**: ogni impronta passa dai tre cancelli di
+    `GET /v1/assets/{ref}` (le stanze che la citano, il corpus, il default
+    della stanza), nello stesso ordine, letti una volta per tutto l'elenco
+    come fa «i miei file». La risposta non dice più di quanto direbbe
+    `HEAD /v1/assets/{ref}` file per file: tenuto e tuo (`held`, con la
+    dimensione e quando la verifica del deposito l'ha riletto l'ultima
+    volta), tenuto e non tuo (`refused`, il 403), non tenuto (`missing`, il
+    404). Un file nel cestino conta come non tenuto [scelta]: fra trenta
+    giorni non c'è più, e un luogo che sta per sparire non è un luogo.
+
+    Perché una rotta nuova: `HEAD /v1/assets/{ref}` risponde un file alla
+    volta (mille richieste per uno studio), `POST /v1/admin/sync/held` è dei
+    nodi e degli operatori e non passa dal cancello, `GET /v1/me/files`
+    elenca i file che si possono leggere ma non risponde a un elenco dato."""
+    from . import asset_homes
+    from . import store_check as _store_check
+    from .rooms import now_iso
+    refs = [str(r).strip() for r in (body.refs or []) if str(r).strip()]
+    if len(refs) > reconcile_module.MAX_REFS:
+        raise HTTPException(status_code=413, detail=(
+            f"{len(refs)} digests in one question: at most "
+            f"{reconcile_module.MAX_REFS}. Ask in pages."))
+    out = AssetsHeldOut(asked=len(refs), checked_at=now_iso())
+    wanted: List[str] = []
+    for ref in dict.fromkeys(refs):
+        if asset_ref_valid(ref.lower()):
+            wanted.append(ref.lower())
+        else:
+            out.invalid.append(ref)
+    homes = asset_homes.ASSET_HOMES
+    metas: Dict[str, Any] = {}
+    for ref in wanted:
+        try:
+            metas[ref] = ASSET_STORE.head(ref)
+        except Exception:  # noqa: BLE001 — the store did not answer: in doubt
+            metas[ref] = "unread"
+    dates = await asyncio.to_thread(
+        _store_check.CHECK.verified, [r for r in wanted if isinstance(metas[r], dict)])
+    memo = _GateMemo()
+    token = _GATE_MEMO.set(memo)
+    try:
+        await _gate_memo_prepare(memo)
+        for n, ref in enumerate(wanted):
+            if n and n % 200 == 0:
+                await asyncio.sleep(0)
+            meta = metas[ref]
+            if meta == "unread":
+                out.unread.append(ref)
+                continue
+            if meta is None:
+                out.missing.append(ref)
+                continue
+            try:
+                in_trash = homes.in_trash(ref)
+            except Exception:  # noqa: BLE001
+                out.unread.append(ref)
+                continue
+            if in_trash:
+                out.missing.append(ref)
+                continue
+            try:
+                verdict = await _file_verdict(None, ref, request)
+            except HTTPException as exc:      # a file a repair keeps closed
+                (out.refused if exc.status_code == 403 else out.unread).append(ref)
+                continue
+            state = verdict["verdict"]
+            if state == "open":
+                out.held.append(AssetsHeldRow(
+                    ref=ref, size=int(meta.get("size") or 0),
+                    media_type=str(meta.get("media_type") or ""),
+                    verified_at=(dates.get(ref) or {}).get("verified_at")))
+            elif state in ("embargo", "refused"):
+                out.refused.append(ref)
+            else:
+                out.unread.append(ref)
+    finally:
+        _GATE_MEMO.reset(token)
+    return out
+
+
 class SyncPlanOut(BaseModel):
     room_id: str
     peer: str
