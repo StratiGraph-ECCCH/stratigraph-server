@@ -860,7 +860,7 @@ they are listed here so the console's whole API is on one page.
 | `GET /v1/admin/health` | The node's services, and how they are doing |
 | `POST /v1/admin/sync/held` | Of these digests, which ones this node holds — the question a peer asks before it sends (at most 2000 at a time) |
 | `GET /v1/admin/peers` · `PUT, DELETE /v1/admin/peers/{name}` | Where a trusted node lives: its address, and if needed its root certificate, for a node already on the trust list |
-| `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise) |
+| `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise), and the window at the field's hour (`window: {from, to, tz, outside}`, outside `nothing` or `graph`); the answer says when the next round falls, what it will do, and the first round inside the window |
 
 ## Where to read more
 

@@ -316,6 +316,20 @@ and room, and the report says how many stamps stayed home; from an older peer,
 the stamps it still sends as objects are taken from the bucket like the
 migration does.
 
+**Since 27 December 2026, policies 3 and 4** (E.D., 25 December). *Graph
+only* (`mode=graph`): stamps, corpus and room travel without the bytes, and
+the files the receiver lacks arrive as **references in transit** — a third
+word beside held and `absent`, naming the sending node (from the signature)
+and the home of the bytes there (`asset_homes`). The room door accepts them
+without the 409, counts them, and the marks close by themselves when the bytes
+arrive: the next full round asks for the difference, as always, and there is
+still no register. *The window*: `window: {from, to, tz, outside}` in the
+automatic policy, at the **field's** hour (the time zone is declared; without
+it the window stays off and the door says so), crossing midnight as the
+ordinary case, and outside it `nothing` or `graph` — «graph only by day,
+everything at night». Policy 5 (*first the light*, derivatives made by the
+node) is **not** built: E.D. decided no, for now.
+
 For this pair D1 is decided **documents**: shipping operations needs a cursor
 per peer, which is the register this design refuses. The graph is merged node
 by node with `s3dgraphy.crdt.merge_payloads` on the section dictionaries, so

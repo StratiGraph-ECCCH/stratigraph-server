@@ -1777,6 +1777,65 @@ seconds (never fewer than 30) and delivers when the peer answers; `"enabled": fa
 from the next round. Off by default. The policy file says what to do, never
 what was done.
 
+### Graph only, and the window (27 Dec 2026, policies 4 and 3)
+
+**`mode=graph`** — `POST /v1/rooms/{room_id}/sync?peer=<name>&mode=graph`
+delivers the stamps, the corpus section and the room, and **no bytes**. The
+files the peer lacks are neither hidden nor declared gone: the room envelope
+carries them as `in_transit`, each with the home its bytes have on the sending
+node (`asset_homes`) — `[{"ref": "sha256:…", "home": "podere-sette-2026",
+"size": 6012345, "media_type": "image/jpeg"}]`. The receiving door accepts a
+room that cites them **without the 409**, counts them (`"in_transit": 21` in
+its answer, beside `absent`) and marks each one in transit for that room, with
+the sending node's name taken from the signature and the home it was told — a
+node name and a room, never an address. A digest the room cites that is
+neither here, nor `absent`, nor `in_transit` is still refused: the door is
+not opened, it is given a third word. The report says `"mode": "graph"` and
+lists `in_transit`; to a receiver older than this, the room is refused with
+«bytes first» and the report adds that the peer needs the full delivery.
+
+The marks **close by themselves**: the bytes door clears a digest's mark when
+the bytes arrive (or are already there), a later room delivery clears those
+whose bytes are here or which the sender now declares `absent`, and every
+reader asks the store first. The next full round asks for the difference as
+always — the files in transit are exactly that difference — so there is no
+register of transfers here either. The signed question (`POST /v1/sync/ask`)
+answers `awaited`: of the missing digests, those a room of this node holds in
+transit. The plan (`GET …/sync-plan`) shows the new list as `in_transit`,
+**beside** the four families, which stay a partition: a file in transit is
+still `to_send` for whoever must send it (and `to_ask` for whoever waits), so
+`plan_after.to_send` does not fall to zero for a delivery that carried no
+bytes. The delivery report counts `in_transit` in `plan_before` and
+`plan_after`. `GET /v1/rooms/{room_id}/inventory` gives each absent row its
+mark (`"in_transit": {"node": "campo", "home": "podere-sette-2026", "since":
+"…"}`) and counts them (`in_transit`): absent here, not missing.
+
+**The window** — `PUT /v1/admin/sync/auto` takes, beside the rooms,
+
+    "window": {"from": "22:00", "to": "06:00", "tz": "Europe/Rome", "outside": "graph"}
+
+The hours are the **field's**, because the line that counts is the site's: the
+time zone is declared. Without `tz`, or with one this node does not know, the
+window is written but stays **off** — `window.on: false` and a sentence in
+`window.why` — and every round sends everything, as without a window: the node
+does not guess the hour from the server's clock. A window that crosses
+midnight (`from` after `to`) is the ordinary case; `from` is included and `to`
+excluded. Outside the window a round does `outside: "nothing"` (the default:
+that is what a window is) or `"graph"` (policy 4) — «graph only by day,
+everything at night». Hours that are not `HH:MM`, `from` equal to `to`, or an
+unknown `outside` answer 422 and write nothing. `window` omitted keeps the one
+written; `{}` or `null` removes it.
+
+`GET` and `PUT` answer, beside the policy, `next_round` (`at` in UTC,
+`at_field` at the field's hour, `does`: `all`, `graph` or `nothing`) and
+`next_in_window` (the first round that falls inside the window), so an
+operator sees what will happen without waiting; `loop_running` says whether
+this process runs the round at all (`EM_SYNC_AUTO_LOOP=0`: no).
+
+**First the light (policy 5): not for now** (E.D., 25 Dec 2026). The node does
+not create derivatives inside a room; the files still leave smallest first,
+which is a sort, not a hook to switch off.
+
 Where the other node lives is a separate register from who it is
 (`GET`/`PUT`/`DELETE /v1/admin/peers/{name}`). Trust says *who*: a name and a
 public key, which a manager checks once by its fingerprint. The peer record

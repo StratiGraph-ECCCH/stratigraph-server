@@ -220,14 +220,25 @@ def ask(name: str, refs: List[str], *, sender: str,
     processo perché un operatore che corregge una radice si aspetta che valga
     subito, e non dopo un riavvio che nessuno gli ha detto di fare.
     """
+    held, _awaited, why = ask_plan(name, refs, sender=sender, chunk=chunk, timeout=timeout)
+    return held, why
+
+
+def ask_plan(name: str, refs: List[str], *, sender: str, chunk: int = 0,
+             timeout: int = TIMEOUT) -> Tuple[Dict[str, bool], List[str], str]:
+    """La stessa domanda di `ask`, e in più quali di quei digest il pari tiene
+    **in viaggio** (politica 4: citati da una stanza arrivata «solo il grafo»,
+    con i byte ancora qui). `(posseduti, in_viaggio, perché_no)`. Un pari di
+    prima non risponde la chiave e la lista resta vuota."""
     from . import reconcile
 
     where, context, why = _channel(name)
     if why:
-        return {}, why
+        return {}, [], why
     size = chunk or reconcile.MAX_REFS
     want = [str(r) for r in refs if r]
     out: Dict[str, bool] = {}
+    awaited: List[str] = []
     for start in range(0, max(len(want), 1), size):
         page = want[start:start + size]
         envelope = transfer.sealed(reconcile.ASK, sender, refs=page)
@@ -235,12 +246,13 @@ def ask(name: str, refs: List[str], *, sender: str,
                           json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
                           {"Content-Type": "application/json"}, timeout)
         if why:
-            return {}, why
+            return {}, [], why
         for ref in told.get("held") or []:
             out[str(ref)] = True
         for ref in told.get("missing") or []:
             out.setdefault(str(ref), False)
-    return out, ""
+        awaited.extend(str(r) for r in told.get("awaited") or [])
+    return out, sorted(set(awaited)), ""
 
 
 
@@ -315,6 +327,9 @@ class Transport:
 
     def ask(self, refs: List[str]) -> Tuple[Dict[str, bool], str]:
         return ask(self.name, refs, sender=self.sender, timeout=self.timeout)
+
+    def ask_plan(self, refs: List[str]) -> Tuple[Dict[str, bool], List[str], str]:
+        return ask_plan(self.name, refs, sender=self.sender, timeout=self.timeout)
 
     def _json(self, path: str, fmt: str, timeout: int, **fields: Any) -> Tuple[Dict[str, Any], str]:
         where, context, why = _channel(self.name)

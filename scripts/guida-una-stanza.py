@@ -15,6 +15,11 @@ Il codice che guida è lo stesso del server (`app.delivery.drive`, il trasporto
         --source http://127.0.0.1:8000 --token "$(dev-stack/token.sh)" \\
         --room tavolo-2026-10-12 --peer nodo-b
 
+`--mode graph` (politica 4, 27 dic 2026) manda timbri, corpus e stanza senza i
+byte: i file mancanti partono come riferimenti in viaggio. La casa che
+nominano è la stanza stessa (questa fonte HTTP non legge `asset_homes` del
+nodo da cui legge; dentro il server la legge).
+
 La chiave, la lista di fiducia e l'indirizzo del pari stanno sotto
 `EM_SNAPSHOT_DIR` (la convenzione dei registri del server). Il pari deve
 fidarsi della chiave stampata da `--key`.
@@ -88,6 +93,8 @@ def main() -> int:
     ap.add_argument("--token", default="")
     ap.add_argument("--room")
     ap.add_argument("--peer")
+    ap.add_argument("--mode", choices=("all", "graph"), default="all",
+                    help="graph: corpus and room without the bytes (policy 4)")
     ap.add_argument("--key", action="store_true", help="print this process's public key and exit")
     args = ap.parse_args()
 
@@ -100,7 +107,7 @@ def main() -> int:
     source = HttpSource(args.source, args.token, args.room)
     transport = peers.Transport(args.peer, sender=node_name())
     t = time.monotonic()
-    report = delivery.drive(source, transport, room_id=args.room)
+    report = delivery.drive(source, transport, room_id=args.room, mode=args.mode)
     report["wall_seconds"] = round(time.monotonic() - t, 3)
     report["mb_sent"] = round(report["bytes_sent"] / 1_000_000, 2)
     print(json.dumps(report, indent=1, ensure_ascii=False))

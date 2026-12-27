@@ -43,7 +43,7 @@ import hashlib
 import os
 import pathlib
 import uuid
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union
 
 from fastapi import APIRouter, Body, FastAPI, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -7165,6 +7165,10 @@ class InventoryRow(BaseModel):
     here: bool = False
     size: Optional[int] = None
     media_type: str = ""
+    #: not here, and ON ITS WAY (policy 4, a room delivered «graph only"):
+    #: `{node, home, since}` — which node holds the bytes now and in which of
+    #: its rooms. None when the bytes are here or nobody announced them
+    in_transit: Optional[Dict[str, Any]] = None
 
 
 class RoomInventoryOut(BaseModel):
@@ -7176,6 +7180,9 @@ class RoomInventoryOut(BaseModel):
     here: int = 0
     #: cited and absent HERE — which may still be at the other node
     absent: int = 0
+    #: of the absent ones, those announced in transit by the node that holds
+    #: them (policy 4): absent here, not missing
+    in_transit: int = 0
     bytes_here: int = 0
     taken_at: str = ""
 
@@ -7195,6 +7202,10 @@ class HeldOut(BaseModel):
     #: is how the asker knows the peer does not know the section.
     stamps: Optional[List[Dict[str, Any]]] = None
     words: Optional[Dict[str, List[str]]] = None
+    #: policy 4, only on the signed door: of the `missing` digests, those a room
+    #: of this node cites as IN TRANSIT (delivered «graph only», the bytes still
+    #: at the sender). Absent when there are none, and from an older node
+    awaited: Optional[List[str]] = None
 
 
 @v1.get("/rooms/{room_id}/inventory", summary="Every asset this room cites, and which ones this node holds",
@@ -7226,10 +7237,14 @@ async def room_inventory(room_id: str, request: Request) -> RoomInventoryOut:
         raise HTTPException(status_code=403, detail="not a member of this room")
     rows = reconcile_module.inventory(_digests_in(room.document), ASSET_STORE.head)
     here = [r for r in rows if r["here"]]
+    for r in rows:
+        if not r["here"]:
+            r["in_transit"] = _in_transit_here(r["ref"], room.room_id, held=False)
     return RoomInventoryOut(
         room_id=room.room_id,
         assets=[InventoryRow(**r) for r in rows],
         cited=len(rows), here=len(here), absent=len(rows) - len(here),
+        in_transit=sum(1 for r in rows if r.get("in_transit")),
         bytes_here=sum(int(r["size"] or 0) for r in here),
         taken_at=now_iso())
 
@@ -7499,6 +7514,11 @@ class SyncPlanOut(BaseModel):
     #: cited and held by NEITHER: a room talking about bytes that are gone
     nowhere: List[str] = Field(default_factory=list)
     both: List[str] = Field(default_factory=list)
+    #: beside the four (policy 4): the cited files travelling between the two
+    #: nodes — to send and announced in transit at the peer, or to ask and
+    #: announced in transit here. Not a fifth family: they are still `to_send`
+    #: or `to_ask`, because the bytes have not arrived
+    in_transit: List[str] = Field(default_factory=list)
     #: how much the sending costs, from the heads that could say; a head with
     #: no size counts zero, so this is a floor and not a promise
     bytes_to_send: int = 0
@@ -7542,14 +7562,17 @@ async def room_sync_plan(room_id: str, request: Request,
     if role is None:
         raise HTTPException(status_code=403, detail="not a member of this room")
     rows = reconcile_module.inventory(_digests_in(room.document), ASSET_STORE.head)
-    theirs, why = peers_module.ask(peer, [r["ref"] for r in rows],
-                                   sender=node_name())
+    theirs, awaited, why = peers_module.ask_plan(peer, [r["ref"] for r in rows],
+                                                 sender=node_name())
     if why:
         return SyncPlanOut(room_id=room.room_id, peer=peer, peer_reached=False, why=why,
                            cited=len(rows), taken_at=now_iso())
     four = reconcile_module.compare(rows, theirs)
+    here_awaited = [r for r in four["to_ask"]
+                    if _in_transit_here(r, room.room_id, held=False)]
     return SyncPlanOut(room_id=room.room_id, peer=peer, peer_reached=True,
                        cited=len(rows), **four,
+                       in_transit=delivery_module.in_transit(four, awaited, here_awaited),
                        bytes_to_send=reconcile_module.bytes_to_move(rows, four["to_send"]),
                        taken_at=now_iso())
 
@@ -7658,6 +7681,8 @@ async def sync_ask(body: Dict[str, Any]) -> HeldOut:
     out = HeldOut(held=sorted(r for r, yes in answer.items() if yes),
                   missing=sorted(r for r, yes in answer.items() if not yes),
                   asked=len(answer))
+    awaited = sorted(r for r in out.missing if _in_transit_here(r, None, held=False))
+    out.awaited = awaited or None
     # the stamps and the words' history (MICRO-DTC5): asked beside the files,
     # answered on possession only — which stamps, which (room, person) pairs
     if "stamps" in payload or "words" in payload:
@@ -7743,6 +7768,7 @@ async def sync_bytes(request: Request) -> Dict[str, Any]:
     media_type = str(payload.get("media_type") or "application/octet-stream")
     if ASSET_STORE.head(ref) is not None:
         _record_home(ref, room_id, None)
+        _arrived(ref)
         return {"ref": ref, "stored": False, "already": True}
     temp = uploads.SESSIONS.temp_file()
     hasher = hashlib.sha256()
@@ -7758,6 +7784,7 @@ async def sync_bytes(request: Request) -> Dict[str, Any]:
     finally:
         temp.unlink(missing_ok=True)
     _record_home(ref, room_id, None)
+    _arrived(ref)
     _sync_log.info("bytes from %s: %s (%d) for %s", payload.get("from"), ref, got, room_id)
     return {"ref": info["ref"], "stored": True, "size": got}
 
@@ -7855,13 +7882,16 @@ async def sync_room(body: Dict[str, Any]) -> Dict[str, Any]:
     document = payload.get("document")
     if not isinstance(document, dict) or not isinstance(document.get("graphs"), dict):
         raise HTTPException(status_code=400, detail="expected the room's em.json container")
-    missing = delivery_module.cited_and_missing(_digests_in(document), ASSET_STORE.head,
-                                                payload.get("absent") or [])
+    travelling = _in_transit_told(payload.get("in_transit"))
+    absent = [str(r) for r in payload.get("absent") or []]
+    cited = _digests_in(document)
+    missing = delivery_module.cited_and_missing(cited, ASSET_STORE.head,
+                                                absent + sorted(travelling))
     if missing:
         raise HTTPException(status_code=409, detail=(
             f"the graph cites {len(missing)} digest(s) this node does not hold and the "
-            f"sender did not declare absent (first: {missing[0]}): bytes first, then the "
-            "graph — deliver the bytes and send the room again"))
+            f"sender declared neither absent nor in transit (first: {missing[0]}): bytes "
+            "first, then the graph — deliver the bytes and send the room again"))
     registry = rooms()
     descriptor = registry.descriptor(room_id)
     if descriptor.trashed_at:
@@ -7911,9 +7941,78 @@ async def sync_room(body: Dict[str, Any]) -> Dict[str, Any]:
             raise HTTPException(status_code=409, detail=(
                 f"somebody entered the room {room_id!r} meanwhile: try again"))
         report = {**merged, "written": False}
-    _sync_log.info("room from %s: %s (created=%s)", payload.get("from"), room_id, created)
+    marked, closed = _note_in_transit(room_id, cited, travelling, absent,
+                                      sender=str(payload.get("from") or ""))
+    _sync_log.info("room from %s: %s (created=%s, in transit %d)", payload.get("from"),
+                   room_id, created, marked)
     return {"room_id": room_id, "created": created, "acl_filled": acl_changed,
-            "absent": len(payload.get("absent") or []), "report": report}
+            "absent": len(absent), "in_transit": marked, "in_transit_closed": closed,
+            "report": report}
+
+
+# ── in transit (policy 4): announced by the sender, closed by the bytes ──────
+
+def _in_transit_told(raw: Any) -> Dict[str, Dict[str, Any]]:
+    """The `in_transit` list of a room delivery → ref → `{home, size, media_type}`.
+    A plain digest is accepted too (no home said: the room it comes for)."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for item in raw or []:
+        entry = item if isinstance(item, dict) else {"ref": item}
+        ref = str(entry.get("ref") or "").strip()
+        if asset_ref_valid(ref):
+            out[ref] = {"home": str(entry.get("home") or "") or None}
+    return out
+
+
+def _note_in_transit(room_id: str, cited: Iterable[str], travelling: Dict[str, Dict[str, Any]],
+                     absent: List[str], *, sender: str) -> Tuple[int, int]:
+    """After the room is in: mark the references in transit that are not here,
+    and close those whose bytes are here or that the sender now says are gone.
+    → (marked, closed). A failure of the record is said in the log and does
+    not undo the delivery: the mark is a courtesy to whoever looks, never a gate."""
+    from . import asset_homes
+    from .rooms import now_iso
+    homes = asset_homes.ASSET_HOMES
+    marked = closed = 0
+    gone = set(absent)
+    try:
+        for ref in sorted({str(r) for r in cited if r}):
+            if ref in travelling and ASSET_STORE.head(ref) is None:
+                homes.mark_away(ref, room_id, node=sender,
+                                home=travelling[ref].get("home") or room_id, at=now_iso())
+                marked += 1
+            elif ASSET_STORE.head(ref) is not None or ref in gone:
+                closed += int(homes.arrived(ref, room_id))
+    except Exception as exc:  # noqa: BLE001
+        _sync_log.warning("room %s from %s: the in-transit marks were not written: %s",
+                          room_id, sender, exc)
+    return marked, closed
+
+
+def _in_transit_here(ref: str, room_id: Optional[str], *, held: Optional[bool] = None
+                     ) -> Optional[Dict[str, Any]]:
+    """The in-transit mark of `ref` (for `room_id`, or for any room), or None.
+    The store is asked first: bytes that are here are not on their way."""
+    from . import asset_homes
+    try:
+        if held is None:
+            held = ASSET_STORE.head(ref) is not None
+        if held:
+            return None
+        marks = asset_homes.ASSET_HOMES.away(ref)
+    except Exception:  # noqa: BLE001 — a record that will not read: not in transit
+        return None
+    if room_id is not None:
+        return marks.get(room_id)
+    return next(iter(marks.values()), None) if marks else None
+
+
+def _arrived(ref: str) -> None:
+    from . import asset_homes
+    try:
+        asset_homes.ASSET_HOMES.arrived(ref)
+    except Exception as exc:  # noqa: BLE001
+        _sync_log.warning("%s arrived, and its in-transit mark did not clear: %s", ref, exc)
 
 
 # ── the sending side ─────────────────────────────────────────────────────────
@@ -7949,6 +8048,14 @@ class _LocalSource:
                 out[h] = entries
         return out
 
+    def home_of(self, ref: str) -> Optional[str]:
+        """The room these bytes live in on THIS node (`asset_homes`): what a
+        reference in transit names, so that whoever looks knows where they are."""
+        try:
+            return _home_of(ref)
+        except Exception:  # noqa: BLE001
+            return None
+
     def room_record(self) -> Dict[str, Any]:
         descriptor = rooms().descriptor(self.room_id)
         acl = load_acl(self.room_id)
@@ -7960,7 +8067,7 @@ class _LocalSource:
                 "document": self.document}
 
 
-async def _drive_room(room_id: str, peer: str) -> Dict[str, Any]:
+async def _drive_room(room_id: str, peer: str, mode: str = "all") -> Dict[str, Any]:
     import copy as _copy
     from starlette.concurrency import run_in_threadpool
     room = await rooms().find(room_id)
@@ -7970,12 +8077,15 @@ async def _drive_room(room_id: str, peer: str) -> Dict[str, Any]:
         document = _copy.deepcopy(room.document)
     transport = peers_module.Transport(peer, sender=node_name())
     return await run_in_threadpool(
-        delivery_module.drive, _LocalSource(room_id, document), transport, room_id=room_id)
+        lambda: delivery_module.drive(_LocalSource(room_id, document), transport,
+                                      room_id=room_id, mode=mode))
 
 
 class SyncRunOut(BaseModel):
     room_id: str
     peer: str
+    #: `all` (bytes, corpus, room) or `graph` (policy 4: no bytes)
+    mode: str = "all"
     peer_reached: bool = False
     done: bool = False
     why: str = ""
@@ -7989,6 +8099,8 @@ class SyncRunOut(BaseModel):
     room: Dict[str, Any] = Field(default_factory=dict)
     plan_after: Dict[str, Any] = Field(default_factory=dict)
     nowhere: List[str] = Field(default_factory=list)
+    #: the files that went as references in transit (`mode=graph`)
+    in_transit: List[str] = Field(default_factory=list)
     seconds: Dict[str, float] = Field(default_factory=dict)
 
 
@@ -7997,7 +8109,10 @@ class SyncRunOut(BaseModel):
          responses={403: {"description": "neither a manager of this room nor an operator"},
                     404: {"description": "no such room"}})
 async def room_sync_now(room_id: str, request: Request,
-                        peer: str = Query(description="the name of a trusted node with an address")
+                        peer: str = Query(description="the name of a trusted node with an address"),
+                        mode: Literal["all", "graph"] = Query(
+                            "all", description="`graph`: corpus and room without the bytes, "
+                                               "the missing files announced in transit")
                         ) -> SyncRunOut:
     """La politica 2: **a mano**, una stanza alla volta.
 
@@ -8010,6 +8125,10 @@ async def room_sync_now(room_id: str, request: Request,
     stanza a un altro nodo è decidere dove vivono i suoi dati, che è più che
     leggerla; e il pari si sceglie fra quelli scritti dall'operatore, mai per
     indirizzo.
+
+    **`mode=graph`** (politica 4): corpus e stanza senza i byte. I file che il
+    pari non ha partono come riferimenti **in viaggio**, con la loro casa di
+    qui; di là la stanza si vede subito, e il giro pieno successivo li chiude.
     """
     _acl, _room, role, _who = await _acting_role(room_id, request)
     if not (role is not None and role.can_manage):
@@ -8019,7 +8138,7 @@ async def room_sync_now(room_id: str, request: Request,
             raise HTTPException(status_code=403, detail=(
                 "sending a room to another node is for whoever manages the room, or an "
                 "operator of this node")) from None
-    report = await _drive_room(room_id, peer)
+    report = await _drive_room(room_id, peer, mode)
     _sync_failed(report, peer, how="by hand")
     return SyncRunOut(peer=peer, **report)
 
@@ -8048,6 +8167,36 @@ class AutoSyncIn(BaseModel):
     peer: Optional[str] = None
     rooms: Optional[List[str]] = None
     every: Optional[int] = None
+    #: policy 3: `{"from": "22:00", "to": "06:00", "tz": "Europe/Rome",
+    #: "outside": "nothing"|"graph"}` — the FIELD's hours. Omitted: the one
+    #: written stays; `{}` or null: no window
+    window: Optional[Dict[str, Any]] = None
+
+
+class AutoWindowOut(BaseModel):
+    from_: str = Field("", alias="from")
+    to: str = ""
+    tz: str = ""
+    outside: str = "nothing"
+    #: whether the window is in force; False with `why` when its time zone is
+    #: missing or unknown — then every round sends everything
+    on: bool = False
+    why: str = ""
+
+    model_config = {"populate_by_name": True}
+
+
+class AutoRoundOut(BaseModel):
+    #: UTC, and the same instant at the field's hour when the window says it
+    at: str
+    at_field: str = ""
+    #: `all`, `graph` or `nothing`
+    does: str = ""
+
+
+class AutoNextInWindowOut(BaseModel):
+    at: str
+    at_field: str = ""
 
 
 class AutoSyncOut(BaseModel):
@@ -8055,15 +8204,39 @@ class AutoSyncOut(BaseModel):
     peer: str = ""
     rooms: List[str] = Field(default_factory=list)
     every: int = delivery_module.AUTO_EVERY
+    window: Optional[AutoWindowOut] = None
+    #: when the next round falls and what it will do — so an operator sees what
+    #: will happen without waiting for it
+    next_round: Optional[AutoRoundOut] = None
+    #: the first round inside the window (None without a window in force)
+    next_in_window: Optional[AutoNextInWindowOut] = None
+    #: whether this process runs the round at all (`EM_SYNC_AUTO_LOOP=0`: no)
+    loop_running: bool = False
     set_by: Optional[str] = None
     set_at: str = ""
+
+
+#: The next round the loop has scheduled (UTC), in this process's memory: what
+#: the loop is about to do, not a record of what it did.
+_AUTO_NEXT: Dict[str, Any] = {}
+
+
+def _auto_out(policy: Dict[str, Any]) -> AutoSyncOut:
+    first = _AUTO_NEXT.get("at")
+    told = delivery_module.next_rounds(policy, first=first)
+    return AutoSyncOut(**{k: v for k, v in policy.items() if k != "window"},
+                       window=AutoWindowOut(**policy["window"]) if policy.get("window") else None,
+                       next_round=AutoRoundOut(**told["next_round"]),
+                       next_in_window=(AutoNextInWindowOut(**told["next_in_window"])
+                                       if told["next_in_window"] else None),
+                       loop_running=bool(_AUTO_NEXT.get("running")))
 
 
 @v1.get("/admin/sync/auto", summary="The automatic delivery: on or off, to whom, which rooms (operators)",
         response_model=AutoSyncOut, tags=["node"])
 def get_auto_sync(request: Request) -> AutoSyncOut:
     _require_operator(request)
-    return AutoSyncOut(**delivery_module.auto_policy())
+    return _auto_out(delivery_module.auto_policy())
 
 
 @v1.put("/admin/sync/auto", summary="Switch the automatic delivery on or off (operators)",
@@ -8076,6 +8249,14 @@ def put_auto_sync(body: AutoSyncIn, request: Request) -> AutoSyncOut:
     nient'altro. Spegnerlo è `enabled: false` — una riga, nessuna
     disinstallazione, valida dal giro successivo — perché chi scava con poca
     connessione deve poterlo fermare senza chiedere a nessuno.
+
+    **La finestra** (politica 3): `window: {"from": "22:00", "to": "06:00",
+    "tz": "Europe/Rome", "outside": "graph"}` — le ore del CAMPO. Fuori
+    finestra il giro non fa niente (`outside: "nothing"`, il difetto) o manda
+    solo il grafo (`"graph"`). Senza `tz` la finestra si scrive ma resta
+    spenta, e la risposta lo dice in `window.why`: il nodo non indovina l'ora
+    del server. Ore scritte male: 422, niente scritto. La risposta porta
+    `next_round` (quando e che cosa) e `next_in_window`.
     """
     from .rooms import now_iso
     caller = _require_operator(request)
@@ -8085,22 +8266,36 @@ def put_auto_sync(body: AutoSyncIn, request: Request) -> AutoSyncOut:
         raise HTTPException(status_code=409, detail=(
             f"«{peer}» is not a trusted node with an address on this node: "
             "trust its key, write its address, then switch this on"))
-    return AutoSyncOut(**delivery_module.set_auto_policy(
-        enabled=body.enabled, peer=peer,
-        rooms=before["rooms"] if body.rooms is None else body.rooms,
-        every=before["every"] if body.every is None else body.every,
-        by=caller, at=now_iso()))
+    if "window" in body.model_fields_set:
+        window = body.window or None
+    else:
+        window = before.get("window")
+    try:
+        policy = delivery_module.set_auto_policy(
+            enabled=body.enabled, peer=peer,
+            rooms=before["rooms"] if body.rooms is None else body.rooms,
+            every=before["every"] if body.every is None else body.every,
+            by=caller, at=now_iso(), window=window)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"the window: {exc}") from None
+    return _auto_out(policy)
 
 
-async def _auto_sync_round() -> List[Dict[str, Any]]:
-    """Un giro dell'automatismo. Niente da ricordare fra un giro e l'altro."""
+async def _auto_sync_round(now: Optional[Any] = None) -> List[Dict[str, Any]]:
+    """Un giro dell'automatismo. Niente da ricordare fra un giro e l'altro.
+
+    La finestra (politica 3) decide che cosa fa: dentro tutto, fuori niente o
+    solo il grafo, con l'ora del campo."""
     policy = delivery_module.auto_policy()
     if not policy["enabled"] or not policy["peer"]:
+        return []
+    mode = delivery_module.mode_at(policy, now)
+    if mode == "nothing":
         return []
     out = []
     for room_id in policy["rooms"]:
         try:
-            report = await _drive_room(room_id, policy["peer"])
+            report = await _drive_room(room_id, policy["peer"], mode)
         except HTTPException as exc:
             report = {"room_id": room_id, "why": str(exc.detail)}
         except Exception as exc:          # noqa: BLE001 — un giro non abbatte il nodo
@@ -8113,14 +8308,19 @@ async def _auto_sync_round() -> List[Dict[str, Any]]:
 
 
 async def _auto_sync_loop() -> None:
+    import datetime as _dt
     log = logging.getLogger("stratigraph.sync")
+    _AUTO_NEXT["running"] = True
     while True:
         every = delivery_module.auto_policy()["every"]
+        _AUTO_NEXT["at"] = _dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(seconds=every)
         await asyncio.sleep(every)
         try:
             for r in await _auto_sync_round():
-                log.info("auto-sync %s: done=%s sent=%s why=%s", r.get("room_id"),
-                         r.get("done"), len(r.get("sent") or []), r.get("why", ""))
+                log.info("auto-sync %s: mode=%s done=%s sent=%s in_transit=%s why=%s",
+                         r.get("room_id"), r.get("mode", "all"), r.get("done"),
+                         len(r.get("sent") or []), len(r.get("in_transit") or []),
+                         r.get("why", ""))
         except Exception as exc:          # noqa: BLE001
             log.warning("auto-sync round failed: %s", exc,
                         extra={"problem_kind": "sync"})
@@ -9098,6 +9298,8 @@ class AssetRow(BaseModel):
     home: Optional[str] = None
     uploaded_by: List[str] = Field(default_factory=list)
     #: `in_use` · `orphan` (stored, cited by no room) · `missing` (cited, not stored)
+    #: · `in_transit` (cited, not stored, announced on its way by the node that
+    #: holds it — policy 4) · `trash`
     state: str = "in_use"
 
 
@@ -9173,7 +9375,9 @@ def node_assets(request: Request, state: Optional[str] = None, room: Optional[st
             size = int(head["size"]) if head else None
         stored = (ref in sizes) if sizes is not None else (size is not None)
         if ref in cited and not stored and not truncated:
-            row_state = "missing"
+            # policy 4: announced in transit by the node that holds the bytes —
+            # absent here, not missing
+            row_state = "in_transit" if _in_transit_here(ref, None, held=False) else "missing"
         elif ref not in cited and ref in in_trash and stored:
             row_state = "trash"           # nel cestino: si riprende o si toglie da lì
         elif ref not in cited:

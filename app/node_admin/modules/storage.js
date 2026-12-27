@@ -162,7 +162,7 @@ async function render(root) {
         <td>${a.rooms.length ? escapeHtml(a.rooms.join(", ")) : '<span class="k-faint">—</span>'}</td>
         <td>${escapeHtml(a.home || "—")}</td>
         <td class="k-mono">${escapeHtml(a.uploaded_by.join(", ") || "—")}</td>
-        <td>${a.state === "orphan" ? `<span data-forget="${escapeHtml(a.ref)}"></span>` : a.state === "trash" ? tag(t("storage.state.trashed")) : a.state === "missing" ? tag(t("storage.state.missing"), "warn") : tag(t("storage.state.inUse"), "ok")}</td></tr>`).join("")
+        <td>${a.state === "orphan" ? `<span data-forget="${escapeHtml(a.ref)}"></span>` : a.state === "trash" ? tag(t("storage.state.trashed")) : a.state === "missing" ? tag(t("storage.state.missing"), "warn") : a.state === "in_transit" ? tag(t("storage.state.inTransit")) : tag(t("storage.state.inUse"), "ok")}</td></tr>`).join("")
         || `<tr><td colspan="7" class="k-faint">${escapeHtml(t("storage.list.none"))}</td></tr>`}</tbody></table></div>
       <p class="k-note">${escapeHtml(t("storage.list.note"))}</p>`;
     wirePicks(list);

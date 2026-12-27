@@ -6,6 +6,25 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Le politiche 3 e 4 del guidatore** (E.D., 25 dic 2026; MICRO del 27 dic).
+  - *Solo il grafo, con poca linea*: `POST /v1/rooms/{id}/sync?peer=…&mode=graph`
+    consegna timbri, corpus e stanza **senza i byte**. I file che il pari non ha
+    partono come riferimenti **in viaggio** (`in_transit`, ognuno con la casa che
+    ha sul mittente); la porta `POST /v1/sync/room` li accetta senza 409, li conta
+    e li segna accanto alla casa del file (`asset_homes`, segno `away`), col nome
+    del nodo letto dalla firma. Si chiudono da soli quando i byte arrivano; il
+    giro pieno dopo richiede la differenza come sempre, nessun registro.
+    `POST /v1/sync/ask` risponde `awaited`; `GET …/sync-plan` e il resoconto della
+    consegna mostrano la lista `in_transit` col suo conto, accanto alle quattro
+    famiglie; l'inventario della stanza segna le righe in viaggio.
+  - *La finestra con l'ora del campo*: `PUT /v1/admin/sync/auto` accetta
+    `window: {"from": "22:00", "to": "06:00", "tz": "Europe/Rome", "outside":
+    "nothing"|"graph"}`. Senza `tz` (o con un fuso sconosciuto) la finestra si
+    scrive ma resta spenta e la risposta lo dice; la mezzanotte scavalcata è il
+    caso normale; ore scritte male → 422. `GET`/`PUT` mostrano `next_round`
+    (quando, all'ora UTC e del campo, e che cosa farà) e `next_in_window`.
+  - *Prima il leggero* (politica 5): no, per ora — nessun derivato creato dal nodo.
+
 - **Il numero di pratica si legge anche da un'altra origine** (E.D., 26 dic 2026,
   domanda 1 di MICRO-PT128). `X-EM-Problem` e `X-EM-Room-Unreadable` sono fra gli
   header che il CORS mostra: EMStudio, sul web e sul desktop, li legge anche su un

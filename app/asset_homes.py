@@ -170,6 +170,63 @@ class _Homes:
         return {"home": to_room, "previous": previous, "previous_legacy": legacy}
 
 
+    # ── IN VIAGGIO (politica 4 del guidatore, E.D., 25 dic 2026) ─────────────
+    #
+    # A room delivered «graph only» cites bytes that are still at the sending
+    # node. They are not absent, they are on their way: the mark `away` says,
+    # per receiving room, WHICH node holds them and in which of ITS rooms they
+    # live (`{node, home, since}`). It is not a record of transfers — nothing
+    # here says what was sent — and it closes by itself: the bytes door clears
+    # it when the digest arrives, and the reader asks the store first, so a
+    # mark whose bytes are here means nothing. It never grants: it adds no room
+    # and no home, so the gates read this entry exactly as before.
+
+    def mark_away(self, digest: str, room_id: str, *, node: str,
+                  home: Optional[str], at: Optional[str] = None) -> None:
+        key = _hex(digest)
+        if not key or not room_id:
+            return
+        with self._lock:
+            entry = self._load(key)
+            # the stores read an entry only with its `rooms` (empty is fine): no
+            # room is added, so the gates read this entry as before
+            entry.setdefault("rooms", {})
+            marks = entry.setdefault("away", {})
+            mark = {"node": str(node or ""), "home": str(home or "") or None,
+                    "since": (marks.get(room_id) or {}).get("since") or at}
+            if marks.get(room_id) != mark:
+                marks[room_id] = mark
+                self._save(key, entry)
+
+    def away(self, digest: str) -> Dict[str, Dict[str, Any]]:
+        """receiving room → `{node, home, since}`, for bytes announced in transit."""
+        key = _hex(digest)
+        marks = self._load(key).get("away") if key else None
+        return {str(r): dict(m) for r, m in (marks or {}).items() if isinstance(m, dict)}
+
+    def arrived(self, digest: str, room_id: Optional[str] = None) -> bool:
+        """The bytes are here (or the room no longer waits for them): the mark
+        goes — for one room, or for all. → whether there was one to take."""
+        key = _hex(digest)
+        if not key:
+            return False
+        with self._lock:
+            entry = self._load(key)
+            marks = entry.get("away")
+            if not marks:
+                return False
+            if room_id is None:
+                entry.pop("away", None)
+            elif marks.pop(room_id, None) is None:
+                return False
+            elif not marks:
+                entry.pop("away", None)
+            if any(v for k, v in entry.items()):
+                self._save(key, entry)
+            else:
+                self._drop(key)          # only the mark was there: nothing left
+            return True
+
     # ── a room deleted, and the bytes it leaves behind (16 Oct 2026) ─────────
     #
     # `DELETE /v1/rooms/{id}` never deletes an asset: the bytes may have other

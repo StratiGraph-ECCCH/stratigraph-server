@@ -85,6 +85,45 @@ rimasti (`stamps.left_home`). Nel verso opposto, un pari vecchio manda il
 timbro come oggetto e il legame `data.dtc_stamp` nel registro: chi riceve lo
 prende dal bucket come fa la migrazione (`stamp_index.dissolve_links`).
 
+## SOLO IL GRAFO, CON POCA LINEA (la politica 4, E.D., 25 dic 2026)
+
+`drive(..., mode="graph")` manda i timbri, il corpus e la stanza, e **nessun
+byte**. I file che il pari non ha non sono taciuti né dichiarati assenti:
+partono come **riferimenti in viaggio** (`in_transit` nella busta della
+stanza), ognuno con la CASA che ha qui (`asset_homes`: la stanza da cui i byte
+sono entrati in questo nodo) e il nome di questo nodo, che il ricevente legge
+dalla firma e non dal corpo. La porta li accetta senza 409 e li conta; chi
+guarda la stanza di là sa dove sono i byte adesso, e nessuno inventa un
+indirizzo (un nome di nodo e una stanza, non una URL).
+
+**Si chiudono da soli.** Il ricevente segna «in viaggio» accanto alla casa del
+file (`asset_homes`, il segno `away`) e lo toglie quando i byte arrivano, per
+qualunque strada: la porta dei byte lo cancella, e comunque «in viaggio» vale
+solo finché lo store non ha il digest. Non c'è un registro dei trasferimenti:
+il giro pieno successivo richiede la differenza come sempre, e i file in
+viaggio sono proprio quella differenza. Nel piano la lista si chiama
+`in_transit` e si conta **accanto** alle quattro famiglie, che restano una
+partizione: un file in viaggio è ancora `to_send` per chi lo deve mandare, e
+`plan_after.to_send` non scende a zero per una consegna che i byte non li ha
+portati.
+
+## LA FINESTRA, CON L'ORA DEL CAMPO (la politica 3, E.D., 25 dic 2026)
+
+`window: {"from": "22:00", "to": "06:00", "tz": "Europe/Rome", "outside":
+"graph"}` accanto alle stanze in `sync-auto.json`. Conta la linea del cantiere,
+quindi il fuso è **quello del campo e si dichiara**: senza `tz` (o con un fuso
+che non esiste) la finestra non si accende, la porta lo dice in una frase, e
+il giro fa quello che faceva senza finestra — non indovina l'ora del server.
+Una finestra che scavalca la mezzanotte è il caso normale (`from` dopo `to`).
+Fuori finestra: `outside: "nothing"` (il difetto: è che cos'è una finestra)
+oppure `"graph"`, cioè la politica 4 — «di giorno solo il grafo, di notte
+tutto». `next_rounds` dice quando cade il prossimo giro e il primo dentro la
+finestra, perché un operatore deve vedere che cosa succederà senza aspettare.
+
+**Prima il leggero (la politica 5): no, per ora** (E.D., 25 dic). Il nodo non
+crea derivati dentro una stanza; resta l'ordine dal file più piccolo al più
+grande, che non è un gancio ma un `sorted`. Non c'è niente da spegnere.
+
 ## LA PORTA È LA FIRMA
 
 Le tre porte di consegna stanno su `v1_public` accanto a `/v1/sync/ask`, per
@@ -104,6 +143,7 @@ niente che la consegna originale non avesse già spostato.
 
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import pathlib
 import time
@@ -130,6 +170,12 @@ ENVELOPE_HEADER = "X-EM-Envelope"
 #: pari che torna raggiungibile riceve entro poco, e un pari che non risponde
 #: costa un tentativo ogni cinque minuti, non un ciclo stretto.
 AUTO_EVERY = 300
+
+#: Le due consegne: tutto (byte, corpus, stanza) o solo il grafo (politica 4).
+MODES = ("all", "graph")
+
+#: Che cosa fa il giro fuori dalla finestra (politica 3).
+OUTSIDE = ("nothing", "graph")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -436,30 +482,46 @@ def _word_key(entry: Dict[str, Any]) -> str:
 #   `ask_stamps(pairs, digests)` → `({stamps, words} | None se il pari è
 #   vecchio, perché_no)` e `send_stamps(records, words, room)`.
 
-def drive(source: Any, transport: Any, *, room_id: str,
+def _ask(transport: Any, refs: List[str]) -> Tuple[Dict[str, bool], List[str], str]:
+    """La domanda al pari, con i riferimenti che il pari tiene «in viaggio»
+    quando il trasporto li sa leggere (`ask_plan`). Un trasporto o un pari di
+    prima: nessuno in viaggio, che è la verità di un nodo che non li conosce."""
+    plan = getattr(transport, "ask_plan", None)
+    if plan is not None:
+        return plan(refs)
+    theirs, why = transport.ask(refs)
+    return theirs, [], why
+
+
+def drive(source: Any, transport: Any, *, room_id: str, mode: str = "all",
           clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
     """Una stanza consegnata a un pari. Restituisce il resoconto, misurato.
 
     Si ferma al primo gradino che non riesce, e lo dice: se un file non passa,
     il corpus e la stanza non partono, perché la stanza citerebbe un byte che
     di là non c'è. Rilanciarlo riparte dalla differenza.
+
+    `mode="graph"` (politica 4) salta i byte: i file che il pari non ha
+    partono come riferimenti in viaggio, con la loro casa di qui.
     """
+    if mode not in MODES:
+        raise ValueError(f"mode is one of {', '.join(MODES)}, not {mode!r}")
     t0 = clock()
     report: Dict[str, Any] = {
-        "room_id": room_id, "peer_reached": False, "why": "",
+        "room_id": room_id, "mode": mode, "peer_reached": False, "why": "",
         "plan_before": {}, "sent": [], "already_there": [], "failed": [],
         "bytes_sent": 0, "stamps": {}, "corpus": {}, "room": {}, "plan_after": {},
-        "nowhere": [], "seconds": {}, "done": False}
+        "nowhere": [], "in_transit": [], "seconds": {}, "done": False}
 
     rows = source.inventory()
-    theirs, why = transport.ask([r["ref"] for r in rows])
+    theirs, awaited, why = _ask(transport, [r["ref"] for r in rows])
     report["seconds"]["plan_before"] = round(clock() - t0, 3)
     if why:
         report["why"] = why
         return report
     report["peer_reached"] = True
     four = reconcile.compare(rows, theirs)
-    report["plan_before"] = {k: len(v) for k, v in four.items()}
+    report["plan_before"] = _counts(four, awaited)
     report["plan_before"]["bytes_to_send"] = reconcile.bytes_to_move(rows, four["to_send"])
     report["nowhere"] = list(four["nowhere"])
 
@@ -479,7 +541,10 @@ def drive(source: Any, transport: Any, *, room_id: str,
     sizes = {r["ref"]: int(r.get("size") or 0) for r in rows}
     media = {r["ref"]: str(r.get("media_type") or "") for r in rows}
     t1 = clock()
-    for ref in sorted(four["to_send"], key=lambda r: (sizes.get(r, 0), r)):
+    # Solo il grafo (politica 4): nessun byte parte, e quelli che mancano di
+    # là viaggiano come riferimenti con la loro casa di qui.
+    todo = [] if mode == "graph" else four["to_send"]
+    for ref in sorted(todo, key=lambda r: (sizes.get(r, 0), r)):
         data = source.read(ref)
         if data is None:
             report["failed"].append({"ref": ref, "why": "no longer readable here"})
@@ -522,10 +587,20 @@ def drive(source: Any, transport: Any, *, room_id: str,
     t3 = clock()
     record = source.room_record()
     record["absent"] = list(four["nowhere"])
+    if mode == "graph" and four["to_send"]:
+        home_of = getattr(source, "home_of", None)
+        record["in_transit"] = [
+            {"ref": ref, "home": (home_of(ref) if home_of is not None else None) or room_id,
+             "size": sizes.get(ref) or None, "media_type": media.get(ref) or ""}
+            for ref in four["to_send"]]
+        report["in_transit"] = list(four["to_send"])
     answer, why = transport.send_room(record)
     report["seconds"]["room"] = round(clock() - t3, 3)
     if why:
         report["why"] = f"the room was refused: {why}"
+        if record.get("in_transit") and "bytes first" in str(why):
+            report["why"] += (" — the peer does not take references in transit: it is "
+                              "older than the graph-only delivery, and needs the full one")
         return _after(report, source, transport, rows, clock, t0)
     report["room"] = answer or {}
     report["done"] = True
@@ -536,15 +611,32 @@ def _after(report: Dict[str, Any], source: Any, transport: Any,
            rows: List[Dict[str, Any]], clock: Callable[[], float],
            t0: float) -> Dict[str, Any]:
     """Il piano dopo: si richiede, non si deduce da quello che si è mandato."""
-    theirs, why = transport.ask([r["ref"] for r in rows])
+    theirs, awaited, why = _ask(transport, [r["ref"] for r in rows])
     if why:
         report["plan_after"] = {"why": why}
     else:
         four = reconcile.compare(rows, theirs)
-        report["plan_after"] = {k: len(v) for k, v in four.items()}
+        report["plan_after"] = _counts(four, awaited)
         report["plan_after"]["to_send_refs"] = list(four["to_send"])
     report["seconds"]["total"] = round(clock() - t0, 3)
     return report
+
+
+def in_transit(four: Dict[str, List[str]], awaited_there: Iterable[str],
+               awaited_here: Iterable[str] = ()) -> List[str]:
+    """La lista accanto alle quattro famiglie: i file citati che stanno
+    viaggiando fra i due nodi — da mandare e attesi di là, o da chiedere e
+    attesi qui. Non è una quinta famiglia: è un'annotazione delle prime due."""
+    there = {str(r) for r in awaited_there or []}
+    here = {str(r) for r in awaited_here or []}
+    return sorted({r for r in four.get("to_send") or [] if r in there}
+                  | {r for r in four.get("to_ask") or [] if r in here})
+
+
+def _counts(four: Dict[str, List[str]], awaited: Iterable[str]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {k: len(v) for k, v in four.items()}
+    out["in_transit"] = len(in_transit(four, awaited))
+    return out
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -574,17 +666,32 @@ def auto_policy() -> Dict[str, Any]:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             raw = {}
+    window = raw.get("window")
+    try:
+        window = read_window(window) if window else None
+    except ValueError as exc:
+        # scritta a mano e scritta male: spenta, e si dice — mai indovinata
+        window = {"from": "", "to": "", "tz": "", "outside": "nothing",
+                  "on": False, "why": f"the window in sync-auto.json does not read: {exc}"}
     return {"enabled": bool(raw.get("enabled")), "peer": str(raw.get("peer") or ""),
             "rooms": [str(r) for r in raw.get("rooms") or [] if str(r)],
-            "every": int(raw.get("every") or AUTO_EVERY),
+            "every": int(raw.get("every") or AUTO_EVERY), "window": window,
             "set_by": raw.get("set_by"), "set_at": str(raw.get("set_at") or "")}
 
 
 def set_auto_policy(*, enabled: bool, peer: str, rooms: List[str], every: int,
-                    by: Optional[str], at: str) -> Dict[str, Any]:
+                    by: Optional[str], at: str,
+                    window: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Scrive la politica. `window` si valida prima (ValueError: niente scritto)
+    e si conserva com'è stata detta, senza i campi calcolati."""
+    told = None
+    if window:
+        w = read_window(window)
+        told = {k: w[k] for k in ("from", "to", "tz", "outside")}
     policy = {"enabled": bool(enabled), "peer": str(peer or ""),
               "rooms": sorted({str(r).strip() for r in rooms or [] if str(r).strip()}),
-              "every": max(30, int(every or AUTO_EVERY)), "set_by": by, "set_at": at}
+              "every": max(30, int(every or AUTO_EVERY)), "window": told,
+              "set_by": by, "set_at": at}
     path = _path()
     if path is None:
         _MEMORY.clear()
@@ -595,3 +702,131 @@ def set_auto_policy(*, enabled: bool, peer: str, rooms: List[str], every: int,
                        encoding="utf-8")
         tmp.replace(path)
     return auto_policy()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LA FINESTRA — con l'ora del campo (politica 3)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _minutes(text: Any, field: str) -> int:
+    raw = str(text or "").strip()
+    parts = raw.split(":")
+    if len(parts) != 2 or not all(p.isdigit() and len(p) == 2 for p in parts):
+        raise ValueError(f"`{field}` is an hour as HH:MM (24 hours), not {raw!r}")
+    h, m = int(parts[0]), int(parts[1])
+    if h > 23 or m > 59:
+        raise ValueError(f"`{field}` is an hour as HH:MM (24 hours), not {raw!r}")
+    return h * 60 + m
+
+
+def read_window(raw: Any) -> Dict[str, Any]:
+    """La finestra detta → `{from, to, tz, outside, on, why}`.
+
+    ValueError per una finestra scritta male (ore che non sono ore, `from` uguale
+    a `to`, un `outside` sconosciuto): quella non si scrive. Un fuso mancante o
+    che non esiste invece si scrive, e la finestra resta SPENTA con la sua frase:
+    è la porta che dice che cosa manca invece di indovinare l'ora del server."""
+    if not isinstance(raw, dict):
+        raise ValueError("the window is an object: {\"from\": \"22:00\", \"to\": \"06:00\", "
+                         "\"tz\": \"Europe/Rome\"}")
+    start, end = _minutes(raw.get("from"), "from"), _minutes(raw.get("to"), "to")
+    if start == end:
+        raise ValueError("`from` and `to` are the same hour: a window of nothing, or of the "
+                         "whole day — without a window the round always sends everything")
+    outside = str(raw.get("outside") or "nothing").strip()
+    if outside not in OUTSIDE:
+        raise ValueError(f"`outside` is one of {', '.join(OUTSIDE)}, not {outside!r}")
+    tz = str(raw.get("tz") or "").strip()
+    out = {"from": f"{start // 60:02d}:{start % 60:02d}", "to": f"{end // 60:02d}:{end % 60:02d}",
+           "tz": tz, "outside": outside, "on": False, "why": ""}
+    if not tz:
+        out["why"] = ("the window has no `tz`, so it is OFF: the hours are the field's, and "
+                      "this node does not guess them from the server's clock. Say the time zone "
+                      "of the site (for example \"Europe/Rome\"); until then every round sends "
+                      "everything, as without a window")
+        return out
+    if _zone(tz) is None:
+        out["why"] = (f"the window's time zone {tz!r} is not one this node knows (an IANA name, "
+                      "for example \"Europe/Rome\"), so the window is OFF: until it is said "
+                      "right every round sends everything, as without a window")
+        return out
+    out["on"] = True
+    return out
+
+
+def _zone(name: str):
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(name)
+    except Exception:          # noqa: BLE001 — un nome che non c'è, o un sistema senza fusi
+        return None
+
+
+def _utc(now: Optional[_dt.datetime]) -> _dt.datetime:
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    return now if now.tzinfo else now.replace(tzinfo=_dt.timezone.utc)
+
+
+def in_window(window: Optional[Dict[str, Any]], now: Optional[_dt.datetime] = None) -> bool:
+    """Se adesso, all'ora del campo, la finestra è aperta. `from` incluso, `to`
+    escluso; `from` dopo `to` è la finestra che scavalca la mezzanotte."""
+    if not window or not window.get("on"):
+        return False
+    zone = _zone(window["tz"])
+    if zone is None:
+        return False
+    local = _utc(now).astimezone(zone)
+    t = local.hour * 60 + local.minute
+    start, end = _minutes(window["from"], "from"), _minutes(window["to"], "to")
+    return start <= t < end if start < end else (t >= start or t < end)
+
+
+def mode_at(policy: Dict[str, Any], now: Optional[_dt.datetime] = None) -> str:
+    """Che cosa fa un giro adesso: `all`, `graph` o `nothing`."""
+    if not policy.get("enabled") or not policy.get("peer"):
+        return "nothing"
+    window = policy.get("window")
+    if not window or not window.get("on"):
+        return "all"
+    if in_window(window, now):
+        return "all"
+    return "graph" if window.get("outside") == "graph" else "nothing"
+
+
+def _iso(moment: _dt.datetime) -> str:
+    return moment.astimezone(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _field(moment: _dt.datetime, window: Optional[Dict[str, Any]]) -> str:
+    zone = _zone(window["tz"]) if window and window.get("on") else None
+    return moment.astimezone(zone).isoformat(timespec="seconds") if zone else ""
+
+
+#: Fin dove si cerca il primo giro dentro la finestra: due settimane di giri.
+#: Una finestra si apre ogni giorno; se i giri non ci cadono mai è l'intervallo
+#: che lo impedisce (per esempio un giorno esatto con la finestra altrove).
+_LOOK_AHEAD = _dt.timedelta(days=14)
+
+
+def next_rounds(policy: Dict[str, Any], *, now: Optional[_dt.datetime] = None,
+                first: Optional[_dt.datetime] = None) -> Dict[str, Any]:
+    """Quando cade il prossimo giro e che cosa farà; quando cade il primo dentro
+    la finestra. `first` è il prossimo giro già programmato dal ciclo (il ciclo
+    dorme `every` secondi fra un giro e l'altro); senza, si conta da adesso."""
+    now = _utc(now)
+    first = _utc(first) if first is not None and _utc(first) >= now else now
+    every = _dt.timedelta(seconds=max(30, int(policy.get("every") or AUTO_EVERY)))
+    window = policy.get("window")
+    out: Dict[str, Any] = {
+        "next_round": {"at": _iso(first), "at_field": _field(first, window),
+                       "does": mode_at(policy, first)},
+        "next_in_window": None}
+    if not window or not window.get("on"):
+        return out
+    tick, limit = first, now + _LOOK_AHEAD
+    while tick <= limit:
+        if in_window(window, tick):
+            out["next_in_window"] = {"at": _iso(tick), "at_field": _field(tick, window)}
+            break
+        tick += every
+    return out
