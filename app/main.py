@@ -6254,6 +6254,12 @@ async def _purge_room(room_id: str, *, orcid: Optional[str],
     if blend_records and delete is not None:
         _delete_piece(errors, "blend register", delete, room_id)
     removed["blend_records"] = len(blend_records)
+    # MICRO-LF2 · [scelta] the pinned versions go with the room: deleting a
+    # room for good is the second of two gestures, and a pin nobody can see
+    # nor delete any more would protect its files for ever
+    from . import pinned as _pinned
+    removed["pinned_versions"] = _delete_piece(
+        errors, "pinned versions", lambda: _pinned.pins().forget_room(room_id)) or 0
 
     # ── 4 · the assets: kept, and the ones nobody holds now are orphans ──────
     out_assets: List[RoomDeletedAsset] = []
@@ -11824,6 +11830,10 @@ objects_module.mount(v1)
 #: seconda strada per entrarci e nessuna chiave che non sia di una persona.
 from . import mcp as mcp_module  # noqa: E402
 mcp_module.mount(v1)
+#: LE VERSIONI FISSATE (MICRO-LF2): fissare, elencare, aprire in sola lettura,
+#: eliminare, ripristinare. `app/versions.py`, il registro in `app/pinned.py`.
+from . import versions as versions_module  # noqa: E402
+versions_module.mount(v1)
 app.include_router(v1_public)
 app.include_router(v1)
 
