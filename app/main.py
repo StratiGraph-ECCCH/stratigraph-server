@@ -5055,8 +5055,11 @@ class RoomPersonOut(BaseModel):
     #: `unknown` (iD che il registro non conosce). Un nome `unverified` si
     #: mostra marcato ovunque compaia
     verification: str = "unknown"
+    #: solo quando `verification` è `corrected`: l'iD giusto (E.D., 28 dic 2026)
+    corrected_to: Optional[str] = None
     #: VERO: ha oggi un accesso alla stanza (proprietario, membro, o in un
     #: gruppo che ne ha uno). FALSO: non ce l'ha più, ma ha lasciato timbri qui
+    #: o è autore di operazioni del registro della stanza
     member: bool = True
 
 
@@ -5070,6 +5073,9 @@ class RoomPeopleOut(BaseModel):
     #: presente solo quando l'indice dei timbri non si è lasciato leggere: la
     #: lista ha allora i soli membri di oggi, e lo dice invece di tacerlo
     stamps_unread: Optional[str] = None
+    #: lo stesso, per il registro delle operazioni della stanza: presente solo
+    #: quando non si è lasciato leggere, e la lista ne è priva
+    operations_unread: Optional[str] = None
 
 
 @v1.get("/rooms/{room_id}/people", summary="The names of the people of a room (members only)",
@@ -5081,7 +5087,9 @@ async def room_people(room_id: str, request: Request) -> RoomPeopleOut:
     un suo gruppo. Una stanza pubblica fa leggere a tutti, ma non fa membro
     nessuno: chi la guarda da fuori qui è rifiutato. Ogni persona torna con iD,
     nome e stato di verifica, e `member` dice se ha ancora un accesso — nessun
-    ruolo, nessun gruppo. Nessuna scrittura: né nel grafo né nel registro.
+    ruolo, nessun gruppo. Chi non è più membro c'è se ha lasciato timbri o
+    firmato operazioni del registro della stanza. Nessuna scrittura: né nel
+    grafo né nel registro.
     """
     acl, _room, role, who = await _acting_role(room_id, request)
     registry_groups = groups()
@@ -5104,19 +5112,44 @@ async def room_people(room_id: str, request: Request) -> RoomPeopleOut:
         authors = {people_module.normalize(b) for b in stamp_index.depositors(room_id)}
     except Exception as exc:  # noqa: BLE001 — said in the answer, not swallowed
         authors, unread = set(), f"the stamp index cannot be read: {exc}"
+    ops_unread = None
+    try:
+        authors |= {people_module.normalize(a) for a in _operation_authors(room_id)}
+    except Exception as exc:  # noqa: BLE001 — said in the answer, not swallowed
+        ops_unread = f"the room's log of operations cannot be read: {exc}"
     authors.discard(None)
     register = people_module.registry().all()
     trusted = people_module.trusted_node_names()
 
     def _vista(orcid: str) -> RoomPersonOut:
         person = register.get(orcid)
+        state = people_module.verification(person, trusted=trusted)
         return RoomPersonOut(orcid=orcid, name=(person.name or None) if person else None,
-                             verification=people_module.verification(person, trusted=trusted),
+                             verification=state,
+                             corrected_to=person.corrected_to if state == "corrected" else None,
                              member=orcid in current)
 
+    # un insieme, quindi una voce sola per chi è membro, ha timbrato e ha operato
     return RoomPeopleOut(room=room_id,
                          people=[_vista(o) for o in sorted(current | authors)],
-                         stamps_unread=unread)
+                         stamps_unread=unread, operations_unread=ops_unread)
+
+
+def _operation_authors(room_id: str) -> set:
+    """Chi firma le operazioni del registro della stanza (E.D., 28 dic 2026):
+    l'`author` che il relay timbra su ogni operazione, o per una nascita il
+    `created_by` del nodo (`oplog._firma`). Il registro durevole accanto al
+    documento, più la finestra in memoria della stanza aperta; un iD che non è
+    un iD lo scarta chi chiama. Quello che il registro ha già potato
+    (`KEEP_OPS`) o dimenticato (`forget_node`) non c'è più, e qui non torna."""
+    live = rooms().peek(room_id)
+    journal = getattr(live, "journal", None) if live is not None else None
+    if journal is None:
+        journal = oplog_module.journal_for(snapshot_store(), room_id)
+    ops = list(journal.read()) if journal is not None else []
+    if live is not None:
+        ops += list(getattr(live, "oplog", []) or [])
+    return {oplog_module._firma(op) for op in ops if isinstance(op, dict)} - {None}
 
 
 @v1.put("/rooms/{room_id}/members/{orcid}", summary="Give someone a role in a room, or hand the room to a new owner", response_model=Members, tags=["access"])
@@ -7170,6 +7203,14 @@ class PersonOut(BaseModel):
     presented_by: Optional[str] = None
     presented_at: Optional[str] = None
     corrected_to: Optional[str] = None
+    #: E.D., 28 Dec 2026 — where the name comes from: `orcid` (kept from an
+    #: ORCID sign-in, refreshed by the next) · `hand` (written in the console:
+    #: no sign-in overwrites it) · null (before 28 Dec 2026, a package, the
+    #: accredited list: a sign-in fills it only when empty)
+    name_from: Optional[str] = None
+    #: the entry was created by an ORCID sign-in, not by a person: it keeps the
+    #: name and nothing else (not accredited, not «on the node»)
+    added_at_sign_in: Optional[str] = None
     keycloak: Optional[KeycloakFacts] = None
     notes: List[str] = Field(default_factory=list)
 
@@ -7276,7 +7317,9 @@ def _person_view(orcid: str, person: Optional["people_module.Person"], acls: Dic
         unverified_at=person.unverified_at if person else None,
         presented_by=person.presented_by if person else None,
         presented_at=person.presented_at if person else None,
-        corrected_to=person.corrected_to if person else None)
+        corrected_to=person.corrected_to if person else None,
+        name_from=person.name_from if person else None,
+        added_at_sign_in=person.added_at_sign_in if person else None)
 
 
 def _super_count(register: Dict[str, Any]) -> int:
@@ -7442,7 +7485,15 @@ def node_put_person(orcid: str, body: PersonIn, request: Request) -> PersonOut:
                 "to somebody else first, or the node is left with nobody to look after it"))
     person = existing or people_module.Person(key, added_by=caller)
     if body.name is not None:
+        # a name written here is a CORRECTION: no ORCID sign-in overwrites it
         person.name = body.name.strip()
+        person.name_from = "hand"
+    if person.added_at_sign_in:
+        # somebody who looks after the node wrote this entry: from now on it is
+        # one of theirs, not only the trace of a sign-in
+        person.added_at_sign_in = None
+        if not person.added_by:
+            person.added_by = caller
     person.profile = wanted
     person.test = people_module.is_test_orcid(key)
     trusted = people_module.trusted_node_names()
@@ -10093,6 +10144,7 @@ def _import_people(body: ImportIn, caller: Optional[str], *,
         person = existing or people_module.Person(row.orcid, row.name, "user", added_by=caller)
         if not person.name and row.name:
             person.name = row.name
+        person.added_at_sign_in = None
         person.test = people_module.is_test_orcid(row.orcid)
         if row.orcid in accept and row.proposed in people_module.PROFILES:
             if caller and row.orcid == caller:
@@ -10889,7 +10941,10 @@ class OwnerIn(BaseModel):
 
 
 def _on_node(orcid: Optional[str], register: Dict[str, Any], listed: frozenset) -> bool:
-    return bool(orcid) and (orcid in register or orcid in listed or orcid in set(ops.operators()))
+    #: an entry an ORCID sign-in created is not «on the node»: it keeps a name,
+    #: not a standing (people.known_by_a_person)
+    return bool(orcid) and (people_module.known_by_a_person(register.get(orcid))
+                            or orcid in listed or orcid in set(ops.operators()))
 
 
 @v1.put("/admin/rooms/{room_id}/owner", summary="Give a room nobody can manage a new owner (operators)",
@@ -12768,7 +12823,8 @@ def member_whoami(request: Request) -> WhoAmI:
         principal, orcid_aliases=(orcid_idp_alias(),))
     try:
         accredited = bool(orcid) and (accredited_module.is_accredited(orcid)
-                                      or people_module.registry_profile(orcid) is not None)
+                                      or people_module.known_by_a_person(
+                                          people_module.registry().get(orcid)))
     except (OSError, accredited_module.AccreditedListError) as exc:
         #: a list that is named and unreadable is a fault of the node, said as
         #: one — not a quiet «not accredited» for somebody who is
@@ -12777,10 +12833,13 @@ def member_whoami(request: Request) -> WhoAmI:
             detail=f"the node's accredited list cannot be read: {exc}")
     verification = verified_by = note = corrected_to = None
     if orcid:
-        # an ORCID sign-in seen here is the first way of being verified: written
-        # once, for a person in the register (a sign-in adds nobody)
+        # an ORCID sign-in seen here is the first way of being verified, and
+        # (E.D., 28 Dec 2026) the node keeps the name ORCID gave: an iD the
+        # register does not know is added with it, a name written by hand is
+        # never overwritten (`people.note_orcid_sign_in`). Computed BEFORE, so
+        # an entry this sign-in creates does not make the iD accredited
         if mode == "orcid":
-            people_module.note_orcid_sign_in(orcid)
+            people_module.note_orcid_sign_in(orcid, principal.get("name"))
         try:
             person = people_module.registry().get(orcid)
             verification = people_module.verification(person)

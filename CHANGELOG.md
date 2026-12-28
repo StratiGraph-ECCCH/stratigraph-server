@@ -15,6 +15,17 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Le quattro risposte sui nomi** (28 dic 2026, E.D.). Chi entra con ORCID lascia il suo nome
+  nel registro delle persone (non nel grafo): un iD che il registro non conosce vi entra come
+  `user` col nome di ORCID e `verification: orcid`; il nome scritto da chi amministra il nodo
+  (`PUT /v1/admin/people/{orcid}`) è una correzione e nessun ingresso dopo lo sovrascrive
+  (`name_from`: `orcid` · `hand`, in `GET /v1/admin/people` con `added_at_sign_in`). Una voce
+  creata dall'ingresso tiene il nome e nient'altro: non rende accreditati, non conta come «sul
+  nodo» per il soccorso di una stanza. `GET /v1/rooms/{id}/people` aggiunge gli autori delle
+  operazioni del registro della stanza (`member: false` se non sono membri; una persona, una
+  voce), `corrected_to` per un iD corretto e `operations_unread`. `GET /v1/people?ids=…` resta
+  com'è, ora detto nella documentazione.
+
 - **I nomi delle persone di una stanza** (28 dic 2026). `GET /v1/rooms/{id}/people`, solo per
   chi è membro della stanza (un accesso a sé o a un suo gruppo; una stanza pubblica non fa
   membri): per ciascuno iD, `name` dal registro delle persone (assente se il registro non lo

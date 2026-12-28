@@ -396,6 +396,18 @@ from the register — in `GET /v1/admin/people` (with the counts and the sentenc
 | `corrected` | the iD was wrong: `corrected_to` names the right one |
 | `unknown` | not in the register |
 
+**The name an ORCID sign-in leaves** (E.D., 28 December 2026). An ORCID sign-in
+seen by `/v1/whoami` keeps the name ORCID gave, in the register. An iD the
+register does not know is added as a `user`, with `added_at_sign_in` (when) —
+an entry that keeps the name and nothing else: it does not make the iD
+accredited, nor «on the node» for the rescue of a room, until somebody writes
+it (the console, a package, the accredited list), which clears the mark. Every
+person carries **`name_from`**: `orcid` (the name came from a sign-in, and the
+next one refreshes it) · `hand` (written here with `PUT …/people/{orcid}` and
+`name`: a correction, which **no sign-in overwrites**) · absent (a name from
+before that date, a package or the list: a sign-in fills it only when empty).
+The log says `person.added_at_orcid_sign_in` and `person.name_from_orcid`.
+
 **Adding somebody without a network** — `PUT /v1/admin/people/{orcid}` with
 `{"name": "…", "unverified": true}`: «I know who this is, I cannot verify».
 The person is registered as such (`unverified_declared`, `unverified_at`, by

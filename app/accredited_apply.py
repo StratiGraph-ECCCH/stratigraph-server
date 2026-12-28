@@ -51,7 +51,10 @@ def make_people(entries: List[Dict[str, Any]], people: Any, groups: Any) -> Dict
         else:
             changed = False
             if name and person.name != name:
-                person.name, changed = name, True
+                # the list is written by a person: its name is not ORCID's
+                person.name, person.name_from, changed = name, None, True
+            if person.added_at_sign_in:
+                person.added_at_sign_in, changed = None, True
             if entry.get("profile") and person.profile != entry["profile"]:
                 person.profile, changed = entry["profile"], True
             if changed:

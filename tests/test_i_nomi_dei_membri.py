@@ -15,14 +15,27 @@ Le proprietà che un occhio non vedrebbe:
   `member: false`;
 * un nome non verificato arriva marcato;
 * la lettura non scrive niente.
+
+Le quattro risposte di E.D. (28 dic 2026, MICRO «le quattro risposte sui nomi»):
+
+* chi entra con ORCID lascia il suo nome nel registro delle persone (non nel
+  grafo), e la rotta lo mostra; una correzione di chi amministra **sopravvive**
+  all'ingresso dopo;
+* gli autori delle operazioni del registro della stanza ci sono, `member:
+  false` se non sono membri; una persona che compare da più parti è una voce;
+* un iD corretto porta `corrected_to`.
 """
 
 from __future__ import annotations
+
+import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import access, stamp_index
+from app import main as main_module
+from app import oplog as oplog_module
 from app import people as people_module
 from app import ws as ws_module
 from app.access import Acl, Group, Groups, InMemoryAclStore, InMemoryGroupStore
@@ -36,6 +49,8 @@ CARLA = "0000-0003-1415-9265"    # editor che il registro non conosce
 DARIO = "0000-0002-9079-593X"    # uscito dalla stanza, ha lasciato un timbro
 ELENA = "0000-0001-8135-3489"    # nessun accesso
 FRANCO = "0000-0002-1694-233X"   # nella squadra che ha un ruolo nella stanza
+GINO = "0000-0002-7183-4569"     # mai membro, nessun timbro, ha solo operato
+IRENE = "0000-0003-4521-3205"    # entra con ORCID e il registro non la conosce
 
 AUTH = {"Authorization": "Bearer t"}
 
@@ -97,10 +112,10 @@ def stanza(monkeypatch):
     for auth in authenticators:
         monkeypatch.setattr(auth, "settings", Enforcing())
 
-    def be(orcid):
+    def be(orcid, **claims):
         for auth in authenticators:
             monkeypatch.setattr(auth, "verify",
-                                lambda token: ({"orcid": orcid} if orcid else {}))
+                                lambda token: ({"orcid": orcid, **claims} if orcid else {}))
     return {"be": be, "acls": acls, "people": people}
 
 
@@ -213,3 +228,139 @@ def test_un_indice_dei_timbri_illeggibile_si_dice(stanza, client, monkeypatch):
     corpo = client.get("/v1/rooms/scavo/people", headers=AUTH).json()
     assert "disco staccato" in corpo["stamps_unread"]
     assert DARIO not in _per_id(corpo) and ANNA in _per_id(corpo)
+
+
+# ── le quattro risposte di E.D., 28 dicembre 2026 ────────────────────────────
+
+def _entra_con_orcid(stanza, client, orcid, nome):
+    stanza["be"](orcid, em_auth="orcid", name=nome)
+    me = client.get("/v1/whoami", headers=AUTH)
+    assert me.status_code == 200, me.text
+    return me.json()
+
+
+def test_chi_entra_con_orcid_lascia_il_nome_nel_registro(stanza, client):
+    stanza["acls"].put("scavo", Acl(owner=ANNA, members={BRUNO: "editor", IRENE: "editor"}
+                                    ).as_dict())
+    me = _entra_con_orcid(stanza, client, IRENE, "Irene Rilievo")
+    # l'ingresso che la scrive non la fa diventare accreditata
+    assert me["verification"] == "orcid" and me["accredited"] is False
+    irene = people_module.registry().get(IRENE)
+    assert irene.name == "Irene Rilievo" and irene.name_from == "orcid"
+    assert irene.orcid_verified_at and irene.added_at_sign_in and irene.profile == "user"
+    assert any(e["kind"] == "person.added_at_orcid_sign_in" and e["orcid"] == IRENE
+               for e in people_module.read_log())
+    # …e nemmeno il prossimo ingresso
+    assert _entra_con_orcid(stanza, client, IRENE, "Irene Rilievo")["accredited"] is False
+    stanza["be"](BRUNO)
+    persone = _per_id(client.get("/v1/rooms/scavo/people", headers=AUTH).json())
+    assert persone[IRENE] == {"orcid": IRENE, "name": "Irene Rilievo",
+                              "verification": "orcid", "member": True}
+    # nel registro delle persone, non nel grafo
+    assert ws_module.SNAPSHOT_STORE.get("scavo")["graphs"]["scavo"]["nodes"] == []
+
+
+def test_un_nome_che_cambia_in_orcid_si_aggiorna_ma_una_correzione_resta(stanza, client,
+                                                                         monkeypatch):
+    _entra_con_orcid(stanza, client, IRENE, "Irene Rilievo")
+    _entra_con_orcid(stanza, client, IRENE, "Irene Rilievo Sotterra")
+    assert people_module.registry().get(IRENE).name == "Irene Rilievo Sotterra"
+    # chi amministra corregge
+    monkeypatch.setenv("EM_OPERATORS", ANNA)
+    stanza["be"](ANNA)
+    corretto = client.put(f"/v1/admin/people/{IRENE}", json={"name": "Irene Sotterra"},
+                          headers=AUTH)
+    assert corretto.status_code == 200, corretto.text
+    assert corretto.json()["name_from"] == "hand"
+    assert corretto.json()["added_at_sign_in"] is None
+    # un ingresso dopo non la sovrascrive
+    _entra_con_orcid(stanza, client, IRENE, "Irene Rilievo Sotterra")
+    irene = people_module.registry().get(IRENE)
+    assert irene.name == "Irene Sotterra" and irene.name_from == "hand"
+
+
+def test_un_nome_di_prima_non_lo_sovrascrive_l_ingresso_uno_vuoto_si(stanza, client):
+    # Anna è nel registro da prima del 28 dicembre, col nome scritto da qualcuno
+    _entra_con_orcid(stanza, client, ANNA, "A. Scavi (ORCID)")
+    assert people_module.registry().get(ANNA).name == "Anna Scavi"
+    stanza["people"].save({"people": {CARLA: {"name": ""}}})
+    _entra_con_orcid(stanza, client, CARLA, "Carla Strato")
+    carla = people_module.registry().get(CARLA)
+    assert carla.name == "Carla Strato" and carla.name_from == "orcid"
+    assert not carla.added_at_sign_in   # c'era già: messa da una persona
+
+
+def test_un_ingresso_con_la_password_del_nodo_non_scrive_nomi(stanza, client):
+    stanza["be"](IRENE, em_auth="node_password", name="Irene Rilievo")
+    client.get("/v1/whoami", headers=AUTH)
+    assert people_module.registry().get(IRENE) is None
+
+
+def test_un_autore_di_sole_operazioni_compare_non_membro(stanza, client):
+    stanza["people"].save({"people": {**stanza["people"].load()["people"],
+                                      GINO: {"name": "Gino Quota"}}})
+    stanza_viva = asyncio.run(ws_module.ROOMS.get("scavo"))
+    stanza_viva.oplog.append({"op": "update_field", "id": "US1", "author": GINO,
+                              "ts": "2026-12-20T10:00:00Z"})
+    stanza_viva.oplog.append({"op": "add_node", "ts": "2026-12-20T10:01:00Z",
+                              "node": {"id": "US2", "data": {"created_by": ELENA}}})
+    stanza_viva.oplog.append({"op": "update_field", "author": "anon",
+                              "ts": "2026-12-20T10:02:00Z"})
+    stanza["be"](BRUNO)
+    persone = _per_id(client.get("/v1/rooms/scavo/people", headers=AUTH).json())
+    assert persone[GINO] == {"orcid": GINO, "name": "Gino Quota",
+                             "verification": "unverified", "member": False}
+    # una nascita porta il suo autore
+    assert persone[ELENA]["member"] is False
+    # un autore che non è un iD non entra
+    assert "anon" not in persone
+
+
+def test_gli_autori_si_leggono_dal_registro_durevole(stanza, client, monkeypatch, tmp_path):
+    registro = oplog_module.Journal(str(tmp_path / "scavo.oplog.jsonl"))
+    registro.append({"op": "update_field", "id": "US1", "author": GINO,
+                     "ts": "2026-12-01T10:00:00Z"}, at="2026-12-01T10:00:01Z")
+    monkeypatch.setattr(main_module.oplog_module, "journal_for",
+                        lambda store, room_id: registro if room_id == "scavo" else None)
+    stanza["be"](BRUNO)
+    persone = _per_id(client.get("/v1/rooms/scavo/people", headers=AUTH).json())
+    assert persone[GINO] == {"orcid": GINO, "verification": "unknown", "member": False}
+
+
+def test_chi_e_membro_ha_timbrato_e_operato_e_una_voce_sola(stanza, client):
+    stamp_index.dissolve(_stamp("d" * 64), room="scavo", who=BRUNO, via="upload")
+    stanza_viva = asyncio.run(ws_module.ROOMS.get("scavo"))
+    stanza_viva.oplog.append({"op": "update_field", "id": "US1", "author": BRUNO,
+                              "ts": "2026-12-20T10:00:00Z"})
+    # e Dario, uscito, ha timbrato E operato: una voce, non membro
+    stanza_viva.oplog.append({"op": "update_field", "id": "US1", "author": DARIO,
+                              "ts": "2026-12-20T10:01:00Z"})
+    stanza["be"](BRUNO)
+    corpo = client.get("/v1/rooms/scavo/people", headers=AUTH).json()
+    ids = [p["orcid"] for p in corpo["people"]]
+    assert ids.count(BRUNO) == 1 and ids.count(DARIO) == 1
+    assert _per_id(corpo)[BRUNO]["member"] is True
+    assert _per_id(corpo)[DARIO]["member"] is False
+
+
+def test_un_registro_delle_operazioni_illeggibile_si_dice(stanza, client, monkeypatch):
+    def rotto(room_id):
+        raise OSError("registro staccato")
+    monkeypatch.setattr(main_module, "_operation_authors", rotto)
+    stanza["be"](BRUNO)
+    corpo = client.get("/v1/rooms/scavo/people", headers=AUTH).json()
+    assert "registro staccato" in corpo["operations_unread"]
+    assert DARIO in _per_id(corpo)      # i timbri ci sono ancora
+
+
+def test_un_id_corretto_porta_l_id_giusto(stanza, client):
+    stanza["people"].save({"people": {
+        **stanza["people"].load()["people"],
+        CARLA: {"name": "Carla", "corrected_to": IRENE},
+        IRENE: {"name": "Carla", "orcid_verified_at": "2026-12-27T10:00:00Z"}}})
+    stanza["be"](BRUNO)
+    persone = _per_id(client.get("/v1/rooms/scavo/people", headers=AUTH).json())
+    assert persone[CARLA] == {"orcid": CARLA, "name": "Carla", "verification": "corrected",
+                              "corrected_to": IRENE, "member": True}
+    # chi non è corretto non porta il campo
+    assert "corrected_to" not in persone[ANNA]

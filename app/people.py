@@ -55,6 +55,9 @@ from typing import Any, Dict, Iterable, List, Optional, Protocol, Tuple
 from .accredited import check_digit_ok, normalize
 
 PROFILES = ("user", "creator", "super")
+
+#: `Person.name_from`: an ORCID sign-in, or a person's hand
+NAME_SOURCES = ("orcid", "hand")
 _RANK = {"user": 0, "creator": 1, "super": 2}
 
 DEFAULT_CREATOR_ROLE = "em-creator"
@@ -121,7 +124,8 @@ class Person:
                  unverified_at: Optional[str] = None, unverified_by: Optional[str] = None,
                  presented_by: Optional[str] = None, presented_at: Optional[str] = None,
                  corrected_to: Optional[str] = None, corrected_at: Optional[str] = None,
-                 corrected_by: Optional[str] = None) -> None:
+                 corrected_by: Optional[str] = None, name_from: Optional[str] = None,
+                 added_at_sign_in: Optional[str] = None) -> None:
         self.orcid = normalize(orcid) or ""
         self.name = str(name or "").strip()
         self.profile = profile if profile in PROFILES else "user"
@@ -155,10 +159,22 @@ class Person:
         self.corrected_to = normalize(corrected_to)
         self.corrected_at = corrected_at or None
         self.corrected_by = corrected_by or None
+        #: WHERE THE NAME COMES FROM (E.D., 28 Dec 2026): `orcid` — written by
+        #: an ORCID sign-in here, and refreshed by the next one · `hand` —
+        #: written by somebody who looks after the node (the console), and never
+        #: overwritten by a sign-in. Absent on an entry written before 28 Dec
+        #: 2026 or by a package or the accredited list: a sign-in fills such a
+        #: name only when it is empty (`note_orcid_sign_in`)
+        self.name_from = name_from if name_from in NAME_SOURCES else None
+        #: the entry was CREATED by an ORCID sign-in, not by a person: the node
+        #: keeps the name, and nothing else changes — such an entry does not
+        #: make an iD accredited, nor «on the node» for the rescue of a room.
+        #: Cleared as soon as a person (console, package, list) writes it
+        self.added_at_sign_in = added_at_sign_in or None
 
     _FIELDS = ("verified_by", "verified_at", "orcid_verified_at", "unverified_at",
                "unverified_by", "presented_by", "presented_at", "corrected_to",
-               "corrected_at", "corrected_by")
+               "corrected_at", "corrected_by", "name_from", "added_at_sign_in")
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Person":
@@ -448,22 +464,63 @@ def verification(person: Optional[Person], *, trusted: Optional[Iterable[str]] =
     return "unverified"
 
 
-def note_orcid_sign_in(orcid: Optional[str]) -> bool:
-    """This node saw ORCID verify the iD. Written once, for a person already in
-    the register (a sign-in does not ADD anybody). True when it wrote."""
+def known_by_a_person(person: Optional[Person]) -> bool:
+    """In the register because a PERSON put them there (console, package,
+    accredited list), not only because they signed in with ORCID. What the
+    register meant before 28 Dec 2026, for the checks that still mean it."""
+    return person is not None and not person.added_at_sign_in
+
+
+def note_orcid_sign_in(orcid: Optional[str], name: Optional[str] = None) -> bool:
+    """This node saw ORCID verify the iD, and the name ORCID gave with it.
+
+    E.D., 28 Dec 2026: the node KEEPS the name of whoever signs in with ORCID,
+    in the register of people (not in the graph). So:
+
+    * an iD the register does not know is ADDED, as a `user`, with the name
+      (`name_from: orcid`), `orcid_verified_at`, and `added_at_sign_in` — an
+      entry that changes nothing else (`known_by_a_person`);
+    * an iD it knows gets `orcid_verified_at` once, as before, and the name when
+      the register's is empty or came from ORCID itself (`name_from: orcid`);
+    * a name written by hand (`name_from: hand`, the console) is NEVER
+      overwritten, and neither is a name of before 28 Dec 2026 or from a
+      package or the accredited list: a correction survives every sign-in.
+
+    True when it wrote."""
     key = normalize(orcid)
     if not key:
         return False
+    said = str(name or "").strip()
     try:
         reg = registry()
         person = reg.get(key)
-        if person is None or person.orcid_verified_at:
+        if person is None:
+            if not check_digit_ok(key):
+                return False      # a register entry is only ever a real iD
+            now = _now()
+            person = Person(key, said, "user", added_by=None, added_at=now,
+                            orcid_verified_at=now, name_from="orcid" if said else None,
+                            added_at_sign_in=now)
+            reg.put(person)
+            log_event("person.added_at_orcid_sign_in", by=key, orcid=key,
+                      **({"name": said} if said else {}))
+            return True
+        wrote = []
+        if not person.orcid_verified_at:
+            person.orcid_verified_at = _now()
+            wrote.append("person.orcid_verified")
+        may_name = person.name_from == "orcid" or (person.name_from is None and not person.name)
+        if said and may_name and person.name != said:
+            person.name, person.name_from = said, "orcid"
+            wrote.append("person.name_from_orcid")
+        if not wrote:
             return False
-        person.orcid_verified_at = _now()
         reg.put(person)
     except (OSError, ValueError):
         return False
-    log_event("person.orcid_verified", by=key, orcid=key)
+    for kind in wrote:
+        log_event(kind, by=key, orcid=key,
+                  **({"name": said} if kind == "person.name_from_orcid" else {}))
     return True
 
 

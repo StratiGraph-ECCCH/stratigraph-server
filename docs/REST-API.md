@@ -448,6 +448,20 @@ Without `ids`, the answer is everybody the node knows — the register plus the
 accredited list — which is what lets an interface **offer** the person
 responsible instead of asking somebody to type an identifier by hand.
 
+**Who may ask.** Any token of the node, member of a room or not (E.D., 28
+December 2026): pyArchInit reads names here, and so do the lists a person
+responsible is chosen from. The rule «only a room's members read its people»
+belongs to `GET /v1/rooms/{room_id}/people` below, which says who is *in a
+room*; it does not narrow this route, which says *who an iD is*.
+
+**Where the names come from.** The node's register of people. Since 28
+December 2026 an ORCID sign-in seen here (`GET /v1/whoami` with `auth_mode:
+orcid`) keeps the name ORCID gave: an iD the register does not know is added,
+as a `user`, with that name; a name the register already has from ORCID is
+refreshed. A name written by whoever looks after the node (`PUT
+/v1/admin/people/{orcid}` with `name`) is a correction, and no later sign-in
+overwrites it. A sign-in with the node's password writes no name.
+
 ## The names of a room's people
 
 *28 December 2026, asked by EMStudio.* Reopening a room days later, of an
@@ -472,6 +486,9 @@ curl -s -H "Authorization: Bearer $TOKEN" \
       "verification": "orcid", "member": true },
     { "orcid": "0000-0002-9079-593X", "name": "Dario Sezione",
       "verification": "orcid", "member": false },
+    { "orcid": "0000-0002-7183-4569", "name": "Gino Quota",
+      "verification": "corrected", "corrected_to": "0000-0003-4521-3205",
+      "member": false },
     { "orcid": "0000-0003-1415-9265",
       "verification": "unknown", "member": true }
   ]
@@ -479,10 +496,14 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 ```
 
 * **Who is in the list.** The people with access today (owner, members, and
-  the members of the groups that hold a role here) — `member: true` — and
-  whoever brought stamps through this room and has no access any more —
-  `member: false`. The second family is read from the stamp index (the `by`
-  of the deposits made through this room).
+  the members of the groups that hold a role here) — `member: true` — and,
+  with `member: false`, whoever has no access any more but brought stamps
+  through this room (the `by` of the deposits in the stamp index) or signed
+  operations of the room's log (the `author` the relay stamps on each
+  operation, or the `created_by` of a node's birth; since 28 December 2026).
+  A person who is a member, stamped and operated is **one entry**. An
+  operation the log has already pruned (`KEEP_OPS`) or forgotten no longer
+  brings its author.
 * **Only iD, name and verification.** No role, no group: the access list
   stays `GET …/members`, for owner and admins.
 * **`name` is absent** when the node's register has no name for the iD. It is
@@ -490,12 +511,20 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 * **`verification`** is the register's (`orcid` · `attested` · `unverified` ·
   `corrected` · `unknown`); an iD the register does not know is `unknown`. A
   name `unverified` is shown marked wherever it appears.
+* **`corrected_to`** (since 28 December 2026) comes only with `verification:
+  corrected`: the right iD the wrong one was corrected to.
+* **A first ORCID sign-in leaves the name.** Since 28 December 2026 somebody
+  who signs in with ORCID and was not in the register is added to it with the
+  name ORCID gave (see «Who is behind an iD»), so they show up here with a
+  `name` and `verification: orcid` instead of without a name.
 * **Nothing is written** — not in the graph, not in the register.
-* If the stamp index cannot be read, the list has today's members only and
-  says so in `stamps_unread` (a sentence); the field is absent otherwise.
+* If the stamp index cannot be read, the list lacks the people it would bring
+  and says so in `stamps_unread` (a sentence); the same for the room's log of
+  operations, in `operations_unread`. Both fields are absent otherwise.
 
 `GET /v1/people?ids=…` (above) answers the same question for any iD and any
-token; this one is bounded by the room, and says who is still in it.
+token, and stays so; this one is bounded by the room, is read by its members
+only, and says who is still in it.
 
 ## A room in the trash
 

@@ -269,6 +269,17 @@ def _un_indice_dei_timbri_suo(monkeypatch):
     yield
 
 
+# IL REGISTRO DELLE PERSONE — uno nuovo, in memoria, a ogni prova. Dal 28 dic
+# 2026 un ingresso ORCID visto da `/v1/whoami` vi scrive chi entra
+# (`people.note_orcid_sign_in`): senza questa fixture una prova lascerebbe le
+# sue persone a quella dopo. Chi vuole un registro suo lo rimette da sé.
+@_pytest.fixture(autouse=True)
+def _un_registro_delle_persone_suo(monkeypatch):
+    from app import people as _people
+    monkeypatch.setattr(_people, "PEOPLE_STORE", _people.InMemoryPeopleStore())
+    yield
+
+
 # `app/files_index.py` (MICRO-DTC2) si costruisce al primo uso dall'ambiente,
 # come l'indice dei timbri: con `EM_DOCUMENTS_*` sarebbe il Postgres vivo. Ogni
 # prova ne ha uno suo, in memoria; quelle che vogliono Postgres usano il

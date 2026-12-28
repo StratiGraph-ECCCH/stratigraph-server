@@ -203,8 +203,9 @@ def test_whoami_con_ORCID(campo, client):  # noqa: F811
         "orcid": A, "name": "Persona A", "enforcing": True,
         "auth_mode": "orcid", "attested_by": None, "accredited": True,
         "profile": "user", "may_create": True,
-        # nel registro non c'è (è nella lista degli accreditati): `unknown`
-        "verification": "unknown", "verified_by": None, "unverified_note": None,
+        # nel registro non c'era (è nella lista degli accreditati); dal 28 dic
+        # 2026 l'ingresso ORCID ve la scrive col suo nome: `orcid`
+        "verification": "orcid", "verified_by": None, "unverified_note": None,
         "corrected_to": None}
 
 
