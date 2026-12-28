@@ -206,6 +206,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/rooms/{room_id}/blend-packages` | The Blender scene packages of a room, newest first *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/blend-package/{sha256}` | One Blender scene package, byte for byte *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/members` | Who is in a room, and with which role *(access)* | yes |
+| `GET /v1/rooms/{room_id}/people` | The names of the people of a room (members only) *(access)* | yes |
 | `PUT /v1/rooms/{room_id}/members/{orcid}` | Give someone a role in a room, or hand the room to a new owner *(access)* | yes |
 | `DELETE /v1/rooms/{room_id}/members/{orcid}` | Take a person out of a room *(access)* | yes |
 | `PUT /v1/rooms/{room_id}/groups/{group_id}` | Give a team a role in a room *(access)* | yes |

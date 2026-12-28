@@ -5042,6 +5042,83 @@ async def list_members(room_id: str, request: Request) -> Members:
     return _members_view(room_id, acl, role)
 
 
+class RoomPersonOut(BaseModel):
+    """Un iD della stanza, il nome che il nodo gli sa mettere accanto, e se è
+    verificato. Niente ruolo e niente gruppo: quelli sono la lista degli
+    accessi, e la legge chi amministra la stanza (`GET …/members`)."""
+
+    orcid: str
+    #: dal registro delle persone del nodo. **Assente** quando il registro non
+    #: ha un nome per questo iD: non si indovina, e l'iD non si traveste da nome
+    name: Optional[str] = None
+    #: E.D., 26 dic 2026 — `orcid` · `attested` · `unverified` · `corrected` ·
+    #: `unknown` (iD che il registro non conosce). Un nome `unverified` si
+    #: mostra marcato ovunque compaia
+    verification: str = "unknown"
+    #: VERO: ha oggi un accesso alla stanza (proprietario, membro, o in un
+    #: gruppo che ne ha uno). FALSO: non ce l'ha più, ma ha lasciato timbri qui
+    member: bool = True
+
+
+class RoomPeopleOut(BaseModel):
+    """Chi c'è e chi c'è stato, coi nomi (MICRO «i nomi dei membri», 28 dic
+    2026): la stanza riaperta giorni dopo, dove di un autore assente restava
+    soltanto l'iD."""
+
+    room: str
+    people: List[RoomPersonOut] = Field(default_factory=list)
+    #: presente solo quando l'indice dei timbri non si è lasciato leggere: la
+    #: lista ha allora i soli membri di oggi, e lo dice invece di tacerlo
+    stamps_unread: Optional[str] = None
+
+
+@v1.get("/rooms/{room_id}/people", summary="The names of the people of a room (members only)",
+        response_model=RoomPeopleOut, response_model_exclude_none=True, tags=["access"])
+async def room_people(room_id: str, request: Request) -> RoomPeopleOut:
+    """I nomi di chi lavora nella stanza e di chi ci ha lasciato timbri.
+
+    **Solo per chi è membro**: un accesso dato a lui (proprietario, membro) o a
+    un suo gruppo. Una stanza pubblica fa leggere a tutti, ma non fa membro
+    nessuno: chi la guarda da fuori qui è rifiutato. Ogni persona torna con iD,
+    nome e stato di verifica, e `member` dice se ha ancora un accesso — nessun
+    ruolo, nessun gruppo. Nessuna scrittura: né nel grafo né nel registro.
+    """
+    acl, _room, role, who = await _acting_role(room_id, request)
+    registry_groups = groups()
+    dev_mode = who is None and role is not None and role.value == "owner"
+    if role is None or (not dev_mode
+                        and acl.role_for(who, groups_of=registry_groups.expander()) is None):
+        raise HTTPException(status_code=403,
+                            detail="the names of a room's people are read by its members")
+    current: set = set(acl.members)
+    if acl.owner:
+        current.add(acl.owner)
+    known_groups = registry_groups.all()
+    for gid in acl.groups:
+        group = known_groups.get(gid)
+        if group is not None:
+            current |= {m for m in group.members if m}
+    from . import stamp_index
+    unread = None
+    try:
+        authors = {people_module.normalize(b) for b in stamp_index.depositors(room_id)}
+    except Exception as exc:  # noqa: BLE001 — said in the answer, not swallowed
+        authors, unread = set(), f"the stamp index cannot be read: {exc}"
+    authors.discard(None)
+    register = people_module.registry().all()
+    trusted = people_module.trusted_node_names()
+
+    def _vista(orcid: str) -> RoomPersonOut:
+        person = register.get(orcid)
+        return RoomPersonOut(orcid=orcid, name=(person.name or None) if person else None,
+                             verification=people_module.verification(person, trusted=trusted),
+                             member=orcid in current)
+
+    return RoomPeopleOut(room=room_id,
+                         people=[_vista(o) for o in sorted(current | authors)],
+                         stamps_unread=unread)
+
+
 @v1.put("/rooms/{room_id}/members/{orcid}", summary="Give someone a role in a room, or hand the room to a new owner", response_model=Members, tags=["access"])
 async def set_member(room_id: str, orcid: str, body: MemberIn,
                      request: Request) -> Members:

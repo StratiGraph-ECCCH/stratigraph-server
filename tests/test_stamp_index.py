@@ -343,3 +343,15 @@ def test_the_migration_of_the_table_loses_nothing(documents_dsn):
             conn.execute("TRUNCATE dtc_stamp_deposit, dtc_stamp, dtc_description")
             conn.commit()
         pool.close()
+
+
+def test_who_left_stamps_in_a_room(index):
+    """MICRO «i nomi dei membri» (28 Dec 2026): the room's list of names reads
+    who brought stamps through it — the author who has since left the room."""
+    si.dissolve(SPELLINGS[0], room="scavo", who="anna", via="upload")
+    si.dissolve(SPELLINGS[1], room="scavo", who="bruno", via="upload")
+    si.dissolve(SPELLINGS[1], room="scavo", who="", via="upload")
+    si.dissolve(SPELLINGS[0], room="altra", who="carla", via="upload")
+    assert si.depositors("scavo") == ["anna", "bruno"]
+    assert si.depositors("altra") == ["carla"]
+    assert si.depositors("nessuna") == []

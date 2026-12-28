@@ -15,6 +15,13 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **I nomi delle persone di una stanza** (28 dic 2026). `GET /v1/rooms/{id}/people`, solo per
+  chi è membro della stanza (un accesso a sé o a un suo gruppo; una stanza pubblica non fa
+  membri): per ciascuno iD, `name` dal registro delle persone (assente se il registro non lo
+  conosce) e `verification`; `member: false` per chi non ha più accesso ma ha lasciato timbri
+  nella stanza. Nessun ruolo, nessun gruppo, nessuna scrittura. L'indice dei timbri sa dire chi
+  ha depositato in una stanza (`stamp_index.depositors`). In `docs/REST-API.md`.
+
 - **La collocazione dichiarata promuove il documento a RM** (29 dic 2026).
   `POST /v1/rooms/{id}/documents/{doc}/placement`: le quattro componenti, ognuna con la sua
   origine e, per un `prior`, il sensore o le parole di chi colloca (conservate nella

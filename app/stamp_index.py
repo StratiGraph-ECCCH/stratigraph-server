@@ -189,6 +189,12 @@ class _Index:
         index of the files (`files_index`) to be rebuilt from zero."""
         raise NotImplementedError
 
+    def depositors(self, room: str) -> List[str]:  # pragma: no cover
+        """Who brought at least one stamp through this room (`by` of the
+        deposits), sorted, without the empty ones (MICRO «i nomi dei membri»,
+        28 Dec 2026: the author who left the room and left stamps in it)."""
+        raise NotImplementedError
+
     def get(self, digest: str, stamp_sha256: str) -> Optional[Dict[str, Any]]:
         want = hex_of(stamp_sha256)
         return next((e for e in self.stamps(digest) if e["stamp_sha256"] == want),
@@ -264,6 +270,11 @@ class InMemoryStampIndex(_Index):
     def digests(self):
         with self._lock:
             return sorted({d for d, _s in self._stamps})
+
+    def depositors(self, room):
+        with self._lock:
+            return sorted({d["by"] for e in self._stamps.values()
+                           for d in e["deposits"] if d["room"] == room and d["by"]})
 
     def count(self):
         with self._lock:
@@ -369,6 +380,18 @@ class DirectoryStampIndex(_Index):
     def digests(self):
         return sorted(p.name for p in self.root.glob("??/*")
                       if p.is_dir() and hex_of(p.name) == p.name)
+
+    def depositors(self, room):
+        # one walk of the deposits' files: a directory index is the node
+        # without Postgres (development, the Pi), where the stamps are few
+        found = set()
+        for meta in self.root.glob("??/*/*.json"):
+            if meta.name == "descriptions.json":
+                continue
+            for d in (self._read_json(meta, {}) or {}).get("deposits") or []:
+                if isinstance(d, dict) and d.get("room") == room and d.get("by"):
+                    found.add(str(d["by"]))
+        return sorted(found)
 
     def count(self):
         stamps = deposits = 0
@@ -534,6 +557,15 @@ class PostgresStampIndex(_Index):
             conn.rollback()
         return [r[0] for r in rows]
 
+    def depositors(self, room):
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT deposited_by FROM dtc_stamp_deposit "
+                "WHERE room_id = %s AND deposited_by <> '' ORDER BY deposited_by",
+                (room,)).fetchall()
+            conn.rollback()
+        return [r[0] for r in rows]
+
     def count(self):
         with self._pool.connection() as conn:
             stamps = conn.execute("SELECT count(*) FROM dtc_stamp").fetchone()[0]
@@ -647,6 +679,12 @@ def dissolve(raw: bytes, *, room: str, who: Optional[str], via: str,
 def digests() -> List[str]:
     """Every digest with a stamp — read only to rebuild a derived index."""
     return index().digests()
+
+
+def depositors(room: str) -> List[str]:
+    """Who left stamps in this room — read, never written, by the room's
+    list of names (`GET /v1/rooms/{id}/people`)."""
+    return index().depositors(room)
 
 
 def rehydrate(digest: str) -> List[Dict[str, Any]]:

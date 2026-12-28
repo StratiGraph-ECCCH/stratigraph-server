@@ -448,6 +448,55 @@ Without `ids`, the answer is everybody the node knows — the register plus the
 accredited list — which is what lets an interface **offer** the person
 responsible instead of asking somebody to type an identifier by hand.
 
+## The names of a room's people
+
+*28 December 2026, asked by EMStudio.* Reopening a room days later, of an
+author who was not there and had no author node only the iD was left.
+`GET /v1/rooms/{room_id}/people` gives the names the node knows for the room's
+people — **to the room's members only**: a grant to the caller (owner, member)
+or to one of their groups. A public room is read by everybody and makes nobody
+a member: from outside, this route answers 403. Without a token, 401.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  https://em.localhost:8443/em/v1/rooms/scavo/people
+```
+
+```json
+{
+  "room": "scavo",
+  "people": [
+    { "orcid": "0000-0001-5109-3700", "name": "Bruno Terra",
+      "verification": "unverified", "member": true },
+    { "orcid": "0000-0002-1825-0097", "name": "Anna Scavi",
+      "verification": "orcid", "member": true },
+    { "orcid": "0000-0002-9079-593X", "name": "Dario Sezione",
+      "verification": "orcid", "member": false },
+    { "orcid": "0000-0003-1415-9265",
+      "verification": "unknown", "member": true }
+  ]
+}
+```
+
+* **Who is in the list.** The people with access today (owner, members, and
+  the members of the groups that hold a role here) — `member: true` — and
+  whoever brought stamps through this room and has no access any more —
+  `member: false`. The second family is read from the stamp index (the `by`
+  of the deposits made through this room).
+* **Only iD, name and verification.** No role, no group: the access list
+  stays `GET …/members`, for owner and admins.
+* **`name` is absent** when the node's register has no name for the iD. It is
+  never guessed, and the iD is never dressed up as a name.
+* **`verification`** is the register's (`orcid` · `attested` · `unverified` ·
+  `corrected` · `unknown`); an iD the register does not know is `unknown`. A
+  name `unverified` is shown marked wherever it appears.
+* **Nothing is written** — not in the graph, not in the register.
+* If the stamp index cannot be read, the list has today's members only and
+  says so in `stamps_unread` (a sentence); the field is absent otherwise.
+
+`GET /v1/people?ids=…` (above) answers the same question for any iD and any
+token; this one is bounded by the room, and says who is still in it.
+
 ## A room in the trash
 
 *Run on 18 November 2026, on the same dev stack, in the room
@@ -2233,6 +2282,7 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/rooms/{room_id}/blend-packages` | The Blender scene packages of a room, newest first *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/blend-package/{sha256}` | One Blender scene package, byte for byte *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/members` | Who is in a room, and with which role *(access)* | yes |
+| `GET /v1/rooms/{room_id}/people` | The names of the people of a room (members only) *(access)* | yes |
 | `PUT /v1/rooms/{room_id}/members/{orcid}` | Give someone a role in a room, or hand the room to a new owner *(access)* | yes |
 | `DELETE /v1/rooms/{room_id}/members/{orcid}` | Take a person out of a room *(access)* | yes |
 | `PUT /v1/rooms/{room_id}/groups/{group_id}` | Give a team a role in a room *(access)* | yes |
