@@ -185,6 +185,11 @@ def test_un_mezzo_file_con_un_altra_dimensione_non_e_l_inizio_di_questo(ricevent
 
 
 def test_i_mezzi_file_vecchi_li_pulisce_il_ricevente_alle_porte(ricevente, monkeypatch):
+    # sette giorni sono la finestra dell'istituzionale (e di un nodo che non
+    # dichiara il tipo): il campo ne tiene meno, in test_il_mezzo_file_sul_nodo_da_campo
+    monkeypatch.delenv("EM_NODE_KIND", raising=False)
+    monkeypatch.delenv("EM_NODE_PROFILE", raising=False)
+    monkeypatch.delenv("EM_SYNC_PARTIAL_DAYS", raising=False)
     client = TestClient(main_module.app)
     data = _dati(2000)
     ref = _ref(data)

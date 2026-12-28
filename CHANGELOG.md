@@ -15,6 +15,15 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il mezzo file sul nodo da campo** (28 dic 2026, MICRO; decisioni di E.D.). Quanto il
+  ricevente tiene i byte di un file sincronizzato a metà dipende dal tipo di nodo dichiarato
+  (`EM_NODE_KIND`): 7 giorni sull'istituzionale e su un nodo che non dichiara il tipo, 2 sul
+  campo e sul personale, che vivono su dischi piccoli (il `.3tz` di Templu Mare è 6,58 GB).
+  `EM_SYNC_PARTIAL_DAYS`, se scritta, vince sul tipo. E il ricevente pulisce da sé, non solo
+  quando qualcuno bussa: un giro in sottofondo, il primo cinque minuti dopo l'avvio e poi ogni
+  ora, butta i mezzi file più vecchi della finestra (`EM_SYNC_PARTIAL_SWEEP=0` lo spegne; le
+  porte continuano a pulire). Un mezzo file che un pezzo sta scrivendo non si tocca mai.
+
 - **I file grandi nella sincronizzazione** (28 dic 2026, MICRO). Il mittente non tiene più un
   file intero in memoria: chiede al pari `POST /v1/sync/bytes/offset` («dove sei arrivato con
   questo digest?») e manda il resto con `PATCH /v1/sync/bytes`, pezzi da 64 MiB letti dalla casa

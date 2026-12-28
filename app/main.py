@@ -194,6 +194,14 @@ async def _lifespan(_app: FastAPI):
     sweeper = None
     if os.environ.get("EM_TRASH_SWEEP", "1") != "0":
         sweeper = asyncio.get_running_loop().create_task(_trash_sweeper())
+    # I MEZZI FILE DELLA SINCRONIZZAZIONE (E.D., 28 dic 2026): il ricevente li
+    # pulisce da sé, non solo quando qualcuno bussa alle porte — un nodo da
+    # campo a cui non bussa più nessuno non tiene gigabyte per sempre.
+    # `EM_SYNC_PARTIAL_SWEEP=0` lo spegne
+    partial_sweeper = None
+    from . import uploads as _uploads
+    if _uploads.sync_partial_sweep_on():
+        partial_sweeper = asyncio.get_running_loop().create_task(_sync_partial_sweeper())
     # the driver's automatic round (policy 1): always running, and doing
     # nothing until an operator switches it on (`PUT /v1/admin/sync/auto`)
     auto_sync = None
@@ -243,6 +251,8 @@ async def _lifespan(_app: FastAPI):
             scorta_task.cancel()
         if sweeper is not None:
             sweeper.cancel()
+        if partial_sweeper is not None:
+            partial_sweeper.cancel()
         if auto_sync is not None:
             auto_sync.cancel()
 
@@ -6833,6 +6843,27 @@ async def _trash_sweeper() -> None:
 
 
 
+async def _sync_partial_sweeper(first: Optional[float] = None,
+                                every: Optional[float] = None) -> None:
+    """I mezzi file vecchi della sincronizzazione, senza che nessuno bussi: il
+    primo giro `SYNC_PARTIAL_SWEEP_FIRST` secondi dopo l'avvio (mai in mezzo
+    all'accensione), poi ogni `SYNC_PARTIAL_SWEEP_EVERY`. Il giro gira in un
+    thread (è una lettura di cartella e qualche unlink, ma su una scheda SD
+    lenta non tiene fermo il ciclo degli eventi), e un mezzo file che si sta
+    scrivendo non lo tocca: `SyncPartials.sweep` salta quelli `claim`ati."""
+    import asyncio
+    import logging
+    from . import uploads
+    await asyncio.sleep(uploads.SYNC_PARTIAL_SWEEP_FIRST if first is None else first)
+    while True:
+        try:
+            await asyncio.to_thread(uploads.sweep_round)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger("stratigraph.sync").warning(
+                "half-arrived files: the sweep failed: %s", exc)
+        await asyncio.sleep(uploads.SYNC_PARTIAL_SWEEP_EVERY if every is None else every)
+
+
 # ── the invite link ──────────────────────────────────────────────────────────
 #
 # The link is the invitation, the ORCID is the identity, the ACL is the role.
@@ -8481,7 +8512,8 @@ async def sync_bytes(request: Request) -> Dict[str, Any]:
 # A node older than this answers 404 to the question and 405 to the piece: the
 # sender says so in a sentence and never writes anything through a door that
 # does not know offsets. The half file lives beside the upload sessions
-# (`uploads.SYNC_PARTIALS`); how long it is kept and who cleans it: there.
+# (`uploads.SYNC_PARTIALS`); how long it is kept (by kind of node) and who
+# cleans it (the doors, and `_sync_partial_sweeper` in the background): there.
 
 
 async def _until_silence(chunks: Any, seconds: float):

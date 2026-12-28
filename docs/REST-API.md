@@ -2044,9 +2044,14 @@ The peer receives on three doors signed like `/v1/sync/ask`:
     checked (**422** and the half file discarded if it is not the digest),
     then stored and its home recorded — `{stored: true, complete: true}`.
   * The half file lives beside the upload sessions (`EM_UPLOAD_DIR`) as
-    `sync-<hex>.part`. It is kept **`EM_SYNC_PARTIAL_DAYS` days (7) after its
-    last byte**, and the receiver itself cleans it: every question and every
-    piece first drops the half files older than that.
+    `sync-<hex>.part`. It is kept **`EM_SYNC_PARTIAL_DAYS` days after its
+    last byte** — by default 7 on an institutional (or undeclared) node and 2
+    on a field or personal one, which live on small disks; `keeps_days` in the
+    answer says which. The receiver itself cleans it, twice over: every
+    question and every piece first drops the half files older than that, and
+    a background round does the same without anybody knocking (the first five
+    minutes after start, then every hour; `EM_SYNC_PARTIAL_SWEEP=0` turns it
+    off). A half file a piece is writing is never dropped.
   * The sender (`peers.Transport.send_file`, used by the driver when the
     source can `read_range`) sends a file **smaller than one piece (64 MiB)
     whole, streamed, through `POST /v1/sync/bytes`** — one request per photo,

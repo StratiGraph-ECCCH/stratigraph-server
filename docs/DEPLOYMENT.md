@@ -798,6 +798,8 @@ deployment has to fill.
 | `EM_TRASH_SWEEP` | on | `0` switches off the automatic emptying (a round every six hours, the first five minutes after start) |
 | `EM_BULK_ROOMS` / `EM_BULK_BYTES` | `20` / 5 GiB | the threshold of *operations in bulk* — see *Cleaning up rooms* |
 | `EM_SYNC_AUTO_LOOP` | on | `0` removes the automatic delivery to peers altogether; with it on, the round still waits for an operator (`PUT /v1/admin/sync/auto`) |
+| `EM_SYNC_PARTIAL_DAYS` | 7 (institutional) · 2 (field, personal) | days a half-arrived synchronised file is kept after its last byte; the default follows `EM_NODE_KIND`, a written value wins |
+| `EM_SYNC_PARTIAL_SWEEP` | on | `0` switches off the background round that drops old half-arrived files (the first five minutes after start, then every hour); the sync doors still clean |
 
 ### The node's neighbours, and its health page
 

@@ -209,24 +209,67 @@ class UploadSessions:
 # same file (the digest is checked at the end, as always).
 #
 # [scelta] How long a half file is kept, and who cleans it: the RECEIVER keeps
-# it SYNC_PARTIAL_DAYS days (7 unless `EM_SYNC_PARTIAL_DAYS` says otherwise)
-# after its last byte arrived — a weekend without line on a dig, plus margin —
-# and cleans it itself, at the sync-bytes doors: every question «where are
-# you?» and every piece first sweeps the half files older than that. No
-# timer, no second process: a node that receives nothing keeps nothing new,
-# and the next delivery cleans what was left.
+# it after its last byte arrived, and cleans it itself, twice over: at the
+# sync-bytes doors (every question «where are you?» and every piece first
+# sweeps the half files older than the window) AND on its own, in the
+# background (`sweep_round`, run by `app/main.py:_sync_partial_sweeper`), so
+# a node nobody knocks at any more does not keep them for ever.
+#
+# THE WINDOW DEPENDS ON THE NODE (E.D., 28 Dec 2026). 7 days on an
+# institutional node — a weekend without line on a dig, plus margin — and on
+# an undeclared one, which goes on as before. [scelta] 2 days on a FIELD node
+# and on a PERSONAL one: a Raspberry Pi with a small card cannot hold several
+# multi-gigabyte half files (the `.3tz` of Templu Mare is 6.58 GB), and the
+# person who owns a personal node has one disk for everything; two days still
+# cover a day on the dig without line and the evening the line comes back,
+# and the same file resumes its own half file, so only DIFFERENT files pile up.
+# `EM_SYNC_PARTIAL_DAYS`, when written, wins over the kind: whoever writes it
+# knows what they do.
 
-#: days a half-arrived synchronised file is kept after its last byte
+#: days a half-arrived synchronised file is kept after its last byte, on an
+#: institutional (or undeclared) node
 SYNC_PARTIAL_DAYS = 7.0
+
+#: …and on the nodes that live on a small disk: field and personal
+SYNC_PARTIAL_DAYS_SMALL = 2.0
+
+#: days by kind of node (`app/node_kind.py`); a kind not here gets SYNC_PARTIAL_DAYS
+SYNC_PARTIAL_DAYS_BY_KIND = {"field": SYNC_PARTIAL_DAYS_SMALL,
+                             "personal": SYNC_PARTIAL_DAYS_SMALL,
+                             "institutional": SYNC_PARTIAL_DAYS}
+
+
+def sync_partial_days_of_kind(environ: Optional[Dict[str, str]] = None) -> float:
+    """The factory window: what the declared kind of node keeps."""
+    from . import node_kind
+    return SYNC_PARTIAL_DAYS_BY_KIND.get(node_kind.kind(environ), SYNC_PARTIAL_DAYS)
 
 
 def sync_partial_days(environ: Optional[Dict[str, str]] = None) -> float:
     env = environ if environ is not None else os.environ
+    factory = sync_partial_days_of_kind(env)
+    written = (env.get("EM_SYNC_PARTIAL_DAYS") or "").strip()
+    if not written:
+        return factory
     try:
-        days = float(env.get("EM_SYNC_PARTIAL_DAYS") or SYNC_PARTIAL_DAYS)
+        days = float(written)
     except ValueError:
-        days = SYNC_PARTIAL_DAYS
-    return days if days > 0 else SYNC_PARTIAL_DAYS
+        return factory
+    return days if days > 0 else factory
+
+
+#: the background round: the first this long after start, then every…
+#: [scelta] one hour — a sweep is one directory listing, and with a window of
+#: two days a six-hour round would overshoot it by a quarter
+SYNC_PARTIAL_SWEEP_FIRST = 300.0
+SYNC_PARTIAL_SWEEP_EVERY = 3600.0
+
+
+def sync_partial_sweep_on(environ: Optional[Dict[str, str]] = None) -> bool:
+    """`EM_SYNC_PARTIAL_SWEEP=0` switches the background round off (the doors
+    still clean)."""
+    env = environ if environ is not None else os.environ
+    return (env.get("EM_SYNC_PARTIAL_SWEEP") or "1").strip() != "0"
 
 
 class SyncPartials:
@@ -310,15 +353,21 @@ class SyncPartials:
         gone: List[str] = []
         for part in self.root.glob("sync-*.part"):
             hex_digest = part.stem[len("sync-"):]
-            if not _HEX64.match(hex_digest) or hex_digest in self._busy:
+            if not _HEX64.match(hex_digest):
                 continue
-            try:
-                age = moment - part.stat().st_mtime
-            except OSError:
-                continue
-            if age > limit:
-                self.drop(hex_digest)
-                gone.append(f"sha256:{hex_digest}")
+            # under the lock: the round in the background runs in a thread of
+            # its own, and a piece that `claim`s between «not busy» and «drop»
+            # would lose its half file under its feet
+            with self._lock:
+                if hex_digest in self._busy:
+                    continue
+                try:
+                    age = moment - part.stat().st_mtime
+                except OSError:
+                    continue
+                if age > limit:
+                    self.drop(hex_digest)
+                    gone.append(f"sha256:{hex_digest}")
         return gone
 
     def listing(self) -> List[Dict[str, Any]]:
@@ -354,3 +403,16 @@ SESSIONS = UploadSessions(upload_dir_from_env())
 #: The half-arrived synchronised files of this process, beside the sessions.
 #: Replaced by tests on the module, like `SESSIONS`.
 SYNC_PARTIALS = SyncPartials(upload_dir_from_env())
+
+
+def sweep_round() -> List[str]:
+    """One round of the background cleaning: the module's SYNC_PARTIALS (read
+    at the call, so a test that replaces it is the one swept), with the window
+    of this node. Says in the log what it dropped; says nothing otherwise."""
+    import logging
+    gone = SYNC_PARTIALS.sweep()
+    if gone:
+        logging.getLogger("stratigraph.sync").info(
+            "half-arrived files older than %g days dropped: %s",
+            sync_partial_days(), ", ".join(gone))
+    return gone
