@@ -1547,7 +1547,7 @@ async def put_asset(room_id: str, request: Request, response: Response,
                        f"stored; send them again")
         info = await _store_file(temp, digest, size, media_type)
     finally:
-        temp.unlink(missing_ok=True)
+        uploads.SESSIONS.drop_temp(temp)
     home = _record_home(info["ref"], room_id, author)
     return AssetInfo(**info, author=author, home=home)
 
@@ -8511,7 +8511,7 @@ async def sync_bytes(request: Request) -> Dict[str, Any]:
                 f"{ref} of {size} bytes — nothing was stored; send them again"))
         info = await _store_file(temp, digest, got, media_type)
     finally:
-        temp.unlink(missing_ok=True)
+        uploads.SESSIONS.drop_temp(temp)
     _record_home(ref, room_id, None)
     _arrived(ref)
     _sync_log.info("bytes from %s: %s (%d) for %s", payload.get("from"), ref, got, room_id)
@@ -9024,6 +9024,29 @@ class _LocalSink:
         _record_home(ref, self.room_id, None)
         _arrived(ref)
 
+    def keeper(self, ref: str, size: int, media_type: str):
+        """The half file of a file taken in pieces (28 Dec 2026): the same
+        `sync-<hex>.part` a delivery that comes in writes, so it survives a
+        restart and the same round cleans it."""
+        from . import uploads
+        return uploads.PartialKeeper(uploads.SYNC_PARTIALS, ref, size, media_type,
+                                     room_id=self.room_id, sender=self.peer,
+                                     store=self._store_path)
+
+    def _store_path(self, path: pathlib.Path, digest: str, size: int, media_type: str) -> None:
+        """A finished half file into the store — a rename on a directory store,
+        never a read into memory — and its home here, as `put` does."""
+        put_file = getattr(ASSET_STORE, "put_file", None)
+        if put_file is not None:
+            put_file(path, digest, size, media_type or "application/octet-stream")
+        else:
+            ASSET_STORE.put(path.read_bytes(), media_type or "application/octet-stream")
+        ref = f"sha256:{digest}"
+        _record_home(ref, self.room_id, None)
+        _arrived(ref)
+        _sync_log.info("pull from %s: %s (%d) for %s, to this disk", self.peer, ref, size,
+                       self.room_id)
+
     def stamps_held(self, refs: List[str]) -> Tuple[List[Dict[str, Any]], Dict[str, List[str]]]:
         from . import stamp_index
         mine = stamp_index.speaking_of(refs)
@@ -9143,6 +9166,38 @@ async def _pull_verdict(room_id: str, ref: str, assigned: Iterable[str]) -> Tupl
     return "open", ""
 
 
+#: The pull in pieces (28 Dec 2026, MICRO «il ritiro dei file grandi»): the
+#: largest piece one call gives. [scelta] Four of the sender's pieces (the field
+#: asks for one, 64 MiB): room for a field that asks bigger ones on a good line,
+#: and a ceiling, because a piece is one response that holds the door's verdict
+#: for its whole length.
+_PULL_PIECE_MAX = 4 * 64 * 1024 * 1024
+
+
+def _ranged_bytes(ref: str, start: int, length: int, slice_size: int = 4 * 1024 * 1024):
+    """The bytes `[start, start+length)` of a stored file, a slice at a time
+    (`read_range`), for a response that never holds the file: the institutional
+    node gives a 6.58 GB file to a field without taking 6.58 GB of memory.
+    A store that stops giving bytes ends the body short — the field counts
+    what came and says so. A plain generator: Starlette runs it in a thread."""
+    reader = getattr(ASSET_STORE, "read_range", None)
+    whole: Optional[bytes] = None
+    at, stop = start, start + length
+    while at < stop:
+        want = min(slice_size, stop - at)
+        if reader is not None:
+            data = reader(ref, at, want)
+        else:
+            if whole is None:
+                whole = ASSET_STORE.get(ref) or b""
+            data = whole[at:at + want]
+        if not data:
+            _sync_log.warning("pull: %s stopped being readable at byte %d", ref, at)
+            return
+        at += len(data)
+        yield data
+
+
 @v1_public.post("/sync/pull", summary="A twinned field node takes what this node keeps for it",
                 tags=["node"],
                 responses={403: {"description": "not signed by a twinned node, the room is not "
@@ -9154,6 +9209,13 @@ async def sync_pull(body: Dict[str, Any]):
     cannot call it. So the field calls, pushes what it has through the four
     doors beside this one, and then takes here, in the same order — `plan`,
     `stamps`, `bytes` (one file per call, the raw bytes), `corpus`, `room`.
+
+    **`piece`** (28 Dec 2026): the bytes `[offset, offset+length)` of one file,
+    at most `_PULL_PIECE_MAX` — what a field asks for a big file, resuming from
+    its own half file. `bytes` and `piece` are both STREAMED from the store a
+    slice at a time (`read_range`): this node never holds the file. A node older
+    than this answers 400 to `piece` («a pull step is one of…»), and the field
+    takes the file whole through `bytes`, saying so.
 
     **What may be taken is decided here**: only the rooms of the field's ticket,
     and in them each file as `_pull_verdict` says. Every answer but the bytes is
@@ -9214,7 +9276,7 @@ async def sync_pull(body: Dict[str, Any]):
                 entry["why"] = why_not
             files.append(entry)
         return answer(files=files)
-    if step == "bytes":
+    if step in ("bytes", "piece"):
         ref = str(payload.get("ref") or "")
         if not asset_ref_valid(ref):
             raise HTTPException(status_code=400, detail=f"not an asset reference: {ref!r}")
@@ -9222,13 +9284,33 @@ async def sync_pull(body: Dict[str, Any]):
         if state != "open":
             raise HTTPException(status_code=403 if state == "withheld" else 404,
                                 detail=f"{ref} is not given to «{field}»: {why_not}")
-        data = ASSET_STORE.get(ref)
-        if data is None:
+        head = ASSET_STORE.head(ref)
+        if head is None:
             raise HTTPException(status_code=404, detail=f"{ref} is not on this node")
-        head = ASSET_STORE.head(ref) or {}
-        _sync_log.info("pull by %s: %s (%d) of %s", field, ref, len(data), room_id)
-        return Response(content=data, media_type=str(head.get("media_type")
-                                                     or "application/octet-stream"))
+        total = int(head.get("size") or 0)
+        start, length = 0, total
+        if step == "piece":
+            try:
+                start, length = int(payload.get("offset")), int(payload.get("length"))
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail=(
+                    "a piece names its `offset` and `length` in bytes")) from None
+            if start < 0 or length <= 0 or start + length > total:
+                raise HTTPException(status_code=416, detail=(
+                    f"{ref} is {total} bytes here: there is no piece of {length} bytes from "
+                    f"byte {start}"))
+            if length > _PULL_PIECE_MAX:
+                raise HTTPException(status_code=413, detail=(
+                    f"at most {_PULL_PIECE_MAX} bytes in one piece, not {length}"))
+        if step == "bytes" or start == 0:
+            _sync_log.info("pull by %s: %s (%d) of %s%s", field, ref, total, room_id,
+                           "" if step == "bytes" else ", in pieces")
+        from fastapi.responses import StreamingResponse
+        return StreamingResponse(
+            _ranged_bytes(ref, start, length), media_type=str(
+                head.get("media_type") or "application/octet-stream"),
+            headers={"Content-Length": str(length), "X-EM-Size": str(total),
+                     "X-EM-Offset": str(start)})
     if step == "stamps":
         from . import stamp_index
         told = await verdicts(asked())
@@ -9263,7 +9345,7 @@ async def sync_pull(body: Dict[str, Any]):
         _sync_log.info("pull by %s: room %s", field, room_id)
         return answer(record=record)
     raise HTTPException(status_code=400, detail=(
-        f"a pull step is one of plan, stamps, bytes, corpus, room — not {step!r}"))
+        f"a pull step is one of plan, stamps, bytes, piece, corpus, room — not {step!r}"))
 
 
 class SyncRunOut(BaseModel):
@@ -9289,9 +9371,17 @@ class SyncRunOut(BaseModel):
     seconds: Dict[str, float] = Field(default_factory=dict)
     #: set when the room is not on this node yet and there was nothing to send
     push_skipped: str = ""
+    #: the big files of the push (28 Dec 2026): one line each from 64 MiB up —
+    #: `{ref, size, arrived, resumed_from, done, resumable, seconds, why?, note?}`.
+    #: Written by `delivery.py` since that day and, until this field existed,
+    #: dropped in silence by this model (measured on the Pi on 28 Dec 2026)
+    large: List[Dict[str, Any]] = Field(default_factory=list)
+    #: the sentence about a peer older than the delivery in pieces, when one was met
+    old_peer: str = ""
     #: the second half (27 Dec 2026): what this node TOOK from the peer, with its
     #: own outcome — `{reached, done, why, plan, taken, bytes_taken, failed,
-    #: withheld, stamps, corpus, room, seconds}`. Absent when this node takes
+    #: withheld, stamps, corpus, room, seconds}`, and since 28 Dec 2026 `large`
+    #: and `old_peer` with the words of the push. Absent when this node takes
     #: nothing from that peer (no ticket from it naming the room). A pull that
     #: failed does not change `done`, which is the push's
     pull: Optional[Dict[str, Any]] = None

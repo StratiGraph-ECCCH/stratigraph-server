@@ -800,7 +800,7 @@ deployment has to fill.
 | `EM_BULK_ROOMS` / `EM_BULK_BYTES` | `20` / 5 GiB | the threshold of *operations in bulk* — see *Cleaning up rooms* |
 | `EM_SYNC_AUTO_LOOP` | on | `0` removes the automatic delivery to peers altogether; with it on, the round still waits for an operator (`PUT /v1/admin/sync/auto`) |
 | `EM_SYNC_PARTIAL_DAYS` | 7 (institutional) · 2 (field, personal) | days a half-arrived synchronised file is kept after its last byte; the default follows `EM_NODE_KIND`, a written value wins |
-| `EM_SYNC_PARTIAL_SWEEP` | on | `0` switches off the background round that drops old half-arrived files (the first five minutes after start, then every hour); the sync doors still clean |
+| `EM_SYNC_PARTIAL_SWEEP` | on | `0` switches off the background round that drops old half-arrived files (the first five minutes after start, then every hour); the sync doors still clean. The same round drops the orphaned temp files of a streamed upload (`put-*.part`, left by a process killed mid-upload) one day after their last byte — a window of their own, not moved by `EM_SYNC_PARTIAL_DAYS`, because nothing can resume them; one this process is writing is never touched. Half files the field TAKES (the pull, `via: pull`) are the same `sync-*.part` and follow the same rule |
 
 ### The node's neighbours, and its health page
 

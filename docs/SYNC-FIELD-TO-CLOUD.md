@@ -314,6 +314,13 @@ silence of the line, not the duration. Still no register of transfers: the
 offset is the length of a file, asked again every round. Details in
 `docs/REST-API.md`.
 
+**The pull does the same since the evening of 28 December 2026.** The field
+that takes a big file from the institutional node keeps it in the same kind
+of half file on its own disk, asks the rest a piece at a time
+(`POST /v1/sync/pull`, `step: piece`) and resumes from its half file after a
+cut line or a computer switched off; the institutional node gives each piece
+from the asset home 4 MiB at a time. Details in `docs/REST-API.md`, «The pull».
+
 **Since 25 December 2026 the stamps travel too** (MICRO-DTC5). The stamp is
 no longer a bucket object (MICRO-DTC1 put it in an index), so the bytes lane
 no longer carries it: the corpus lane does, in a `stamps` section of its own

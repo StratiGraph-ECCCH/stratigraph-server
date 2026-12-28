@@ -504,7 +504,7 @@ async def post_object(room_id: str, request: Request) -> ObjectDeposit:
             _read_hints(hints_raw, f"sha256:{digest}")
             info = await _store_file(temp, digest, size, media_type)
         finally:
-            temp.unlink(missing_ok=True)
+            uploads.SESSIONS.drop_temp(temp)
         ref = str(info.get("ref") or f"sha256:{digest}")
         created = bool(info.get("created", True))
         size = int(info.get("size") or size)

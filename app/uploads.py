@@ -123,6 +123,9 @@ class UploadSessions:
         #: upload ids with a PATCH in flight: two writers appending to one file
         #: would interleave their bytes, so the second is refused (409)
         self._busy: set = set()
+        #: the streamed-PUT temp files this process is writing right now: the
+        #: sweep never touches one of these (28 Dec 2026)
+        self._live: set = set()
 
     # ── paths ────────────────────────────────────────────────────────────────
 
@@ -134,8 +137,55 @@ class UploadSessions:
 
     def temp_file(self) -> pathlib.Path:
         """A fresh file name for a streamed PUT, on the same disk as the
-        sessions (so `put_file` on a directory store can be a rename)."""
-        return self.root / f"put-{uuid.uuid4().hex}.part"
+        sessions (so `put_file` on a directory store can be a rename).
+
+        The name is remembered as LIVE until `drop_temp`: the sweep of the
+        orphaned temp files (`sweep_temps`) never touches a live one."""
+        path = self.root / f"put-{uuid.uuid4().hex}.part"
+        with self._lock:
+            self._live.add(path.name)
+        return path
+
+    def drop_temp(self, path: pathlib.Path) -> None:
+        """The end of a streamed PUT: the temp file goes, and is no longer live.
+        Called in the `finally` of every door that took a `temp_file()`."""
+        try:
+            pathlib.Path(path).unlink(missing_ok=True)
+        finally:
+            with self._lock:
+                self._live.discard(pathlib.Path(path).name)
+
+    def sweep_temps(self, *, hours: Optional[float] = None,
+                    now: Optional[float] = None) -> List[str]:
+        """Drop the `put-*.part` temp files nobody is writing any more.
+
+        A streamed PUT deletes its temp file in a `finally` — which a process
+        that is killed (`docker stop` in the middle of a delivery, measured on
+        the Pi on 28 Dec 2026: 4.59 GB left behind) never runs. Such a file is
+        nobody's: no session points at it, its name is random, nothing can
+        resume it. One is dropped when its last byte is older than `hours`
+        (`upload_temp_hours()`) AND this process is not writing it (`_live`,
+        checked under the same lock `temp_file` writes under). Returns the
+        names dropped."""
+        import time as _time
+        limit = (hours if hours is not None else upload_temp_hours()) * 3600.0
+        moment = now if now is not None else _time.time()
+        gone: List[str] = []
+        for part in self.root.glob("put-*.part"):
+            with self._lock:
+                if part.name in self._live:
+                    continue
+                try:
+                    age = moment - part.stat().st_mtime
+                except OSError:
+                    continue
+                if age > limit:
+                    try:
+                        part.unlink()
+                    except OSError:
+                        continue
+                    gone.append(part.name)
+        return gone
 
     # ── the session ──────────────────────────────────────────────────────────
 
@@ -272,6 +322,30 @@ def sync_partial_sweep_on(environ: Optional[Dict[str, str]] = None) -> bool:
     return (env.get("EM_SYNC_PARTIAL_SWEEP") or "1").strip() != "0"
 
 
+# ── the orphaned temp files of a streamed PUT (28 Dec 2026) ─────────────────
+#
+# [scelta] A window of their own, ONE DAY since the last byte, and not the
+# window of the half files (2 or 7 days by kind of node). The half files are
+# kept because they can be RESUMED: their name is the digest, and the sender
+# that comes back finishes them. A `put-<random>.part` can never be resumed —
+# the door that wrote it is gone, no session names it, and the next attempt
+# writes a new one from zero — so every hour it is kept is disk lost and
+# nothing gained; on a Pi with a small card one of them was 4.59 GB. Why not
+# minutes, then: a temp file THIS process is writing is never touched (it is
+# live), but a slow upload on a field line can be silent for a while and still
+# be going, and the day is a margin against what this process cannot see (a
+# second worker on the same directory). `EM_SYNC_PARTIAL_DAYS` does not move
+# it: that variable says how long a resumable file waits for its sender, and
+# a temp file has no sender to wait for.
+
+#: hours an orphaned streamed-PUT temp file is kept after its last byte
+UPLOAD_TEMP_HOURS = 24.0
+
+
+def upload_temp_hours() -> float:
+    return UPLOAD_TEMP_HOURS
+
+
 class SyncPartials:
     """`sync-<hex>.part` (the bytes that arrived) + `sync-<hex>.json` (what the
     sender declared: size, type, room, from, when). Lives beside the upload
@@ -316,10 +390,12 @@ class SyncPartials:
             return None
 
     def open(self, hex_digest: str, *, size: int, media_type: str, room_id: str,
-             sender: str) -> None:
-        """Start a half file (offset 0): an empty `.part` and its declaration."""
+             sender: str, via: str = "delivery") -> None:
+        """Start a half file (offset 0): an empty `.part` and its declaration.
+        `via`: `delivery` (a peer sends it here) or `pull` (this node takes it
+        from the peer) — the same half file either way, keyed by the digest."""
         record = {"ref": f"sha256:{hex_digest}", "size": int(size), "media_type": media_type,
-                  "room_id": room_id, "from": sender,
+                  "room_id": room_id, "from": sender, "via": via,
                   "created_at": datetime.datetime.now(datetime.timezone.utc)
                                         .strftime("%Y-%m-%dT%H:%M:%SZ")}
         self.part(hex_digest).write_bytes(b"")
@@ -382,10 +458,115 @@ class SyncPartials:
                 continue
             out.append({"ref": f"sha256:{hex_digest}", "size": meta.get("size"),
                         "arrived": st.st_size, "room_id": meta.get("room_id"),
-                        "from": meta.get("from"),
+                        "from": meta.get("from"), "via": meta.get("via") or "delivery",
                         "last_byte_at": datetime.datetime.fromtimestamp(
                             st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
         return out
+
+
+class PartialKeeper:
+    """ONE file this node is TAKING from a peer, kept on disk as it comes (28 Dec 2026).
+
+    MICRO «il ritiro dei file grandi». The pull's side of `SyncPartials`: the
+    same half file a delivery that comes IN writes (`sync-<hex>.part`, keyed by
+    the digest), so it survives a restart the same way, the same window and
+    the same round clean it, and a file half taken and then half delivered by
+    another node is still ONE half file. What this adds is the writing from
+    this end: the transport hands it the bytes a slice at a time (`write`),
+    never the whole file.
+
+    `store(path, hex, size, media_type)` hands the finished file to the asset
+    store (a rename on a directory store) and records its home; it is the
+    caller's, because the store lives in `app/main.py`.
+
+    Used as: `claim()` (False: someone is writing this digest here right now),
+    `offset()`, `begin()` or `resume()`, `write(data)`…, `finish()` → `why`
+    («» when stored), `release()` in a `finally`."""
+
+    def __init__(self, partials: "SyncPartials", ref: str, size: int, media_type: str, *,
+                 room_id: str, sender: str, store: Any) -> None:
+        self.partials = partials
+        self.ref = ref
+        self.hex = normalise_sha256(ref) or ""
+        self.size = int(size)
+        self.media_type = media_type or "application/octet-stream"
+        self.room_id = room_id
+        self.sender = sender
+        self._store = store
+        self._fh: Any = None
+        #: the running hash, when this run wrote the file from byte 0: then the
+        #: file need not be read again at the end (as the PATCH door does)
+        self._hasher: Any = None
+        self._claimed = False
+
+    def claim(self) -> bool:
+        if not self.hex:
+            return False
+        self._claimed = self.partials.claim(self.hex)
+        return self._claimed
+
+    def release(self) -> None:
+        self._close()
+        if self._claimed:
+            self.partials.release(self.hex)
+            self._claimed = False
+
+    def offset(self) -> int:
+        """The bytes of this file already here (a half file of another size is
+        not this file's beginning, and is dropped: `SyncPartials.offset`)."""
+        if self._fh is not None:
+            self._fh.flush()
+        return self.partials.offset(self.hex, self.size)
+
+    def begin(self) -> None:
+        """From byte 0: an empty half file and its declaration (`via: pull`)."""
+        self._close()
+        self.partials.open(self.hex, size=self.size, media_type=self.media_type,
+                           room_id=self.room_id, sender=self.sender, via="pull")
+        self._hasher = hashlib.sha256()
+        self._fh = open(self.partials.part(self.hex), "ab")
+
+    def resume(self) -> None:
+        """From where the half file is: the hash is made again at the end."""
+        self._close()
+        self._hasher = None
+        self._fh = open(self.partials.part(self.hex), "ab")
+
+    def write(self, data: bytes) -> None:
+        """A slice, appended and flushed: a process killed after this call
+        leaves these bytes on disk, and the next offset counts them."""
+        self._fh.write(data)
+        self._fh.flush()
+        if self._hasher is not None:
+            self._hasher.update(data)
+
+    def _close(self) -> None:
+        if self._fh is not None:
+            try:
+                self._fh.close()
+            finally:
+                self._fh = None
+
+    def finish(self) -> str:
+        """The last byte is here: verify the digest, store, drop the half file.
+        `''` when stored; otherwise why — and a file that is not the digest is
+        DISCARDED (finishing it would finish the wrong thing)."""
+        self._close()
+        part = self.partials.part(self.hex)
+        try:
+            got = part.stat().st_size
+        except OSError:
+            return f"the half file of {self.ref} is gone from this disk"
+        if got != self.size:
+            return f"{got} of {self.size} bytes of {self.ref} are here: not finished"
+        digest = self._hasher.hexdigest() if self._hasher is not None else sha256_of_file(part)
+        if digest != self.hex:
+            self.partials.drop(self.hex)
+            return (f"the {self.size} bytes that came are sha256:{digest}, not {self.ref}: "
+                    "discarded, the next round takes it again from 0")
+        self._store(part, digest, self.size, self.media_type)
+        self.partials.drop(self.hex)
+        return ""
 
 
 def describe(sessions: UploadSessions) -> str:
@@ -415,4 +596,11 @@ def sweep_round() -> List[str]:
         logging.getLogger("stratigraph.sync").info(
             "half-arrived files older than %g days dropped: %s",
             sync_partial_days(), ", ".join(gone))
-    return gone
+    # the same round looks at the orphaned temp files of a streamed PUT (28 Dec
+    # 2026): a process killed mid-upload never ran the `finally` that deletes them
+    temps = SESSIONS.sweep_temps()
+    if temps:
+        logging.getLogger("stratigraph.sync").info(
+            "orphaned upload temp files older than %g hours dropped: %s",
+            upload_temp_hours(), ", ".join(temps))
+    return gone + temps

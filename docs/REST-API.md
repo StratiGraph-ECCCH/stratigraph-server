@@ -2231,7 +2231,14 @@ pull from `POST /v1/sync/pull` on the institutional node, a signed envelope
   shape of `stamp_index.held`) and of their words' history (`words`): the
   stamps it lacks, a hundred at a time (`more`);
 * `bytes` — one `ref`: the raw bytes (the field checks them against the
-  digest), `403` for a file not given;
+  digest), `403` for a file not given. Since 28 Dec 2026 **streamed** from the
+  asset home 4 MiB at a time (`read_range`): the institutional node never holds
+  the file;
+* `piece` (28 Dec 2026) — one `ref`, `offset`, `length`: the bytes
+  `[offset, offset+length)`, streamed the same way, with `X-EM-Size` (the whole
+  file) and `X-EM-Offset`. Outside the file → **416** (with its size); more
+  than 256 MiB in one piece → **413**; a file not given → **403**, as for
+  `bytes`. A node older than this answers **400** («a pull step is one of…»);
 * `corpus` — `refs`: the corpus section of the open ones;
 * `room` — the room record (title, containers, owner and members, the
   document) with `absent` for the files the institutional node lacks too.
@@ -2258,6 +2265,26 @@ withheld, missing_there, in_transit, stamps, corpus, room, seconds}` — and a
 `push_skipped` sentence when the room was not on the field yet. **A pull that
 fails does not change `done`**, which is the push's. No register: run again,
 the plan is asked again and only the difference comes.
+
+**The big files come down like they go up** (28 Dec 2026, MICRO «il ritiro dei
+file grandi»). The field takes a file smaller than one piece (64 MiB) whole,
+streamed to its disk, through `bytes` — one request per photo. From 64 MiB up
+it looks at its OWN half file first (the offset is local: the half file is on
+the field's disk) and asks the rest with `piece`, 64 MiB a request, written in
+slices of 4 MiB: **the whole file is never in memory on either side**
+(measured on 28 Dec 2026 with 7 GB: see the CHANGELOG). The half file is the
+same `sync-<hex>.part` a delivery that comes in writes, declared `via: pull`:
+it survives a restart, the same window (`EM_SYNC_PARTIAL_DAYS`, by kind of
+node) and the same background round clean it, and one being written is never
+dropped. At the end the sha256 of the whole file (a file that is not the
+digest is discarded) and the asset home, by a rename on a directory store.
+The timeout is the silence of the line (`EM_SYNC_SILENCE`). The `pull` part of
+the report says it with the words of the push: `large` (one line per file from
+64 MiB up: `ref, size, arrived, resumed_from, done, resumable, seconds`, and
+`why` when it did not finish), `failed` with `arrived` and `resumed_from`.
+**An institutional node older than this** answers 400 to `piece`: the file
+comes whole, streamed to the field's disk, through `bytes` (resumable: false),
+and `old_peer` says so in a sentence.
 
 ## Every route
 

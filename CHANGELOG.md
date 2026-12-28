@@ -31,6 +31,29 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
   Un volto pubblicato in `http://` su un nodo servito in `https://` (`EM_EMSTUDIO_WEB_URL` sul
   nodo CNR) è un rifiuto del `preflight` e un avviso nella console.
 
+- **Il ritiro regge i file grandi come l'invio** (28 dic 2026, MICRO; E.D., ritorno «un solo
+  posto per fare coppia», punto 4). Il campo che si porta a casa un file dal centro non lo tiene
+  più in memoria: sotto i 64 MiB scende intero, a flusso, sul disco (`step: bytes`, una richiesta
+  per foto); da 64 MiB in su il campo guarda il PROPRIO mezzo file e chiede il resto a pezzi da
+  64 MiB (`POST /v1/sync/pull`, `step: piece` con `offset` e `length`), scritti a fette da 4 MiB.
+  Il mezzo file è lo stesso `sync-<hex>.part` dell'invio (con `via: pull`): sopravvive a un
+  riavvio, lo pulisce lo stesso giro con la stessa finestra, e il giro dopo riparte da dove era
+  arrivato. Alla fine lo sha256 del file intero e la casa dei byte. L'istituzionale dà `bytes` e
+  `piece` a fette dalla casa dei byte (`read_range`), mai il file intero; un pezzo fuori dal file
+  è 416, oltre 256 MiB 413. Il resoconto del ritiro (`pull`) dice `large`, `arrived`,
+  `resumed_from`, `resumable` come quello dell'invio. Un istituzionale di prima risponde 400 a
+  `piece`: il file scende intero, a flusso, e `old_peer` lo dice. Misurato con
+  `dev-stack/misura_file_grande.py --direction pull`: 7 GB, linea tagliata a 3 GB, ripresa da
+  3 000 000 000 byte esatti, hash che torna, picco del kernel del processo che ritira 113,6 MB
+  (118,0 MB col pari di prima, file intero a flusso).
+- **`POST /v1/rooms/{id}/sync` lascia passare `large` e `old_peer`**: `SyncRunOut` non li aveva,
+  e Pydantic li scartava in silenzio da stamattina (la prova col Pi li ha visti solo dentro
+  `failed`). Una prova che chiama la rotta, non la funzione.
+- **I file temporanei di un upload a flusso** (`put-*.part`) che un processo ucciso a metà lascia
+  dietro di sé (4,59 GB sul Pi dopo un `docker stop`) li butta lo stesso giro dei mezzi file, un
+  giorno dopo l'ultimo byte: una finestra loro, perché nessuno può riprenderli. Uno che il processo
+  sta scrivendo non si tocca.
+
 - **Il mezzo file sul nodo da campo** (28 dic 2026, MICRO; decisioni di E.D.). Quanto il
   ricevente tiene i byte di un file sincronizzato a metà dipende dal tipo di nodo dichiarato
   (`EM_NODE_KIND`): 7 giorni sull'istituzionale e su un nodo che non dichiara il tipo, 2 sul

@@ -742,6 +742,10 @@ def _after(report: Dict[str, Any], source: Any, transport: Any,
 # `take_room(record, excused, in_transit)` → `(resoconto, perché_no)`.
 # Il TRASPORTO aggiunge `pull(step, room, **campi)` → `(risposta, perché_no)` e
 # `pull_bytes(room, ref, size)` → `(byte | None, perché_no)`.
+#
+# I file grandi (28 dic 2026): un pozzo che dà anche `keeper(ref, size,
+# media_type)` e un trasporto che dà `take_file(...)` ritirano a flusso, a
+# pezzi e ripresi dal mezzo file (`_take_one`); gli altri come prima.
 
 def pull(sink: Any, transport: Any, *, room_id: str, mode: str = "all",
          clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
@@ -756,8 +760,8 @@ def pull(sink: Any, transport: Any, *, room_id: str, mode: str = "all",
     out: Dict[str, Any] = {
         "reached": False, "done": False, "why": "", "plan": {}, "taken": [],
         "bytes_taken": 0, "already_here": [], "failed": [], "withheld": [],
-        "missing_there": [], "in_transit": [], "stamps": {}, "corpus": {}, "room": {},
-        "seconds": {}}
+        "missing_there": [], "in_transit": [], "large": [], "stamps": {}, "corpus": {},
+        "room": {}, "seconds": {}}
     if getattr(transport, "pull", None) is None:
         out["why"] = "this transport cannot take from the peer"
         return out
@@ -813,6 +817,8 @@ def pull(sink: Any, transport: Any, *, room_id: str, mode: str = "all",
     if mode != "graph":
         for f in sorted(todo, key=lambda f: (int(f.get("size") or 0), f["ref"])):
             ref = f["ref"]
+            if _take_one(sink, transport, room_id, f, out, clock):
+                continue
             data, why = transport.pull_bytes(room_id, ref, int(f.get("size") or 0))
             if why or data is None:
                 out["failed"].append({"ref": ref, "why": why or "no bytes came"})
@@ -868,6 +874,52 @@ def pull(sink: Any, transport: Any, *, room_id: str, mode: str = "all",
     out["room"] = room or {}
     out["done"] = True
     return _end("")
+
+
+def _take_one(sink: Any, transport: Any, room_id: str, f: Dict[str, Any],
+              out: Dict[str, Any], clock: Callable[[], float]) -> bool:
+    """Un file dal pari, e la sua riga nel resoconto del ritiro — lo specchio
+    di `_send_one` (28 dic 2026, MICRO «il ritiro dei file grandi»).
+
+    **A flusso, quando pozzo e trasporto lo sanno fare**: il pozzo dà
+    `keeper(ref, size, media_type)` (un `uploads.PartialKeeper`, il mezzo file
+    su questo disco) e il trasporto `take_file(..., keeper=…)`, che chiede al
+    pari il resto a pezzi e lo scrive a fette. Il file intero non è mai in
+    memoria, e un ritiro interrotto (la linea, o il computer spento) riparte
+    dal mezzo file al giro dopo. False quando non lo sanno fare: allora il
+    chiamante passa per `pull_bytes` + `put`, come prima.
+
+    I file grandi (`LARGE`) hanno una riga in `out["large"]`, con le stesse
+    parole dell'invio: `arrived`, `resumed_from`, `done`, `resumable`,
+    `seconds`, e `why` quando non è finito."""
+    keeper_of = getattr(sink, "keeper", None)
+    taking = getattr(transport, "take_file", None)
+    size = int(f.get("size") or 0)
+    if keeper_of is None or taking is None or size <= 0:
+        return False
+    ref = f["ref"]
+    media_type = str(f.get("media_type") or "")
+    started = clock()
+    answer, why = taking(room_id=room_id, ref=ref, size=size, media_type=media_type,
+                         keeper=keeper_of(ref, size, media_type))
+    answer = answer or {}
+    out["bytes_taken"] += int(answer.get("bytes_moved") or 0)
+    line = {"ref": ref, "size": size, "arrived": int(answer.get("arrived") or 0),
+            "resumed_from": answer.get("resumed_from"), "done": not why,
+            "resumable": answer.get("resumable", True),
+            "seconds": round(clock() - started, 3)}
+    if answer.get("note"):
+        line["note"] = answer["note"]
+        out["old_peer"] = answer["note"]
+    if why:
+        line["why"] = why
+        out["failed"].append({"ref": ref, "why": why, "arrived": line["arrived"],
+                              "size": size, "resumed_from": line["resumed_from"]})
+    else:
+        out["taken"].append(ref)
+    if size >= LARGE:
+        out.setdefault("large", []).append(line)
+    return True
 
 
 def in_transit(four: Dict[str, List[str]], awaited_there: Iterable[str],

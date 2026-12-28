@@ -134,6 +134,20 @@ class Rete:
         monkeypatch.setattr(peers, "_post", self._post)
         monkeypatch.setattr(peers, "_post_raw", self._post_raw)
         monkeypatch.setattr(peers, "_stream_request", self._stream)
+        monkeypatch.setattr(peers, "_stream_answer", self._answer)
+
+    def _answer(self, where, path, context, headers, body, write, *, silence, slice_size):
+        """Il ritiro a flusso (28 dic 2026): la domanda, e i byte della risposta
+        passati a `write` a fette, come fa `peers._stream_answer`."""
+        r, why = self._chiama(where, path, body, headers)
+        if why:
+            return 0, {}, b"", 0, why
+        if r.status_code != 200:
+            return r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.content, 0, ""
+        data = r.content
+        for at in range(0, len(data), slice_size):
+            write(data[at:at + slice_size])
+        return 200, {k.lower(): v for k, v in r.headers.items()}, b"", len(data), ""
 
     def _stream(self, where, path, context, method, headers, chunks, length, *,
                 silence, answer_wait):

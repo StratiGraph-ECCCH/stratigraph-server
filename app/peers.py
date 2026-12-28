@@ -588,6 +588,68 @@ def _stream_request(where: str, path: str, context: Any, method: str, headers: D
         conn.close()
 
 
+def _stream_answer(where: str, path: str, context: Any, headers: Dict[str, str], body: bytes,
+                   write: Any, *, silence: int, slice_size: int
+                   ) -> Tuple[int, Dict[str, str], bytes, int, str]:
+    """Il verso del ritiro (28 dic 2026): una domanda piccola, e una RISPOSTA
+    che sono byte, letti a fette di `slice_size` e passati a `write` man mano.
+    `(stato, intestazioni, corpo_se_non_200, byte_scritti, perché_no)`.
+
+    `write` si chiama solo con una risposta 200: un rifiuto (un pari vecchio,
+    un file non concesso) non scrive niente. Il tempo del socket è il silenzio
+    della linea, come per `_stream_request`: finché i byte camminano si aspetta.
+    Un'eccezione di `write` (il disco pieno) risale a chi chiama."""
+    import http.client
+    import socket
+
+    bits = urllib.parse.urlsplit(where)
+    host = bits.hostname or ""
+    if bits.scheme == "https":
+        conn: Any = http.client.HTTPSConnection(host, bits.port or 443, timeout=silence,
+                                                context=context)
+    else:
+        conn = http.client.HTTPConnection(host, bits.port or 80, timeout=silence)
+    written = 0
+    try:
+        conn.putrequest("POST", f"{bits.path}{path}", skip_accept_encoding=True)
+        for key, value in headers.items():
+            conn.putheader(key, value)
+        conn.putheader("Content-Length", str(len(body)))
+        conn.endheaders()
+        conn.send(body)
+        answer = conn.getresponse()
+        told = {k.lower(): v for k, v in answer.getheaders()}
+        if answer.status != 200:
+            return answer.status, told, answer.read(), 0, ""
+        while True:
+            data = answer.read(slice_size)
+            if not data:
+                break
+            write(data)
+            written += len(data)
+        promised = told.get("content-length")
+        if promised is not None and promised.isdigit() and written < int(promised):
+            # the connection closed before the length it promised: on a line
+            # that drops, `http.client` gives the short body, not an error
+            return 0, told, b"", written, (f"{where} stopped in the middle of the answer "
+                                           f"({written} of {promised} bytes)")
+        return 200, told, b"", written, ""
+    except socket.timeout:
+        return 0, {}, b"", written, (f"{where} went silent: no byte moved for {silence} s "
+                                     "(the line dropped, or the peer stopped)")
+    except (OSError, http.client.HTTPException) as exc:
+        import ssl
+        if isinstance(exc, ssl.SSLCertVerificationError):
+            return 0, {}, b"", written, (f"{where} answered, and its certificate was refused "
+                                         f"({exc.verify_message or exc}): declare the peer's "
+                                         "root certificate")
+        if isinstance(exc, http.client.IncompleteRead) or written:
+            return 0, {}, b"", written, f"{where} stopped in the middle of the answer ({exc})"
+        return 0, {}, b"", written, did_not_answer(where, exc)
+    finally:
+        conn.close()
+
+
 def _detail(body: bytes) -> str:
     try:
         got = json.loads(body.decode("utf-8") or "{}")
@@ -601,6 +663,12 @@ def _detail(body: bytes) -> str:
 OLD_PEER = ("{where} does not know the delivery in pieces (it answered {code} to {door}): it is "
             "older than 28 Dec 2026. Nothing was written there. Update that node; until then a "
             "file is sent to it whole, in one request, and a cut line starts it again from zero.")
+
+
+#: La frase di un istituzionale che non conosce il ritiro a pezzi (28 dic 2026).
+OLD_PULL = ("{where} does not know the pull in pieces (it answered 400 to the step `piece`): it "
+            "is older than 28 Dec 2026. The file came whole, in one request, streamed to this "
+            "disk; a cut line starts it again from zero. Update that node to resume inside a file.")
 
 
 class Transport:
@@ -930,11 +998,164 @@ class Transport:
                          json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
                          {"Content-Type": "application/json"}, _bytes_timeout(size))
 
+    def take_file(self, *, room_id: str, ref: str, size: int, media_type: str,
+                  keeper: Any, piece: int = 0, slice_size: int = 0,
+                  silence: int = 0) -> Tuple[Dict[str, Any], str]:
+        """Un file DAL pari, a flusso e ripreso dove questo nodo è arrivato (28 dic 2026).
+
+        Lo specchio di `send_file`. Qui la domanda «dove sei arrivato?» non va
+        sul filo: il mezzo file è su QUESTO disco, e `keeper` (un
+        `uploads.PartialKeeper`) la risposta la sa. Al pari si chiede il resto
+        a pezzi (`step: piece`, `offset`, `length`), e ogni pezzo scende a
+        fette di `READ_SLICE` dentro il mezzo file: il file intero non è mai in
+        memoria. Alla fine lo sha256, e la casa dei byte.
+
+        Un file più piccolo di un pezzo scende intero, a flusso, dal passo di
+        sempre (`step: bytes`): una richiesta sola. Un pari che non conosce i
+        pezzi (risponde 400 al passo `piece`, che non sa nominare): anche un
+        file grande scende **intero, a flusso**, dal passo di sempre, e
+        `resumable: false` con `note` lo dicono.
+
+        Torna `(risposta, perché_no)` con `arrived` (i byte che di questo file
+        sono qui), `resumed_from`, `bytes_moved`, `stored`, `resumable` —
+        anche quando c'è un perché no."""
+        from . import delivery
+        out: Dict[str, Any] = {"arrived": 0, "resumed_from": None, "bytes_moved": 0,
+                               "stored": False, "resumable": True}
+        where, context, why = _channel(self.name)
+        if why:
+            return out, why
+        piece = piece or PIECE
+        slice_size = slice_size or READ_SLICE
+        silence = silence or silence_seconds()
+        size = int(size)
+        if not keeper.claim():
+            out["arrived"] = keeper.offset()
+            return out, (f"{ref} is being written on this node right now (another delivery "
+                         "of the same file): the next round takes it from where it got")
+        try:
+            if size < piece:
+                # [scelta] as for the push: under one piece the file comes whole,
+                # one request per photo, and a cut costs at most one piece
+                out["resumable"] = False
+                return self._take_whole(where, context, out, room_id=room_id, ref=ref,
+                                        size=size, keeper=keeper, slice_size=slice_size,
+                                        silence=silence, old_peer=False)
+            offset = keeper.offset()
+            out["arrived"] = offset
+            if offset:
+                out["resumed_from"] = offset
+                keeper.resume()
+            else:
+                keeper.begin()
+            while offset < size:
+                end = min(size, offset + piece)
+                envelope = transfer.sealed(delivery.PULL, self.sender, step="piece",
+                                           room=room_id, ref=ref, size=size, offset=offset,
+                                           length=end - offset)
+                body = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
+                try:
+                    code, _h, raw, got, why = _stream_answer(
+                        where, "/v1/sync/pull", context, {"Content-Type": "application/json"},
+                        body, _guarded(keeper.write), silence=silence, slice_size=slice_size)
+                except _WriteFailed as exc:
+                    out["arrived"] = keeper.offset()
+                    return out, f"{ref} could not be written on this node: {exc.why}"
+                out["bytes_moved"] += got
+                if code == 400 and "pull step" in _detail(raw) and offset == out["arrived"] \
+                        and not out["bytes_moved"]:
+                    # a peer older than the pieces: nothing was written, the
+                    # file comes whole from the step of always
+                    out["resumable"] = False
+                    out["resumed_from"] = None
+                    return self._take_whole(where, context, out, room_id=room_id, ref=ref,
+                                            size=size, keeper=keeper, slice_size=slice_size,
+                                            silence=silence, old_peer=True)
+                now = keeper.offset()
+                out["arrived"] = now
+                if why:
+                    if got:
+                        why = (f"the line dropped during the piece from byte {offset} of {ref} "
+                               f"({got} of {end - offset} bytes came): {why}. This node keeps "
+                               f"{now} bytes; the next round resumes from there.")
+                    return out, why
+                if code != 200:
+                    detail = _detail(raw)
+                    return out, f"{where} answered {code}" + (f": {detail}" if detail else "")
+                if now != end:
+                    return out, (f"{where} gave {got} bytes for the piece from byte {offset} of "
+                                 f"{ref}, not {end - offset}: this node keeps {now}; the next "
+                                 "round resumes from there")
+                offset = now
+            why = keeper.finish()
+            if why:
+                out["arrived"] = keeper.offset()
+                return out, why
+            out["stored"] = True
+            out["arrived"] = size
+            return out, ""
+        finally:
+            keeper.release()
+
+    def _take_whole(self, where: str, context: Any, out: Dict[str, Any], *, room_id: str,
+                    ref: str, size: int, keeper: Any, slice_size: int, silence: int,
+                    old_peer: bool) -> Tuple[Dict[str, Any], str]:
+        """Il passo di sempre (`step: bytes`), ma a flusso verso il disco: per un
+        file più piccolo di un pezzo, e da un pari che non conosce i pezzi.
+        Da zero ogni volta: un pari vecchio non sa ripartire da un offset."""
+        from . import delivery
+        envelope = transfer.sealed(delivery.PULL, self.sender, step="bytes", room=room_id,
+                                   ref=ref)
+        body = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
+        old = OLD_PULL.format(where=where) if old_peer else ""
+        keeper.begin()
+        try:
+            code, _h, raw, got, why = _stream_answer(
+                where, "/v1/sync/pull", context, {"Content-Type": "application/json"}, body,
+                _guarded(keeper.write), silence=silence, slice_size=slice_size)
+        except _WriteFailed as exc:
+            return out, f"{ref} could not be written on this node: {exc.why}"
+        out["bytes_moved"] += got
+        if not why and code != 200:
+            detail = _detail(raw)
+            why = f"{where} answered {code}" + (f": {detail}" if detail else "")
+        if not why and got != size:
+            why = f"{where} gave {got} bytes of {ref}, not {size}"
+        if not why:
+            why = keeper.finish()
+            if not why:
+                out["stored"] = True
+        out["arrived"] = size if out["stored"] else 0
+        if old:
+            out["note"] = old
+        if why:
+            return out, f"{why}. {old}" if old else why
+        return out, ""
+
     def send_stamps(self, records: List[Dict[str, Any]], words: Dict[str, Any],
                     room_id: str) -> Tuple[Dict[str, Any], str]:
         from . import delivery
         return self._json("/v1/sync/corpus", delivery.CORPUS, 120,
                           stamps=records, words=words, room=room_id)
+
+
+class _WriteFailed(Exception):
+    """Il disco di questo nodo ha smesso di prendere byte a metà di un ritiro."""
+
+    def __init__(self, why: str):
+        super().__init__(why)
+        self.why = why
+
+
+def _guarded(write: Any) -> Any:
+    """`write`, con un errore del disco reso riconoscibile: non è il pari che
+    non ha risposto, è questo nodo che non ha scritto."""
+    def inner(data: bytes) -> None:
+        try:
+            write(data)
+        except OSError as exc:
+            raise _WriteFailed(str(exc)) from None
+    return inner
 
 
 class _Unreadable(Exception):
