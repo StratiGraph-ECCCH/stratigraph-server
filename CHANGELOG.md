@@ -15,6 +15,16 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il motore vero di ARC nella pila di sviluppo** (28 dic 2026, MICRO). Il servizio
+  `stratifield` del compose di sviluppo passa a StratiField le variabili dei motori di ARC
+  (`EM_STRATIFIELD_ARC_STREAM_URL`, `_OFFLINE_URL`, `_TOKEN`, `_ENGINE`, `_COMMAND_MODE`,
+  `_MOCK`, `_STREAM_MOCK`, `_OFFLINE_MOCK`), tutte vuote di default: senza righe in `.env.dev`
+  la pila è quella di prima. L'esempio di `.env.dev` ha il blocco commentato del motore
+  streaming vero sul Mac (`ws://host.docker.internal:8020/ws`, il token come segnaposto) con
+  l'offline sul finto, perché l'offline vero vuole CUDA. `docs/ARC-SPEECH-MOCK.md` dice come si
+  passa dal finto al vero, che il finto resta per le prove, e la regola di E.D. sulle due vite
+  dell'audio: il diario vive nel bucket e la copia di ARC si cancella dopo la trascrizione; i
+  comandi sono copie volanti che non si conservano.
 - **Un solo posto per fare coppia** (28 dic 2026, MICRO; E.D. davanti al nodo CNR: «non mi è
   chiaro come si aggiunge un nodo»). «Trasferimenti» esce dal menu: la chiave, la lista di
   fiducia e il pacchetto delle persone stanno nei gesti a mano di «Sincronizzazione», e il

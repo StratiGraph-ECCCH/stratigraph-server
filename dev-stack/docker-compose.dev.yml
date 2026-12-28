@@ -1258,6 +1258,32 @@ services:
       # un telefono dove il disco e' la risorsa che finisce per prima.
       # Falso di default, e si accende sapendo quel prezzo.
       EM_ASSET_SPOOL_KEEPS: "${EM_ASSET_SPOOL_KEEPS:-}"
+      # --- LA VOCE: I MOTORI DI ARC (28 dicembre 2026) ------------------------
+      # Tutte VUOTE di default, e vuota vale assente (`app/nomi.py` di
+      # StratiField): senza righe in `.env.dev` la pila è quella di prima,
+      # nessun motore di ARC nominato e la voce sul finto quando lo si accende.
+      # Il motore streaming vero gira nel progetto compose di ARC
+      # (`stratigraph-asr/streaming-asr`, porta 8020 sull'host) e da qui si
+      # raggiunge come `ws://host.docker.internal:8020/ws`: sotto colima quel
+      # nome si risolve già in ogni contenitore, verificato il 28 dicembre da
+      # dentro `em-dev-stratifield`. Niente `extra_hosts`, apposta: sotto colima
+      # `host-gateway` è il ponte di Docker nella VM e non il Mac, e la riga
+      # toglierebbe la risoluzione che funziona.
+      #
+      # Il token del motore è un segreto del nodo: solo in `.env.dev`, mai qui.
+      # L'offline vero vuole CUDA, quindi sul Mac il diario resta sul finto
+      # (`docker-compose.arc-mock.yml`). I due interruttori dei finti sono
+      # separati; `EM_STRATIFIELD_ARC_MOCK` resta la scorciatoia per entrambi.
+      # Le righe da mettere in `.env.dev` sono nel suo esempio, e il perché in
+      # `docs/ARC-SPEECH-MOCK.md`.
+      EM_STRATIFIELD_ARC_STREAM_URL: "${EM_STRATIFIELD_ARC_STREAM_URL:-}"
+      EM_STRATIFIELD_ARC_OFFLINE_URL: "${EM_STRATIFIELD_ARC_OFFLINE_URL:-}"
+      EM_STRATIFIELD_ARC_TOKEN: "${EM_STRATIFIELD_ARC_TOKEN:-}"
+      EM_STRATIFIELD_ARC_ENGINE: "${EM_STRATIFIELD_ARC_ENGINE:-}"
+      EM_STRATIFIELD_ARC_COMMAND_MODE: "${EM_STRATIFIELD_ARC_COMMAND_MODE:-}"
+      EM_STRATIFIELD_ARC_MOCK: "${EM_STRATIFIELD_ARC_MOCK:-}"
+      EM_STRATIFIELD_ARC_STREAM_MOCK: "${EM_STRATIFIELD_ARC_STREAM_MOCK:-}"
+      EM_STRATIFIELD_ARC_OFFLINE_MOCK: "${EM_STRATIFIELD_ARC_OFFLINE_MOCK:-}"
       # --- LE SCHEDE che questo nodo sa servire ------------------------------
       # Una DIRECTORY, e il meccanismo e' quello: una definizione nuova compare
       # lasciandoci cadere un file, senza ricostruire il front-end e senza

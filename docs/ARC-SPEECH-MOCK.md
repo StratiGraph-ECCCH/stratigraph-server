@@ -73,3 +73,50 @@ Two things, and they are the ones that make a transcript citable later:
   sovereign or merely signalled — is the node's word and not the client's;
 * the **word timings**, because a correction at the desk is read against the
   audio, and without them the person has to listen to the whole thing again.
+
+## From the fake to the real engine (28 December 2026)
+
+ARC's streaming engine is real now, and StratiField 1.6.0.dev15 speaks its
+protocol (`ws://HOST:8020/ws?token=…`, `stratigraph-stratifield` commit
+39cbf8f). On the development Mac it runs in ARC's own compose project,
+`stratigraph-asr/streaming-asr`, container `streaming_asr-litserve-latest`,
+port 8020 on the host; the dev stack's StratiField reaches it as
+**`host.docker.internal`**, which colima already resolves inside every
+container. No `extra_hosts`: under colima `host-gateway` is Docker's bridge in
+the VM, not the Mac.
+
+The dev compose passes the variables through and leaves them all **empty by
+default**; empty counts as absent, so a `.env.dev` that says nothing gives the
+stack it had before. To switch, write in `.env.dev` (the block is in
+`.env.dev.example`, commented):
+
+```bash
+EM_STRATIFIELD_ARC_STREAM_URL=ws://host.docker.internal:8020/ws
+EM_STRATIFIELD_ARC_TOKEN=<SERVER_TOKEN of stratigraph-asr/streaming-asr/.env>
+EM_STRATIFIELD_ARC_ENGINE=arc-streaming-asr
+# EM_STRATIFIELD_ARC_COMMAND_MODE=rec    (the default: a CPU engine)
+```
+
+then recreate the `stratifield` service when the stack is free. The token is a
+secret of the node: `.env.dev` only, never a versioned file.
+
+**Streaming real, offline fake.** ARC's offline engine is built on CUDA and
+does not run on the Mac, so the diary stays on this page's fake: start it as
+above, then `EM_STRATIFIELD_ARC_OFFLINE_URL=http://arc-asr-mock:8000/transcribe`
+and `EM_STRATIFIELD_ARC_OFFLINE_MOCK=1`. The two switches are separate
+(`EM_STRATIFIELD_ARC_STREAM_MOCK`, `EM_STRATIFIELD_ARC_OFFLINE_MOCK`);
+`EM_STRATIFIELD_ARC_MOCK=1` remains the shortcut for both.
+
+**The fake stays.** It is what the tests and the smoke runs talk to, on a
+machine without ARC's engine and without its token. The real engine does not
+replace it there; it replaces it on the node where somebody speaks.
+
+## The two lives of the audio (E.D., 28 December 2026)
+
+* **The diary lives in the bucket**, and ARC reads it from there through the
+  node's expiring address. ARC's copy is deleted once the transcript is made:
+  the bucket keeps the audio, the engine keeps nothing.
+* **Commands are flying copies** and are not kept: the short audio of a
+  command goes to the engine, comes back as text to be confirmed, and that
+  is all it is for. This is the rule; whether every client already follows it
+  is checked on the client's side, not here.
