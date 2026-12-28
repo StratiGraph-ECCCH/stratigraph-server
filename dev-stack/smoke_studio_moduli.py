@@ -29,10 +29,14 @@ suspicion: an equally large page (552 requests) served from the host through the
 same Caddy lost nothing in 2208 requests, even forced to a fresh connection per
 request, and neither did the same page served from inside the compose network.
 
-How hard it bites varies, and the variation is itself a fact: a dev server whose
-transform cache is cold loses far more than one that has just served the page.
-Sharpest right after `fcn-up.sh`; at `--insieme 900` it has failed every round
-measured.
+How hard it bites depends on how WARM the dev server is, and that is the one
+thing to know before trusting a green. Measured the same afternoon, same node,
+same burst: cold, straight after `fcn-up.sh`, 900 together lost 4 per round and
+600 together lost up to 100; two hours and a dozen runs later, with every module
+transformed and held in memory, 900 together came back 900/900, twice. So a
+**red here is conclusive and a green is only as good as the state it was taken
+in** — run it on a dev server that has just come up, which is also the state a
+person opening the editor in the morning will find.
 
 What this means for the exit code: on a node serving the **built** EMStudio
 (a handful of files) this passes, and that is the configuration a node for live
@@ -172,6 +176,10 @@ def main() -> int:
                   f"({'; '.join(f'{n}× {r}' for r, n in nostri.items())}) — "
                   f"not counted against the node")
 
+    if not cattivi:
+        print("\n  · green — but this measures the dev server as it is NOW. One that has just "
+              "come up\n    loses modules where a warm one loses none: for an answer that means "
+              "something,\n    run this right after `fcn-up.sh`.")
     if cattivi:
         print(f"\n  ✗ {cattivi} requests did not come back 200. On somebody's browser that "
               f"is a page\n    with its menus drawn and nothing behind them, and the first "
