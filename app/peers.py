@@ -33,6 +33,7 @@ import base64
 import datetime
 import json
 import pathlib
+import threading
 import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
@@ -244,11 +245,14 @@ def ask_plan(name: str, refs: List[str], *, sender: str, chunk: int = 0,
     for start in range(0, max(len(want), 1), size):
         page = want[start:start + size]
         envelope = transfer.sealed(reconcile.ASK, sender, refs=page)
+        sent = time.time()
         told, why = _post(where, "/v1/sync/ask", context,
                           json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
                           {"Content-Type": "application/json"}, timeout)
         if why:
             return {}, [], why
+        if start == 0:
+            _measure(name, sent, time.time(), told, how="round")
         for ref in told.get("held") or []:
             out[str(ref)] = True
         for ref in told.get("missing") or []:
@@ -392,7 +396,7 @@ def knock(name: str, *, sender: str, timeout: int = TIMEOUT) -> Dict[str, Any]:
     where = address_of(name) or ""
     out: Dict[str, Any] = {"name": name, "address": where, "trusted": transfer.is_trusted_node(name),
                            "reached": False, "why": "", "seconds": 0.0, "resolution": None,
-                           "hint": "", "space": None}
+                           "hint": "", "space": None, "clock": None}
     if not where:
         _w, _c, out["why"] = _channel(name)
         return out
@@ -402,6 +406,10 @@ def knock(name: str, *, sender: str, timeout: int = TIMEOUT) -> Dict[str, Any]:
     told, why = _knock_once(name, sender, timeout)
     out["seconds"] = round(time.monotonic() - started, 3)
     out["reached"], out["why"] = not why, why
+    # the clock (28 Dec 2026): how far this node's clock is from the peer's,
+    # measured on this very knock — or why it is not known
+    from . import clock
+    out["clock"] = clock.declare(node=sender) if not why else None
     # how much room the peer has for files (MICRO «un solo posto per fare
     # coppia», 28 Dec 2026): measured BY THE PEER on its own disk and said in
     # its answer. A peer older than this does not say, and then it is not
@@ -426,9 +434,29 @@ def _knock_once(name: str, sender: str, timeout: int) -> Tuple[Dict[str, Any], s
     if why:
         return {}, why
     envelope = transfer.sealed(reconcile.ASK, sender, refs=[], space=True)
-    return _post(where, "/v1/sync/ask", context,
-                 json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
-                 {"Content-Type": "application/json"}, timeout)
+    sent = time.time()
+    told, why = _post(where, "/v1/sync/ask", context,
+                      json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
+                      {"Content-Type": "application/json"}, timeout)
+    if not why:
+        _measure(name, sent, time.time(), told, how="knock")
+    return told, why
+
+
+def _measure(name: str, sent: float, received: float, told: Any, *,
+             how: str) -> Optional[Dict[str, Any]]:
+    """Lo scarto fra il nostro orologio e quello del pari, da una domanda già
+    fatta (l'orologio del campo, 28 dic 2026: `app/clock.py`): l'ora di qui
+    prima e dopo il viaggio, l'ora del pari dalla risposta (`now`) o dalla sua
+    intestazione `Date`. Una misura che non si scrive non ferma niente: la
+    conversazione è andata comunque."""
+    from . import clock
+
+    try:
+        return clock.observe(name, sent=sent, received=received, answer=told,
+                             date_header=str(getattr(_LAST, "date", "") or ""), how=how)
+    except Exception:          # noqa: BLE001 — un registro che non si scrive non ferma il giro
+        return None
 
 
 def _post_raw(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],
@@ -457,6 +485,13 @@ def _post_raw(where: str, path: str, context: Any, body: bytes, headers: Dict[st
         return None, did_not_answer(where, exc)
 
 
+#: the `Date` header of the last answer `_post` read, in this thread (the clock
+#: of the field, 28 Dec 2026): the peer's time to the second, from any version
+#: of it. A thread-local and not a return value, so that `_post` keeps the
+#: shape every test double of it has
+_LAST = threading.local()
+
+
 def _post(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],
           timeout: int) -> Tuple[Dict[str, Any], str]:
     """Una richiesta a un pari. `(risposta, perché_no)`, e il perché è una frase."""
@@ -466,8 +501,11 @@ def _post(where: str, path: str, context: Any, body: bytes, headers: Dict[str, s
 
     request = urllib.request.Request(f"{where}{path}", data=body, method="POST",
                                      headers=headers)
+    _LAST.date = ""
     try:
         with urllib.request.urlopen(request, timeout=timeout, context=context) as answer:
+            heads = getattr(answer, "headers", None)
+            _LAST.date = str(heads.get("Date") or "") if heads is not None else ""
             return json.loads(answer.read().decode("utf-8") or "{}"), ""
     except urllib.error.HTTPError as exc:          # ha risposto, e ha detto di no
         detail = ""

@@ -15,6 +15,23 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **L'orologio del campo è un sistema di riferimento** (28 dic 2026, MICRO; E.D.: «se il
+  server sa in che orario sta, e manda e registra quell'orario, poi si riesce a riconciliare
+  come si riconcilia un sistema cartografico»). Ogni domanda firmata a un pari (la bussata, e
+  la prima domanda di ogni giro) torna con l'ora del pari (`now` al millesimo, o
+  l'intestazione `Date` al secondo da un pari di prima), e il nodo registra di quanto il suo
+  orologio era fuori, con l'incertezza e il momento (`app/clock.py`, `<registro>/clock.json`).
+  Una macchina ripartita non sa più; un orologio spostato a mano si riproietta; l'incertezza
+  cresce di 5 s al giorno. Lo scarto si dichiara nella carta del nodo (`GET /v1/node`), in
+  `GET`/`PUT /v1/admin/sync/auto`, nella bussata e nel resoconto di ogni giro, e nella pagina
+  «Sincronizzazione» in parole («indietro di 3 ore rispetto a «centro», misurato oggi alle
+  19:14»); «non lo so» quando non si è mai potuto misurare. **La finestra cede** davanti a un
+  orologio ignoto o fuori di più di dieci minuti: il giro automatico manda tutto e lo dice
+  (`window: {set_aside, why}`). Sulla pagina del campo la finestra si offre solo dopo il primo
+  giro vero col pari (`first_rounds`). La porta firmata dice la sua ora (`now`) e annota l'ora
+  della busta di chi chiede. L'orologio di sistema non si tocca mai, e il `ts` del registro
+  delle operazioni resta com'è. 23 prove nuove, 3 aggiornate; REST-API, SYNC-FIELD-TO-CLOUD,
+  NODE-CONSOLE.
 - **Il motore vero di ARC nella pila di sviluppo** (28 dic 2026, MICRO). Il servizio
   `stratifield` del compose di sviluppo passa a StratiField le variabili dei motori di ARC
   (`EM_STRATIFIELD_ARC_STREAM_URL`, `_OFFLINE_URL`, `_TOKEN`, `_ENGINE`, `_COMMAND_MODE`,

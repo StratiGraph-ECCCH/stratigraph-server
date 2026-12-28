@@ -188,6 +188,15 @@ def test_il_giro_automatico_segue_la_finestra(case, monkeypatch):
         return {"room_id": room_id, "peer_reached": True, "done": True, "sent": []}
     monkeypatch.setattr(main_module, "_drive_room", finto)
 
+    # l'orologio del campo (28 dic 2026): la finestra vale davanti a un orologio
+    # misurato; qui uno in pari col centro, misurato adesso. Senza misura la
+    # finestra cede (tests/test_l_orologio_del_campo.py)
+    import time as _time
+    from app import clock
+    adesso = _time.time()
+    clock.observe("nodo-mittente", sent=adesso, received=adesso + 0.2,
+                  answer={"now": dt.datetime.fromtimestamp(adesso + 0.1, UTC).isoformat()})
+
     def giro(outside, quando):
         delivery.set_auto_policy(enabled=True, peer="nodo-mittente", rooms=[STANZA], every=60,
                                  by=None, at="", window={**NOTTE, "outside": outside})

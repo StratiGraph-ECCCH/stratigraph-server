@@ -1106,12 +1106,38 @@ def in_window(window: Optional[Dict[str, Any]], now: Optional[_dt.datetime] = No
     return start <= t < end if start < end else (t >= start or t < end)
 
 
-def mode_at(policy: Dict[str, Any], now: Optional[_dt.datetime] = None) -> str:
-    """Che cosa fa un giro adesso: `all`, `graph` o `nothing`."""
+def window_yields(clock: Optional[Dict[str, Any]]) -> str:
+    """Perché la finestra cede davanti a questo orologio, o "" se regge.
+
+    L'orologio del campo (28 dic 2026, `app/clock.py`): la finestra legge
+    l'ora di sistema del nodo, e quell'ora vale solo se si è potuta
+    confrontare con quella di un altro nodo e non era troppo fuori. Senza
+    misura, o con uno scarto più l'incertezza oltre la soglia, la finestra
+    non si crede e il giro manda tutto: fra mandare su una linea buona quando
+    non si doveva e non mandare mai credendo di star mandando, il secondo
+    errore è quello che costa la campagna. `clock` None: nessuno l'ha chiesto
+    (le prove pure della finestra), e la finestra regge come prima."""
+    if clock is None or clock.get("reliable"):
+        return ""
+    if not clock.get("known"):
+        return ("the window is set aside: this node's clock has never been compared with "
+                "another node's, so its hours may be anyone's — the round sends everything, "
+                "as without a window, until the two nodes have talked")
+    return (f"the window is set aside: {clock.get('why') or 'the clock is too uncertain'} — "
+            "the round sends everything, as without a window")
+
+
+def mode_at(policy: Dict[str, Any], now: Optional[_dt.datetime] = None,
+            clock: Optional[Dict[str, Any]] = None) -> str:
+    """Che cosa fa un giro adesso: `all`, `graph` o `nothing`. Con `clock`
+    (la dichiarazione di `clock.declare`), una finestra davanti a un orologio
+    incerto cede e il giro fa `all` (`window_yields`)."""
     if not policy.get("enabled") or not policy.get("peer"):
         return "nothing"
     window = policy.get("window")
     if not window or not window.get("on"):
+        return "all"
+    if window_yields(clock):
         return "all"
     if in_window(window, now):
         return "all"
@@ -1134,7 +1160,8 @@ _LOOK_AHEAD = _dt.timedelta(days=14)
 
 
 def next_rounds(policy: Dict[str, Any], *, now: Optional[_dt.datetime] = None,
-                first: Optional[_dt.datetime] = None) -> Dict[str, Any]:
+                first: Optional[_dt.datetime] = None,
+                clock: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Quando cade il prossimo giro e che cosa farà; quando cade il primo dentro
     la finestra. `first` è il prossimo giro già programmato dal ciclo (il ciclo
     dorme `every` secondi fra un giro e l'altro); senza, si conta da adesso."""
@@ -1144,7 +1171,9 @@ def next_rounds(policy: Dict[str, Any], *, now: Optional[_dt.datetime] = None,
     window = policy.get("window")
     out: Dict[str, Any] = {
         "next_round": {"at": _iso(first), "at_field": _field(first, window),
-                       "does": mode_at(policy, first)},
+                       "does": mode_at(policy, first, clock),
+                       "window_set_aside": (window_yields(clock)
+                                            if window and window.get("on") else "")},
         "next_in_window": None}
     if not window or not window.get("on"):
         return out

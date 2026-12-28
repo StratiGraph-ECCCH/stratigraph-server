@@ -58,6 +58,7 @@ from .assets import ASSET_STORE, asset_ref_valid
 from .assets import describe as asset_describe
 from .auth import AuthDependency, authenticator
 from .identity import auth_mode_of, identity_of, node_name, orcid_idp_alias, signature_auth
+from . import clock as clock_module
 from . import accredited as accredited_module
 from . import people as people_module
 from . import keycloak_admin
@@ -1070,6 +1071,12 @@ class NodeOffers(BaseModel):
     #: scoprirlo con una chiamata che fallisce. Non dice quanti: quelli sono di
     #: una stanza, e si leggono con un ruolo in quella stanza.
     todos: bool = True
+    #: L'OROLOGIO DEL CAMPO (28 dic 2026, `app/clock.py`): il sistema di
+    #: riferimento del tempo di questo nodo — la sua ora adesso, il fuso che
+    #: dichiara, di quanto era fuori rispetto a quale pari l'ultima volta che si
+    #: è potuto misurare e quando, o che non lo si sa. Ridotto: senza le buste
+    #: ascoltate dagli altri nodi, che sono loro e si leggono con un token
+    clock: Dict[str, Any] = Field(default_factory=dict)
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1134,6 +1141,7 @@ def node_offers() -> NodeOffers:
         faces=[NodeFace(**face) for face in entrances(ho.public_base())],
         ai=_node_ai(),
         phrasebook=NodePhrasebook(**phrasebook_module.describe()),
+        clock={k: v for k, v in _clock_frame().items() if k != "heard"},
     )
 
 
@@ -7741,6 +7749,11 @@ class HeldOut(BaseModel):
     #: node has for files, measured here — `assets.room_left`. Absent from an
     #: older node's answer, which is how the asker knows it is not known
     space: Optional[Dict[str, Any]] = None
+    #: the clock of the field (28 Dec 2026): this node's time when it answered,
+    #: to the millisecond, so that the asker can measure how far its own clock
+    #: is from this one (`app/clock.py`). Always on the signed door; absent from
+    #: an older node's answer, whose HTTP `Date` header says it to the second
+    now: Optional[str] = None
 
 
 @v1.get("/rooms/{room_id}/inventory", summary="Every asset this room cites, and which ones this node holds",
@@ -8325,6 +8338,11 @@ class KnockOut(BaseModel):
     #: seconds, at, room, direction}`. None when nothing was measured yet: the
     #: page then says the time is not known, never a number made up
     speed: Optional[Dict[str, Any]] = None
+    #: the clock of the field (28 Dec 2026): this node's frame of time as this
+    #: very knock measured it — `clock.declare`: how far this node's clock is
+    #: from the peer's, when, and whether the window can trust it. None when
+    #: the peer was not reached
+    clock: Optional[Dict[str, Any]] = None
 
 
 @v1.post("/admin/peers/{name}/knock", summary="Knock at a peer: does its name resolve, does it answer (operators)",
@@ -8338,14 +8356,17 @@ async def knock_peer(name: str, request: Request) -> KnockOut:
     **Il nome che non si risolve si dice per nome** (il problema aperto della
     coppia: il Pi non risolve `mac-dev.local`): quale nome, che cosa ha
     risposto la risoluzione da questo nodo, e che si può scrivere l'indirizzo
-    numerico. Non muove niente e non scrive niente."""
+    numerico. Non muove niente; scrive solo la misura dell'orologio (28 dic
+    2026, `app/clock.py`): la risposta del pari porta la sua ora, e lo scarto
+    fra i due orologi si registra con il momento in cui si è misurato."""
     from starlette.concurrency import run_in_threadpool
     _require_operator(request)
     from .assets import room_left
     told = await run_in_threadpool(peers_module.knock, name, sender=node_name())
     return KnockOut(**{**told, "resolution": (KnockResolution(**told["resolution"])
                                               if told.get("resolution") else None),
-                       "space_here": room_left(ASSET_STORE), "speed": _sync_speed(name)})
+                       "space_here": room_left(ASSET_STORE), "speed": _sync_speed(name),
+                       "clock": _clock_frame() if told.get("reached") else None})
 
 
 @v1.delete("/admin/peers/{name}", summary="Forget where a node lives (operators)", tags=["node"])
@@ -8405,7 +8426,13 @@ async def sync_ask(body: Dict[str, Any]) -> HeldOut:
     answer = reconcile_module.held(refs, ASSET_STORE.head)
     out = HeldOut(held=sorted(r for r, yes in answer.items() if yes),
                   missing=sorted(r for r, yes in answer.items() if not yes),
-                  asked=len(answer))
+                  asked=len(answer), now=clock_module.now_iso())
+    # the asker's clock, as its envelope says it: its declaration, with the trip
+    # inside (`clock.heard`) — so this node knows whose hours come from that field
+    try:
+        clock_module.heard(str(payload.get("from") or ""), payload.get("made_at"))
+    except Exception:  # noqa: BLE001 — a note that will not write does not refuse the question
+        pass
     awaited = sorted(r for r in out.missing if _in_transit_here(r, None, held=False))
     out.awaited = awaited or None
     if payload.get("space") is True:
@@ -9099,8 +9126,29 @@ async def _drive_room(room_id: str, peer: str, mode: str = "all") -> Dict[str, A
         source = _LocalSource(room_id, document)
     transport = peers_module.Transport(peer, sender=node_name())
     sink = _LocalSink(peer, room_id) if pulling else None
-    return await run_in_threadpool(
+    report = await run_in_threadpool(
         lambda: delivery_module.drive(source, transport, room_id=room_id, mode=mode, sink=sink))
+    # the clock of the field (28 Dec 2026): the first question of the round
+    # measured it; the report carries the frame it was made in, and the first
+    # round in which the peer answered is written once (the field's page offers
+    # the window only after it)
+    if report.get("peer_reached") or (report.get("pull") or {}).get("reached"):
+        try:
+            clock_module.round_seen(peer)
+        except Exception:  # noqa: BLE001 — a note that will not write does not stop a round
+            pass
+    report["clock"] = _clock_frame()
+    return report
+
+
+def _clock_frame() -> Dict[str, Any]:
+    """This node's frame of time, declared (`clock.declare`): its name, the zone
+    it declares (the window's, which is the field's; none when no window says
+    it — the node keeps UTC and does not guess), and its clock against the last
+    peer it could measure."""
+    window = delivery_module.auto_policy().get("window") or {}
+    return clock_module.declare(node=node_name() or "",
+                                tz=str(window.get("tz") or "") if window.get("on") else "")
 
 
 # ── the pull door: the field calls, and takes what waits for it (27 Dec 2026) ─
@@ -9385,6 +9433,14 @@ class SyncRunOut(BaseModel):
     #: nothing from that peer (no ticket from it naming the room). A pull that
     #: failed does not change `done`, which is the push's
     pull: Optional[Dict[str, Any]] = None
+    #: the clock of the field (28 Dec 2026): the frame of time the round was
+    #: made in — whose clock, which zone, how far off it was at the last
+    #: measurement and when, or that it is not known (`clock.declare`)
+    clock: Optional[Dict[str, Any]] = None
+    #: set by the automatic round when the window was set aside because the
+    #: clock is not known or too far off: `{set_aside: true, why}` — the round
+    #: sent everything, and says so
+    window: Optional[Dict[str, Any]] = None
 
 
 @v1.post("/rooms/{room_id}/sync", summary="Deliver this room to a peer now: bytes, corpus, graph",
@@ -9582,6 +9638,9 @@ class AutoRoundOut(BaseModel):
     at_field: str = ""
     #: `all`, `graph` or `nothing`
     does: str = ""
+    #: why the window is set aside for this round (the clock is not known, or
+    #: too far off: `delivery.window_yields`), or "" when it holds
+    window_set_aside: str = ""
 
 
 class AutoNextInWindowOut(BaseModel):
@@ -9604,6 +9663,12 @@ class AutoSyncOut(BaseModel):
     loop_running: bool = False
     set_by: Optional[str] = None
     set_at: str = ""
+    #: the clock of the field (28 Dec 2026): this node's frame of time
+    #: (`clock.declare`) — what the window's hours are read against
+    clock: Optional[Dict[str, Any]] = None
+    #: the first round in which each peer answered, `{peer: at}`: the field's
+    #: page offers the window only once there has been one with its peer
+    first_rounds: Dict[str, str] = Field(default_factory=dict)
 
 
 #: The next round the loop has scheduled (UTC), in this process's memory: what
@@ -9613,8 +9678,10 @@ _AUTO_NEXT: Dict[str, Any] = {}
 
 def _auto_out(policy: Dict[str, Any]) -> AutoSyncOut:
     first = _AUTO_NEXT.get("at")
-    told = delivery_module.next_rounds(policy, first=first)
+    frame = _clock_frame()
+    told = delivery_module.next_rounds(policy, first=first, clock=frame)
     return AutoSyncOut(**{k: v for k, v in policy.items() if k != "window"},
+                       clock=frame, first_rounds=clock_module.rounds(),
                        window=AutoWindowOut(**policy["window"]) if policy.get("window") else None,
                        next_round=AutoRoundOut(**told["next_round"]),
                        next_in_window=(AutoNextInWindowOut(**told["next_in_window"])
@@ -9686,7 +9753,12 @@ async def _auto_sync_round(now: Optional[Any] = None) -> List[Dict[str, Any]]:
     policy = delivery_module.auto_policy()
     if not policy["enabled"] or not policy["peer"]:
         return []
-    mode = delivery_module.mode_at(policy, now)
+    # l'orologio del campo (28 dic 2026): la finestra vale solo davanti a un
+    # orologio confrontato e non troppo fuori; altrimenti cede, e il giro lo dice
+    frame = _clock_frame()
+    mode = delivery_module.mode_at(policy, now, frame)
+    window = policy.get("window") or {}
+    aside = delivery_module.window_yields(frame) if window.get("on") else ""
     if mode == "nothing":
         return []
     out = []
@@ -9697,6 +9769,8 @@ async def _auto_sync_round(now: Optional[Any] = None) -> List[Dict[str, Any]]:
             report = {"room_id": room_id, "why": str(exc.detail)}
         except Exception as exc:          # noqa: BLE001 — un giro non abbatte il nodo
             report = {"room_id": room_id, "why": f"{type(exc).__name__}: {exc}"}
+        if aside:
+            report["window"] = {"set_aside": True, "why": aside}
         out.append(report)
         _sync_failed(report, policy["peer"], how="automatic")
         if not report.get("peer_reached", True) and report.get("why"):
@@ -9714,10 +9788,11 @@ async def _auto_sync_loop() -> None:
         await asyncio.sleep(every)
         try:
             for r in await _auto_sync_round():
-                log.info("auto-sync %s: mode=%s done=%s sent=%s in_transit=%s why=%s",
+                log.info("auto-sync %s: mode=%s done=%s sent=%s in_transit=%s why=%s%s",
                          r.get("room_id"), r.get("mode", "all"), r.get("done"),
                          len(r.get("sent") or []), len(r.get("in_transit") or []),
-                         r.get("why", ""))
+                         r.get("why", ""),
+                         f" window={(r.get('window') or {}).get('why')}" if r.get("window") else "")
         except Exception as exc:          # noqa: BLE001
             log.warning("auto-sync round failed: %s", exc,
                         extra={"problem_kind": "sync"})

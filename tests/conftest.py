@@ -324,3 +324,15 @@ def _una_fotografia_dei_diritti_sua(monkeypatch):
     from app import digest_rights as _dr
     monkeypatch.setattr(_dr, "PHOTO", _dr.InMemoryDigestRights())
     yield
+
+
+# L'OROLOGIO DEL CAMPO (28 dic 2026, `app/clock.py`) — uno nuovo a ogni prova.
+# Ogni domanda firmata a un pari vi scrive lo scarto fra i due orologi, e il
+# primo giro con ciascun pari: senza questa fixture una prova lascerebbe le sue
+# misure a quella dopo, e la finestra di quella dopo crederebbe a un orologio
+# che nessuno le ha misurato.
+@_pytest.fixture(autouse=True)
+def _un_orologio_suo(monkeypatch):
+    from app import clock as _clock
+    monkeypatch.setattr(_clock, "_MEMORY", {})
+    yield

@@ -350,6 +350,19 @@ ordinary case, and outside it `nothing` or `graph` — «graph only by day,
 everything at night». Policy 5 (*first the light*, derivatives made by the
 node) is **not** built: E.D. decided no, for now.
 
+**Since 28 December 2026, the clock of the field is a frame of reference.**
+E.D.: «if the server knows what time it is in, and sends and records that
+time, then it can be reconciled the way a map projection is reconciled». The
+operation log already keeps the writer's `ts` beside the receiver's `at`
+(`app/oplog.py`) and that is untouched; what was missing was the declaration
+of the frame. Every signed question between the two nodes now measures how far
+the asking node's clock is from the peer's (`app/clock.py`), writes it with
+the moment it was measured, and every round's report, the node's card and the
+console say it — or say it is not known. The window (policy 3) is believed only
+in front of a measured clock within ten minutes; otherwise it is set aside and
+the round sends everything, and says so. The node never corrects its own
+system clock. Which timing policy to adopt stays open: E.D. has no preference.
+
 For this pair D1 is decided **documents**: shipping operations needs a cursor
 per peer, which is the register this design refuses. The graph is merged node
 by node with `s3dgraphy.crdt.merge_payloads` on the section dictionaries, so

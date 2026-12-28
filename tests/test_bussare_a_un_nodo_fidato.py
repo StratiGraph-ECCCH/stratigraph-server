@@ -81,7 +81,10 @@ def test_la_busta_firmata_apre_la_porta():
     busta = transfer.sealed(reconcile.ASK, nome, refs=[UN_DIGEST])
     answer = client.post("/v1/sync/ask", json=busta)
     assert answer.status_code == 200
-    assert answer.json() == {"held": [], "missing": [UN_DIGEST], "asked": 1}
+    detto = answer.json()
+    # dal 28 dic 2026 la porta firmata dice anche la sua ora (l'orologio del campo)
+    assert detto.pop("now").endswith("Z")
+    assert detto == {"held": [], "missing": [UN_DIGEST], "asked": 1}
 
 
 def test_una_busta_di_un_nodo_sconosciuto_resta_fuori():

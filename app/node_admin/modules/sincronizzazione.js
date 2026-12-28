@@ -498,8 +498,9 @@ function fieldEstimate(ticket, ctx) {
         const took = reports.reduce((a, x) => a + (Number(x.pull && x.pull.bytes_taken) || 0), 0);
         const sent = reports.reduce((a, x) => a + n(x.sent), 0);
         const bad = reports.filter((x) => (x.pull && !x.pull.done) || x.done === false);
+        const frame = (reports.find((x) => x.clock) || {}).clock;
         went.innerHTML = `<p class="k-note">${bad.length ? "" : tag(t("sync.send.done"), "ok") + " "}${escapeHtml(t("sync.est.went", { taken, size: bytes(took), sent }))}</p>
-          ${bad.map((x) => whyHtml(`${x.room_id}: ${(x.pull && x.pull.why) || x.why || ""}`)).join("")}`;
+          ${bad.map((x) => whyHtml(`${x.room_id}: ${(x.pull && x.pull.why) || x.why || ""}`)).join("")}${clockCard(frame)}`;
       } catch (error) { went.innerHTML = whyHtml(error.message); }
       e.target.disabled = false;
     }, "pri"));
@@ -510,6 +511,60 @@ function fieldEstimate(ticket, ctx) {
 // ═════════════════════════════════════════════════════════════════════════════
 // 2 · THE POLICIES
 // ═════════════════════════════════════════════════════════════════════════════
+
+/** A length of time in words: seconds, minutes, hours or days. */
+function amount(seconds) {
+  const s = Math.abs(Number(seconds) || 0);
+  const [n, unit] = s < 90 ? [Math.round(s), "second"] : s < 5400 ? [Math.round(s / 60), "minute"]
+    : s < 172800 ? [Math.round(s / 3600), "hour"] : [Math.round(s / 86400), "day"];
+  return t(`sync.clock.${unit}.${n === 1 ? "one" : "many"}`, { n });
+}
+
+/** When, the way one says it: «today at 18:02», «yesterday at 18:02». */
+function when(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return day(iso);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  if (d >= start) return t("sync.clock.today", { time });
+  if (d >= new Date(start.getTime() - 86400000)) return t("sync.clock.yesterday", { time });
+  return t("sync.clock.on", { date: d.toLocaleDateString(), time });
+}
+
+/** THE CLOCK OF THE FIELD (28 Dec 2026, `app/clock.py`): the node's frame of
+ *  time, declared — how far off its clock was against which node, when that
+ *  was measured, or that it is not known. «Not known» is a good answer. */
+function clockCard(clock) {
+  if (!clock) return "";
+  const lines = [];
+  if (!clock.known) lines.push(t("sync.clock.unknown"));
+  else {
+    const off = Number(clock.offset_seconds) || 0;
+    const unc = Number(clock.uncertainty_seconds) || 0;
+    const at = when(clock.measured_at);
+    const key = Math.abs(off) <= Math.max(2, unc) ? "inStep" : off > 0 ? "ahead" : "behind";
+    lines.push(t(`sync.clock.${key}`, { peer: clock.against, amount: amount(key === "inStep" ? Math.max(unc, 1) : off), at }));
+    if (Number(clock.moved_seconds)) lines.push(t("sync.clock.moved", { amount: amount(clock.moved_seconds) }));
+    if (!clock.reliable) lines.push(t("sync.clock.unreliable", { limit: amount(clock.limit_seconds) }));
+  }
+  lines.push(clock.tz ? t("sync.clock.zone", { tz: clock.tz }) : t("sync.clock.noZone"));
+  const warn = !clock.known || !clock.reliable;
+  return `<div class="k-card" data-clock style="${warn ? "border-left:3px solid var(--sg-warn,#c80)" : ""}"><span class="k-k">${escapeHtml(t("sync.clock.title"))}${clock.node ? ` · ${escapeHtml(clock.node)}` : ""}</span>
+    ${lines.map((x, i) => `<span${i === 0 ? "" : ' class="k-faint"'}>${escapeHtml(x)}</span>`).join("")}
+    <small class="k-faint">${escapeHtml(t("sync.clock.how"))}</small></div>`;
+}
+
+/** The field's page offers the window only after a first real round with its
+ *  peer (MICRO «l'orologio del campo», point 4): before that the line is not
+ *  known, and a window chosen at the office would be a guess. A window already
+ *  written is always shown — hiding it would hide what the node is doing. */
+function windowLater(ctx) {
+  const { auto, twin, side } = ctx;
+  if (side !== "field" || (auto.window && auto.window.from)) return "";
+  const peer = auto.peer || ((twin.institutional || []).find((i) => !i.ended) || {}).peer || "";
+  if (!peer || (auto.first_rounds || {})[peer]) return "";
+  return peer;
+}
 
 function policySummary(auto) {
   const w = auto.window;
@@ -523,14 +578,17 @@ function policySummary(auto) {
   if (auto.enabled && auto.next_round) {
     parts.push(`<span>${escapeHtml(t("sync.policy.next", { at: day(auto.next_round.at_field || auto.next_round.at), does: t(`sync.does.${auto.next_round.does}`) }))}</span>`);
     if (auto.next_in_window && auto.next_round.does !== "all") parts.push(`<span class="k-faint">${escapeHtml(t("sync.policy.nextIn", { at: day(auto.next_in_window.at_field || auto.next_in_window.at) }))}</span>`);
+    if (auto.next_round.window_set_aside) parts.push(`<span class="k-note bad">${escapeHtml(t("sync.policy.aside"))}</span>`);
   }
   if (auto.enabled && !auto.loop_running) parts.push(`<span class="k-note bad">${escapeHtml(t("sync.policy.noLoop"))}</span>`);
   if (auto.set_at) parts.push(`<span class="k-faint">${escapeHtml(t("sync.policy.set", { by: auto.set_by || "—", at: day(auto.set_at) }))}</span>`);
   return `<div class="k-card">${parts.join("")}</div>`;
 }
 
-function policySection(root, { auto, peers, active, twin }) {
+function policySection(root, ctx) {
+  const { auto, peers, active, twin } = ctx;
   const w = auto.window || {};
+  const later = windowLater(ctx);
   // the rooms to choose from: those on this node, and those the policy or a
   // ticket already names — a field node's rooms arrive with the first pull, and
   // a list without them would save a policy that sends nothing (measured in the
@@ -542,13 +600,15 @@ function policySection(root, { auto, peers, active, twin }) {
   const reachable = (peers || []).filter((p) => p.address);
   sec.innerHTML = `<h2 style="margin-top:22px">${escapeHtml(t("sync.policy.title"))}</h2>
     <p class="k-faint">${escapeHtml(t("sync.policy.lead"))}</p><div data-summary>${policySummary(auto)}</div>
+    <div data-clockcard>${clockCard(auto.clock)}</div>
     <div class="k-form" style="margin-top:8px"><label><input type="checkbox" id="k-p-on" ${auto.enabled ? "checked" : ""}> ${escapeHtml(t("sync.policy.enabled"))}</label>
       <label>${escapeHtml(t("sync.policy.peer"))} <select id="k-p-peer">${reachable.map((p) => `<option ${p.name === auto.peer ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("")}</select></label>
       <label>${escapeHtml(t("sync.policy.every"))} <input id="k-p-every" type="number" min="30" value="${Number(auto.every) || 300}" style="width:6em"></label></div>
     <div class="k-list" style="margin-top:6px">${choices.map((r) => `<label class="k-li"><span><b>${escapeHtml(r.title || r.room_id)}</b><small>${escapeHtml(r.room_id)}${r.notHere ? " · " + escapeHtml(t("sync.policy.notHere")) : ""}</small></span>
       <input type="checkbox" data-proom value="${escapeHtml(r.room_id)}" ${(auto.rooms || []).includes(r.room_id) ? "checked" : ""}></label>`).join("") || `<div class="k-li"><span class="k-faint">—</span></div>`}</div>
-    <h4>${escapeHtml(t("sync.policy.windowTitle"))}</h4><p class="k-faint">${escapeHtml(t("sync.policy.windowWhy"))}</p>
-    <div class="k-form"><label>${escapeHtml(t("sync.policy.from"))} <input id="k-p-from" type="time" value="${escapeHtml(w.from || "")}"></label>
+    <h4>${escapeHtml(t("sync.policy.windowTitle"))}</h4>
+    ${later ? `<p class="k-note" data-window-later>${escapeHtml(t("sync.policy.windowLater", { peer: later }))}</p>` : `<p class="k-faint">${escapeHtml(t("sync.policy.windowWhy"))}</p>`}
+    <div class="k-form" data-window ${later ? "hidden" : ""}><label>${escapeHtml(t("sync.policy.from"))} <input id="k-p-from" type="time" value="${escapeHtml(w.from || "")}"></label>
       <label>${escapeHtml(t("sync.policy.to"))} <input id="k-p-to" type="time" value="${escapeHtml(w.to || "")}"></label>
       <label>${escapeHtml(t("sync.policy.tz"))} <input id="k-p-tz" value="${escapeHtml(w.tz || "")}" placeholder="${escapeHtml(browserZone() || "Europe/Rome")}"></label>
       <span data-zone></span>
@@ -557,16 +617,20 @@ function policySection(root, { auto, peers, active, twin }) {
         <option value="graph" ${w.outside === "graph" ? "selected" : ""}>${escapeHtml(t("sync.outside.graph"))}</option></select></label></div>
     <div data-save style="margin-top:8px"></div>`;
   sec.querySelector("[data-zone]").appendChild(button(t("sync.policy.useZone"), () => { sec.querySelector("#k-p-tz").value = browserZone(); }));
+  if (later) sec.querySelector("[data-window]").style.display = "none";
   sec.querySelector("[data-save]").appendChild(button(t("sync.policy.save"), async () => {
     const from = sec.querySelector("#k-p-from").value;
     const to = sec.querySelector("#k-p-to").value;
     const body = { enabled: sec.querySelector("#k-p-on").checked, peer: sec.querySelector("#k-p-peer").value || "",
       every: Number(sec.querySelector("#k-p-every").value) || 300,
-      rooms: [...sec.querySelectorAll("[data-proom]:checked")].map((c) => c.value),
-      window: from && to ? { from, to, tz: sec.querySelector("#k-p-tz").value.trim(), outside: sec.querySelector("#k-p-outside").value } : {} };
+      rooms: [...sec.querySelectorAll("[data-proom]:checked")].map((c) => c.value) };
+    // a window not offered (the field before its first round) is not sent at
+    // all: omitted, the one written stays — `{}` would erase it
+    if (!later) body.window = from && to ? { from, to, tz: sec.querySelector("#k-p-tz").value.trim(), outside: sec.querySelector("#k-p-outside").value } : {};
     try {
       const got = await api.put("/admin/sync/auto", body);
       sec.querySelector("[data-summary]").innerHTML = policySummary(got);
+      sec.querySelector("[data-clockcard]").innerHTML = clockCard(got.clock);
       toast(t("sync.policy.saved"));
     } catch (error) { sec.querySelector("[data-summary]").insertAdjacentHTML("beforeend", whyHtml(error.message)); }
   }, "pri"));

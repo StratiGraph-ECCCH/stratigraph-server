@@ -2178,6 +2178,42 @@ written; `{}` or `null` removes it.
 operator sees what will happen without waiting; `loop_running` says whether
 this process runs the round at all (`EM_SYNC_AUTO_LOOP=0`: no).
 
+**The clock of the field** (28 Dec 2026, `app/clock.py`). The window reads
+this node's system clock, and on a dig that clock is whatever it was: nobody
+corrects it without a network, and a Raspberry Pi without a backup battery
+wakes up at the hour it was switched off. So the clock is treated as a
+**declared frame of reference**, not as the truth. Every signed question to a
+peer (`POST /v1/sync/ask`: the knock, and the first question of every round)
+comes back with the peer's time — `now` in the answer, to the millisecond,
+from this version; the HTTP `Date` header, to the second, from any version —
+and the node writes how far off its own clock was (`offset_seconds`, positive
+when this node is ahead), with what uncertainty (half the trip, plus half a
+second from `Date`) and when, in `<registro>/clock.json`. No daemon, no NTP,
+and the system clock is never touched: the node measures and declares.
+
+A measurement stops counting when the machine has restarted since
+(`boot_id`); a clock moved by hand without a restart is detected against
+`CLOCK_BOOTTIME` and the measurement is **reprojected** across the move; the
+uncertainty grows by 5 s per day of age. The frame — `clock: {node, now, tz,
+known, against, offset_seconds, uncertainty_seconds, measured_at, how,
+age_seconds, moved_seconds, reliable, limit_seconds, words, why}` — is in the
+node's card (`GET /v1/node`, without the envelopes heard from other nodes),
+in `GET`/`PUT /v1/admin/sync/auto`, in the knock's answer and in every round's
+report (`SyncRunOut.clock`). `known: false` is a good answer: it says the
+clock has never been compared, and nothing is made up.
+
+**The window gives way to an uncertain clock.** When the clock is not known,
+or offset plus uncertainty exceed **ten minutes**, the window is set aside and
+the automatic round sends everything: `next_round.window_set_aside` says why,
+and each report of that round carries `window: {set_aside: true, why}`. Of
+the two mistakes, sending on a good line when it should not have is the cheap
+one. `first_rounds: {peer: at}` says the first round in which each peer
+answered; the field's page offers the window only after it.
+
+The signed door also **hears** the asker's clock: the `made_at` of its
+envelope, minus the time it arrived, is written as `heard` (the asker's
+declaration, with an unknown one-way trip inside: indicative only).
+
 **First the light (policy 5): not for now** (E.D., 25 Dec 2026). The node does
 not create derivatives inside a room; the files still leave smallest first,
 which is a sort, not a hook to switch off.
