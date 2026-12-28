@@ -2048,7 +2048,10 @@ The peer receives on three doors signed like `/v1/sync/ask`:
     last byte**, and the receiver itself cleans it: every question and every
     piece first drops the half files older than that.
   * The sender (`peers.Transport.send_file`, used by the driver when the
-    source can `read_range`) asks first, then sends pieces of 64 MiB read
+    source can `read_range`) sends a file **smaller than one piece (64 MiB)
+    whole, streamed, through `POST /v1/sync/bytes`** — one request per photo,
+    as before, and a cut costs at most that file. From 64 MiB up it asks
+    first, then sends pieces of 64 MiB read
     from the asset home in slices of 4 MiB: **the whole file is never in
     memory** (measured on 28 Dec 2026: 7 GB, sender RSS between 103 and
     112 MB). Its timeout is the **silence of the line** (`EM_SYNC_SILENCE`,

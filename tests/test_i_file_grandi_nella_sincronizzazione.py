@@ -439,7 +439,7 @@ def test_un_pari_vecchio_con_la_linea_tagliata_non_conserva_niente_e_lo_dice(ric
         rotta = _Fonte(data, rompi_dopo=200_000)
         out, why = peers.Transport("vecchio", sender=MITTENTE).send_file(
             room_id=STANZA, ref=ref, size=len(data), media_type="x/y",
-            reader=rotta.read_range, slice_size=40_000)
+            reader=rotta.read_range, piece=100_000, slice_size=40_000)
     assert why and "starts it again from zero" in why
     assert out["stored"] is False and ricevente["store"].head(ref) is None
 
@@ -457,7 +457,7 @@ def test_un_pari_che_ha_la_domanda_ma_rifiuta_il_pezzo_fallisce_con_la_frase(ric
         peers.remember("strano", f"http://127.0.0.1:{srv.port}", by="prova")
         out, why = peers.Transport("strano", sender=MITTENTE).send_file(
             room_id=STANZA, ref=ref, size=len(data), media_type="x/y",
-            reader=_Fonte(data).read_range)
+            reader=_Fonte(data).read_range, piece=10_000)
     assert "does not know the delivery in pieces" in why and "Nothing was written" in why
     assert out["resumable"] is False and ricevente["store"].head(ref) is None
 
@@ -501,3 +501,25 @@ def test_un_pezzo_appeso_su_una_linea_muta_si_libera_e_il_mittente_riparte(pari,
         assert ricevente["store"].get(ref) == data
     finally:
         muto.close()
+
+
+def test_un_file_piu_piccolo_di_un_pezzo_va_intero_in_una_richiesta(pari, ricevente, monkeypatch):
+    """Ottomila foto non pagano una domanda ciascuna: sotto un pezzo, una POST a
+    flusso alla porta di sempre, letta a fette."""
+    chiamate = []
+    vero = peers._stream_request
+
+    def conta(where, path, context, method, *a, **k):
+        chiamate.append((method, path))
+        return vero(where, path, context, method, *a, **k)
+
+    monkeypatch.setattr(peers, "_stream_request", conta)
+    data = _dati(90_000)
+    fonte = _Fonte(data)
+    out, why = peers.Transport("il-pari", sender=MITTENTE).send_file(
+        room_id=STANZA, ref=_ref(data), size=len(data), media_type="x/y",
+        reader=fonte.read_range, piece=100_000, slice_size=20_000)
+    assert why == "" and out["stored"] is True and "note" not in out
+    assert chiamate == [("POST", "/v1/sync/bytes")]
+    assert fonte.fetta_max <= 20_000
+    assert ricevente["store"].get(_ref(data)) == data

@@ -18,7 +18,8 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 - **I file grandi nella sincronizzazione** (28 dic 2026, MICRO). Il mittente non tiene più un
   file intero in memoria: chiede al pari `POST /v1/sync/bytes/offset` («dove sei arrivato con
   questo digest?») e manda il resto con `PATCH /v1/sync/bytes`, pezzi da 64 MiB letti dalla casa
-  dei byte a fette da 4 MiB (misurato: 7 GB, RSS del mittente fra 103 e 112 MB). Se la linea
+  dei byte a fette da 4 MiB (sotto i 64 MiB il file va intero, a flusso, alla porta di sempre: una
+  richiesta per foto, come prima) (misurato: 7 GB, RSS del mittente fra 103 e 112 MB). Se la linea
   cade, il ricevente tiene i byte arrivati e il giro dopo riparte dall'offset; lo sha256 si
   controlla sul file intero alla fine (422 e scarto se non torna), come gli upload della stanza.
   Il mezzo file resta 7 giorni dall'ultimo byte (`EM_SYNC_PARTIAL_DAYS`) e lo pulisce il

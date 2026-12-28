@@ -657,9 +657,11 @@ class Transport:
         byte che il pari tiene), `resumed_from` (l'offset da cui questo invio è
         ripartito, `None` se da zero), `bytes_moved`, `stored`, `resumable`.
 
-        Un pari che non conosce i pezzi (404 alla domanda): il file gli va
-        **intero, a flusso**, dalla porta di sempre (che verifica il digest e
-        non conserva niente di sbagliato), e `resumable: false` lo dice."""
+        Un file più piccolo di un pezzo va intero, a flusso, dalla porta di
+        sempre (una richiesta sola). Un pari che non conosce i pezzi (404 alla
+        domanda): anche un file grande gli va **intero, a flusso**, dalla porta
+        di sempre (che verifica il digest e non conserva niente di sbagliato),
+        e `resumable: false` con `note` lo dicono."""
         from . import delivery
         where, context, why = _channel(self.name)
         out: Dict[str, Any] = {"arrived": 0, "resumed_from": None, "bytes_moved": 0,
@@ -671,13 +673,22 @@ class Transport:
         silence = silence or silence_seconds()
         size = int(size)
 
+        if size < piece:
+            # [scelta] a file smaller than one piece goes whole, streamed, through
+            # the door of always: one request and not two (a room of 8178 photos
+            # must not pay a question per photo), any peer understands it, and a
+            # cut costs at most one piece — the same a resumed file can lose
+            out["resumable"] = False
+            return self._send_whole(where, context, out, room_id=room_id, ref=ref, size=size,
+                                    media_type=media_type, reader=reader,
+                                    slice_size=slice_size, silence=silence, old_peer=False)
         told, why, code = self.bytes_offset(room_id=room_id, ref=ref, size=size,
                                             media_type=media_type)
         if code == 404:
             out["resumable"] = False
             return self._send_whole(where, context, out, room_id=room_id, ref=ref, size=size,
                                     media_type=media_type, reader=reader,
-                                    slice_size=slice_size, silence=silence)
+                                    slice_size=slice_size, silence=silence, old_peer=True)
         if why:
             return out, why
         if told.get("held"):
@@ -769,11 +780,12 @@ class Transport:
 
     def _send_whole(self, where: str, context: Any, out: Dict[str, Any], *, room_id: str,
                     ref: str, size: int, media_type: str, reader: Any, slice_size: int,
-                    silence: int) -> Tuple[Dict[str, Any], str]:
-        """La porta di prima (`POST /v1/sync/bytes`), ma a flusso: per un pari
-        che non conosce i pezzi. Il pari verifica il digest e, se la linea
-        cade, non conserva niente: il giro dopo riparte da zero, e la frase lo
-        dice."""
+                    silence: int, old_peer: bool) -> Tuple[Dict[str, Any], str]:
+        """La porta di sempre (`POST /v1/sync/bytes`), ma a flusso: per un file
+        più piccolo di un pezzo, e per un pari che non conosce i pezzi
+        (`old_peer`). Il pari verifica il digest e, se la linea cade, non
+        conserva niente: il giro dopo riparte da zero, e per un pari vecchio
+        la frase lo dice."""
         from . import delivery
         envelope = transfer.sealed(delivery.BYTES, self.sender, room=room_id, ref=ref,
                                    size=int(size), media_type=media_type or "")
@@ -798,12 +810,14 @@ class Transport:
                 slices(), size, silence=silence, answer_wait=_answer_wait(size))
         except _Unreadable as gone:
             return out, f"{ref} stopped being readable here at byte {gone.at}"
-        old = OLD_PEER.format(where=where, code=404, door="POST /v1/sync/bytes/offset")
+        old = OLD_PEER.format(where=where, code=404, door="POST /v1/sync/bytes/offset") \
+            if old_peer else ""
         if why:
-            return out, f"{why}. {old}"
+            return out, f"{why}. {old}" if old else why
         if code != 200:
             detail = _detail(raw)
-            return out, f"{where} answered {code}" + (f": {detail}" if detail else "") + f". {old}"
+            said = f"{where} answered {code}" + (f": {detail}" if detail else "")
+            return out, f"{said}. {old}" if old else said
         try:
             answer = json.loads(raw.decode("utf-8") or "{}")
         except ValueError:
@@ -811,7 +825,8 @@ class Transport:
         out["bytes_moved"] = sent[0]
         out["arrived"] = size
         out["stored"] = bool(answer.get("stored"))
-        out["note"] = old
+        if old:
+            out["note"] = old
         return out, ""
 
     def send_corpus(self, section: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
