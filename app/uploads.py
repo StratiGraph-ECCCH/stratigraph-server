@@ -199,6 +199,146 @@ class UploadSessions:
             self._busy.discard(upload_id)
 
 
+# ── the half-arrived files of the synchronisation (28 Dec 2026) ─────────────
+#
+# MICRO «i file grandi nella sincronizzazione». The same idea as the sessions
+# above — the partial file IS the state, its length is the offset — keyed by
+# the DIGEST instead of a minted id, because what a node delivers is named by
+# its content: «how far have you got with sha256:…?» has one answer whoever
+# asks, and a second sender that resumes the first one's bytes finishes the
+# same file (the digest is checked at the end, as always).
+#
+# [scelta] How long a half file is kept, and who cleans it: the RECEIVER keeps
+# it SYNC_PARTIAL_DAYS days (7 unless `EM_SYNC_PARTIAL_DAYS` says otherwise)
+# after its last byte arrived — a weekend without line on a dig, plus margin —
+# and cleans it itself, at the sync-bytes doors: every question «where are
+# you?» and every piece first sweeps the half files older than that. No
+# timer, no second process: a node that receives nothing keeps nothing new,
+# and the next delivery cleans what was left.
+
+#: days a half-arrived synchronised file is kept after its last byte
+SYNC_PARTIAL_DAYS = 7.0
+
+
+def sync_partial_days(environ: Optional[Dict[str, str]] = None) -> float:
+    env = environ if environ is not None else os.environ
+    try:
+        days = float(env.get("EM_SYNC_PARTIAL_DAYS") or SYNC_PARTIAL_DAYS)
+    except ValueError:
+        days = SYNC_PARTIAL_DAYS
+    return days if days > 0 else SYNC_PARTIAL_DAYS
+
+
+class SyncPartials:
+    """`sync-<hex>.part` (the bytes that arrived) + `sync-<hex>.json` (what the
+    sender declared: size, type, room, from, when). Lives beside the upload
+    sessions, on the same disk, so `put_file` on a directory store is a rename."""
+
+    def __init__(self, root: str | os.PathLike[str]) -> None:
+        self.root = pathlib.Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._busy: set = set()
+
+    def part(self, hex_digest: str) -> pathlib.Path:
+        return self.root / f"sync-{hex_digest}.part"
+
+    def _meta(self, hex_digest: str) -> pathlib.Path:
+        return self.root / f"sync-{hex_digest}.json"
+
+    def offset(self, hex_digest: str, size: int) -> int:
+        """How many bytes of this file are here. A half file declared with a
+        DIFFERENT size is not this file's beginning: it is dropped and the
+        answer is 0 (the digest names one content, so one size — a second size
+        is a sender that is wrong, and its bytes are not to be finished)."""
+        if not _HEX64.match(str(hex_digest or "")):
+            return 0
+        part = self.part(hex_digest)
+        if not part.is_file():
+            return 0
+        meta = self.meta(hex_digest)
+        if meta is None or int(meta.get("size") or -1) != int(size):
+            self.drop(hex_digest)
+            return 0
+        got = part.stat().st_size
+        if got > int(size):
+            self.drop(hex_digest)
+            return 0
+        return got
+
+    def meta(self, hex_digest: str) -> Optional[Dict[str, Any]]:
+        try:
+            return json.loads(self._meta(hex_digest).read_text("utf-8"))
+        except (FileNotFoundError, ValueError, OSError):
+            return None
+
+    def open(self, hex_digest: str, *, size: int, media_type: str, room_id: str,
+             sender: str) -> None:
+        """Start a half file (offset 0): an empty `.part` and its declaration."""
+        record = {"ref": f"sha256:{hex_digest}", "size": int(size), "media_type": media_type,
+                  "room_id": room_id, "from": sender,
+                  "created_at": datetime.datetime.now(datetime.timezone.utc)
+                                        .strftime("%Y-%m-%dT%H:%M:%SZ")}
+        self.part(hex_digest).write_bytes(b"")
+        tmp = self._meta(hex_digest).with_suffix(".tmp")
+        tmp.write_text(json.dumps(record, ensure_ascii=False), "utf-8")
+        tmp.replace(self._meta(hex_digest))
+
+    def drop(self, hex_digest: str) -> None:
+        if not _HEX64.match(str(hex_digest or "")):
+            return
+        self.part(hex_digest).unlink(missing_ok=True)
+        self._meta(hex_digest).unlink(missing_ok=True)
+
+    def claim(self, hex_digest: str) -> bool:
+        with self._lock:
+            if hex_digest in self._busy:
+                return False
+            self._busy.add(hex_digest)
+            return True
+
+    def release(self, hex_digest: str) -> None:
+        with self._lock:
+            self._busy.discard(hex_digest)
+
+    def sweep(self, *, days: Optional[float] = None, now: Optional[float] = None) -> List[str]:
+        """Drop the half files whose last byte is older than `days`. Returns
+        the refs dropped. One being written right now is never touched."""
+        import time as _time
+        limit = (days if days is not None else sync_partial_days()) * 86400.0
+        moment = now if now is not None else _time.time()
+        gone: List[str] = []
+        for part in self.root.glob("sync-*.part"):
+            hex_digest = part.stem[len("sync-"):]
+            if not _HEX64.match(hex_digest) or hex_digest in self._busy:
+                continue
+            try:
+                age = moment - part.stat().st_mtime
+            except OSError:
+                continue
+            if age > limit:
+                self.drop(hex_digest)
+                gone.append(f"sha256:{hex_digest}")
+        return gone
+
+    def listing(self) -> List[Dict[str, Any]]:
+        """What is half-arrived here: ref, declared size, bytes here, last byte."""
+        out = []
+        for part in sorted(self.root.glob("sync-*.part")):
+            hex_digest = part.stem[len("sync-"):]
+            meta = self.meta(hex_digest) or {}
+            try:
+                st = part.stat()
+            except OSError:
+                continue
+            out.append({"ref": f"sha256:{hex_digest}", "size": meta.get("size"),
+                        "arrived": st.st_size, "room_id": meta.get("room_id"),
+                        "from": meta.get("from"),
+                        "last_byte_at": datetime.datetime.fromtimestamp(
+                            st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+        return out
+
+
 def describe(sessions: UploadSessions) -> str:
     where = str(sessions.root)
     if where.startswith(tempfile.gettempdir()):
@@ -210,3 +350,7 @@ def describe(sessions: UploadSessions) -> str:
 #: This process's sessions. Replaced by tests on the module, so read it as
 #: `uploads.SESSIONS` and never bind the name at import.
 SESSIONS = UploadSessions(upload_dir_from_env())
+
+#: The half-arrived synchronised files of this process, beside the sessions.
+#: Replaced by tests on the module, like `SESSIONS`.
+SYNC_PARTIALS = SyncPartials(upload_dir_from_env())

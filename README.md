@@ -291,6 +291,8 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/admin/peers/{name}/knock` | Knock at a peer: does its name resolve, does it answer (operators) *(node)* | yes |
 | `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | — (a signed envelope) |
 | `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | — (a signed envelope) |
+| `POST /v1/sync/bytes/offset` | How much of one asset a trusted node has already delivered *(node)* | — (a signed envelope) |
+| `PATCH /v1/sync/bytes` | A trusted node delivers the next piece of one asset *(node)* | — (a signed envelope) |
 | `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | — (a signed envelope) |
 | `POST /v1/sync/room` | A trusted node delivers a room's graph, after its bytes *(node)* | — (a signed envelope) |
 | `POST /v1/sync/pull` | A twinned field node takes what this node keeps for it *(node)* | — (a signed envelope) |

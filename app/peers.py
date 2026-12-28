@@ -29,9 +29,11 @@ ha una casa su disco — un nodo di prova non è un errore, è un nodo senza sta
 
 from __future__ import annotations
 
+import base64
 import datetime
 import json
 import pathlib
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -467,6 +469,116 @@ def _bytes_timeout(size: int) -> int:
     return 60 + 2 * (int(size or 0) // 1_000_000)
 
 
+# ── i file grandi (MICRO, 28 dic 2026): a flusso, a pezzi, ripresi ───────────
+#
+# Prima `send_bytes` riceveva il file intero in `data` e lo mandava in una POST
+# con un tempo di `60 s + 2 s/MB`: 6,58 GB nella memoria del processo, e una
+# linea caduta a 6 GB ripartiva da zero. Adesso `send_file` chiede al pari
+# «dove sei arrivato?» (`POST /v1/sync/bytes/offset`) e manda il resto a pezzi
+# (`PATCH /v1/sync/bytes`), ognuno letto dalla casa dei byte a fette di
+# `READ_SLICE` e scritto sul filo man mano: in memoria c'è una fetta.
+
+#: Quanti byte per pezzo (una richiesta). Abbastanza grande perché il costo di
+#: una richiesta non conti, abbastanza piccolo perché un proxy con un tetto al
+#: corpo non lo rifiuti e perché ogni pezzo confermato sia un punto da cui si
+#: riparte anche se il ricevente perde la connessione senza accorgersene.
+PIECE = 64 * 1024 * 1024
+
+#: Quanti byte per lettura dalla casa dei byte: il tetto di memoria del mittente.
+READ_SLICE = 4 * 1024 * 1024
+
+#: [scelta] Il silenzio concesso: nessun byte scritto o letto per tanti secondi,
+#: e la linea si dà per caduta. Non la durata: su una linea da campo un file da
+#: 6,58 GB può legittimamente durare ore, e finché i byte camminano si aspetta.
+#: `EM_SYNC_SILENCE` per cambiarlo.
+SILENCE = 120
+
+
+def silence_seconds() -> int:
+    import os
+    try:
+        got = int(os.environ.get("EM_SYNC_SILENCE") or SILENCE)
+    except ValueError:
+        got = SILENCE
+    return got if got > 0 else SILENCE
+
+
+def _answer_wait(size: int) -> int:
+    """Quanto si aspetta la risposta al pezzo che COMPLETA un file: il pari
+    rilegge il file per lo sha256 (se è stato ripreso) e lo passa alla casa
+    dei byte, e intanto sulla linea non passa niente. Cinque minuti più un
+    secondo ogni 10 MB (6,58 GB → ~16 minuti): largo di proposito, perché
+    se scade non si perde niente — la domanda del giro dopo trova il file già
+    conservato e risponde `held`."""
+    return 300 + int(size or 0) // 10_000_000
+
+
+def _stream_request(where: str, path: str, context: Any, method: str, headers: Dict[str, str],
+                    chunks: Any, length: int, *, silence: int, answer_wait: int
+                    ) -> Tuple[int, Dict[str, str], bytes, str]:
+    """Una richiesta il cui corpo è un iteratore di fette, scritte sul filo una
+    alla volta. `(stato, intestazioni, corpo, perché_no)`; `stato` 0 quando il
+    pari non ha risposto (allora `perché_no` dice che cosa è successo).
+
+    `http.client` e non `urllib`: il tempo del socket è il silenzio della linea
+    mentre si manda, e un altro tempo, più largo, mentre il pari finisce il file
+    e prepara la risposta. `urllib` ha un tempo solo. (I proxy dell'ambiente
+    non si usano: i pari stanno sulla rete del cantiere o sono indirizzi
+    dichiarati, come per le altre porte non si è mai passati da un proxy.)"""
+    import http.client
+    import socket
+
+    bits = urllib.parse.urlsplit(where)
+    host = bits.hostname or ""
+    if bits.scheme == "https":
+        conn: Any = http.client.HTTPSConnection(host, bits.port or 443, timeout=silence,
+                                                context=context)
+    else:
+        conn = http.client.HTTPConnection(host, bits.port or 80, timeout=silence)
+    try:
+        conn.putrequest(method, f"{bits.path}{path}", skip_accept_encoding=True)
+        for key, value in headers.items():
+            conn.putheader(key, value)
+        conn.putheader("Content-Length", str(int(length)))
+        conn.endheaders()
+        for chunk in chunks:
+            if chunk:
+                conn.send(chunk)
+        if conn.sock is not None:
+            conn.sock.settimeout(answer_wait)
+        answer = conn.getresponse()
+        body = answer.read()
+        return answer.status, {k.lower(): v for k, v in answer.getheaders()}, body, ""
+    except _Unreadable:
+        raise
+    except socket.timeout:
+        return 0, {}, b"", (f"{where} went silent: no byte moved for {silence} s "
+                            "(the line dropped, or the peer stopped)")
+    except Exception as exc:                       # noqa: BLE001 — non ha risposto
+        import ssl
+        if isinstance(exc, ssl.SSLCertVerificationError):
+            return 0, {}, b"", (f"{where} answered, and its certificate was refused "
+                                f"({exc.verify_message or exc}): declare the peer's root certificate")
+        return 0, {}, b"", did_not_answer(where, exc)
+    finally:
+        conn.close()
+
+
+def _detail(body: bytes) -> str:
+    try:
+        got = json.loads(body.decode("utf-8") or "{}")
+    except Exception:                              # noqa: BLE001
+        return ""
+    return str(got.get("detail") or "") if isinstance(got, dict) else ""
+
+
+#: La frase di un pari che non conosce i pezzi. Detta una volta, la stessa
+#: per la domanda e per il pezzo.
+OLD_PEER = ("{where} does not know the delivery in pieces (it answered {code} to {door}): it is "
+            "older than 28 Dec 2026. Nothing was written there. Update that node; until then a "
+            "file is sent to it whole, in one request, and a cut line starts it again from zero.")
+
+
 class Transport:
     """Il trasporto del guidatore verso UN pari: le quattro chiamate, firmate.
 
@@ -508,6 +620,199 @@ class Transport:
         return _post(where, "/v1/sync/bytes", context, data,
                      {"Content-Type": "application/octet-stream",
                       delivery.ENVELOPE_HEADER: header}, _bytes_timeout(size))
+
+    def bytes_offset(self, *, room_id: str, ref: str, size: int, media_type: str
+                     ) -> Tuple[Dict[str, Any], str, int]:
+        """«Dove sei arrivato con questo file?» `(risposta, perché_no, codice)`;
+        il codice HTTP serve a riconoscere un pari vecchio (404)."""
+        from . import delivery
+        where, context, why = _channel(self.name)
+        if why:
+            return {}, why, 0
+        envelope = transfer.sealed(delivery.BYTES_AT, self.sender, room=room_id, ref=ref,
+                                   size=int(size), media_type=media_type or "")
+        body = json.dumps(envelope, ensure_ascii=False).encode("utf-8")
+        code, _h, raw, why = _stream_request(
+            where, "/v1/sync/bytes/offset", context, "POST",
+            {"Content-Type": "application/json"}, [body], len(body),
+            silence=self.timeout, answer_wait=self.timeout)
+        if why:
+            return {}, why, 0
+        if code != 200:
+            detail = _detail(raw)
+            return {}, f"{where} answered {code}" + (f": {detail}" if detail else ""), code
+        try:
+            return json.loads(raw.decode("utf-8") or "{}"), "", code
+        except ValueError:
+            return {}, f"{where} answered the offset question with something that is not JSON", code
+
+    def send_file(self, *, room_id: str, ref: str, size: int, media_type: str,
+                  reader: Any, piece: int = 0, slice_size: int = 0,
+                  silence: int = 0) -> Tuple[Dict[str, Any], str]:
+        """Un file verso il pari, a flusso e ripreso dove il pari è arrivato.
+
+        `reader(start, length)` dà i byte della casa (`read_range`); il file non
+        è mai in memoria tutto insieme. Torna `(risposta, perché_no)`, e la
+        risposta dice sempre — anche quando c'è un perché no — `arrived` (i
+        byte che il pari tiene), `resumed_from` (l'offset da cui questo invio è
+        ripartito, `None` se da zero), `bytes_moved`, `stored`, `resumable`.
+
+        Un pari che non conosce i pezzi (404 alla domanda): il file gli va
+        **intero, a flusso**, dalla porta di sempre (che verifica il digest e
+        non conserva niente di sbagliato), e `resumable: false` lo dice."""
+        from . import delivery
+        where, context, why = _channel(self.name)
+        out: Dict[str, Any] = {"arrived": 0, "resumed_from": None, "bytes_moved": 0,
+                               "stored": False, "resumable": True}
+        if why:
+            return out, why
+        piece = piece or PIECE
+        slice_size = slice_size or READ_SLICE
+        silence = silence or silence_seconds()
+        size = int(size)
+
+        told, why, code = self.bytes_offset(room_id=room_id, ref=ref, size=size,
+                                            media_type=media_type)
+        if code == 404:
+            out["resumable"] = False
+            return self._send_whole(where, context, out, room_id=room_id, ref=ref, size=size,
+                                    media_type=media_type, reader=reader,
+                                    slice_size=slice_size, silence=silence)
+        if why:
+            return out, why
+        if told.get("held"):
+            out["arrived"] = size
+            return out, ""
+        offset = int(told.get("offset") or 0)
+        if offset < 0 or offset > size:
+            return out, f"{where} says it holds {offset} bytes of a {size}-byte file: not believed"
+        out["arrived"] = offset
+        if offset:
+            out["resumed_from"] = offset
+        conflicts = 0
+        waited = 0.0
+        while True:
+            end = min(size, offset + piece)
+            envelope = transfer.sealed(delivery.BYTES_PIECE, self.sender, room=room_id, ref=ref,
+                                       size=size, media_type=media_type or "", offset=offset)
+            header = base64.b64encode(json.dumps(envelope, ensure_ascii=False)
+                                      .encode("utf-8")).decode("ascii")
+            sent = [0]
+
+            def slices(start: int = offset, stop: int = end):
+                at = start
+                while at < stop:
+                    data = reader(at, min(slice_size, stop - at))
+                    if not data:
+                        raise _Unreadable(at)
+                    at += len(data)
+                    sent[0] += len(data)
+                    yield data
+
+            try:
+                code, headers, raw, why = _stream_request(
+                    where, "/v1/sync/bytes", context, "PATCH",
+                    {"Content-Type": "application/octet-stream",
+                     delivery.ENVELOPE_HEADER: header, "Upload-Offset": str(offset)},
+                    slices(), end - offset, silence=silence,
+                    answer_wait=_answer_wait(size) if end >= size else silence)
+            except _Unreadable as gone:
+                return out, (f"{ref} stopped being readable here at byte {gone.at}: "
+                             "the piece was not finished, the peer keeps what it had")
+            if why:
+                # the peer keeps what arrived of this piece: the next question
+                # counts it — `arrived` stays the confirmed offset, «at least»
+                if sent[0]:
+                    why = (f"the line dropped during the piece from byte {offset} of {ref} "
+                           f"({sent[0]} of {end - offset} bytes written): {why}. The peer keeps "
+                           f"at least {offset} bytes; the next round asks and resumes from there.")
+                return out, why
+            if code == 405:
+                out["resumable"] = False
+                return out, OLD_PEER.format(where=where, code=code, door="PATCH /v1/sync/bytes")
+            try:
+                answer = json.loads(raw.decode("utf-8") or "{}")
+            except ValueError:
+                answer = {}
+            if code == 409 and answer.get("busy") and waited < silence + 30:
+                # the peer is still writing an earlier piece of this file —
+                # ours, from before a cut it has not noticed yet. It gives up
+                # after its own silence, and then the piece goes on: wait.
+                pause = min(10.0, 0.5 * (2 ** min(conflicts, 5)))
+                conflicts += 1
+                time.sleep(pause)
+                waited += pause
+                continue
+            if code == 409 and not answer.get("busy") and conflicts < 3:
+                conflicts += 1
+                theirs = int(answer.get("offset", headers.get("upload-offset", offset)) or 0)
+                if 0 <= theirs <= size:
+                    offset = theirs
+                    out["arrived"] = offset
+                    continue
+            if code != 200:
+                detail = str(answer.get("detail") or "")
+                if "offset" in answer:
+                    out["arrived"] = int(answer.get("offset") or 0)
+                return out, f"{where} answered {code}" + (f": {detail}" if detail else "")
+            conflicts = 0
+            waited = 0.0
+            out["bytes_moved"] += sent[0]
+            if answer.get("already"):
+                out["arrived"] = size
+                return out, ""
+            offset = int(answer.get("offset") or end)
+            out["arrived"] = offset
+            if answer.get("complete") or offset >= size:
+                out["stored"] = bool(answer.get("stored"))
+                return out, ""
+
+    def _send_whole(self, where: str, context: Any, out: Dict[str, Any], *, room_id: str,
+                    ref: str, size: int, media_type: str, reader: Any, slice_size: int,
+                    silence: int) -> Tuple[Dict[str, Any], str]:
+        """La porta di prima (`POST /v1/sync/bytes`), ma a flusso: per un pari
+        che non conosce i pezzi. Il pari verifica il digest e, se la linea
+        cade, non conserva niente: il giro dopo riparte da zero, e la frase lo
+        dice."""
+        from . import delivery
+        envelope = transfer.sealed(delivery.BYTES, self.sender, room=room_id, ref=ref,
+                                   size=int(size), media_type=media_type or "")
+        header = base64.b64encode(json.dumps(envelope, ensure_ascii=False)
+                                  .encode("utf-8")).decode("ascii")
+        sent = [0]
+
+        def slices():
+            at = 0
+            while at < size:
+                data = reader(at, min(slice_size, size - at))
+                if not data:
+                    raise _Unreadable(at)
+                at += len(data)
+                sent[0] += len(data)
+                yield data
+
+        try:
+            code, _h, raw, why = _stream_request(
+                where, "/v1/sync/bytes", context, "POST",
+                {"Content-Type": "application/octet-stream", delivery.ENVELOPE_HEADER: header},
+                slices(), size, silence=silence, answer_wait=_answer_wait(size))
+        except _Unreadable as gone:
+            return out, f"{ref} stopped being readable here at byte {gone.at}"
+        old = OLD_PEER.format(where=where, code=404, door="POST /v1/sync/bytes/offset")
+        if why:
+            return out, f"{why}. {old}"
+        if code != 200:
+            detail = _detail(raw)
+            return out, f"{where} answered {code}" + (f": {detail}" if detail else "") + f". {old}"
+        try:
+            answer = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError:
+            answer = {}
+        out["bytes_moved"] = sent[0]
+        out["arrived"] = size
+        out["stored"] = bool(answer.get("stored"))
+        out["note"] = old
+        return out, ""
 
     def send_corpus(self, section: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
         from . import delivery
@@ -591,6 +896,14 @@ class Transport:
         from . import delivery
         return self._json("/v1/sync/corpus", delivery.CORPUS, 120,
                           stamps=records, words=words, room=room_id)
+
+
+class _Unreadable(Exception):
+    """La casa dei byte ha smesso di dare byte a metà di un pezzo."""
+
+    def __init__(self, at: int):
+        super().__init__(at)
+        self.at = at
 
 
 def describe() -> Dict[str, Any]:

@@ -2022,7 +2022,50 @@ The peer receives on three doors signed like `/v1/sync/ask`:
 * `POST /v1/sync/bytes` — the signed envelope in the `X-EM-Envelope` header
   (base64 of its JSON) names the room, the digest and the size; the body is
   the bytes, stored only if they hash to that digest. A digest already held
-  answers `stored: false` and touches nothing.
+  answers `stored: false` and touches nothing. Still served, for a sender
+  older than 28 Dec 2026.
+* **The big files, in pieces and resumed inside the file** (28 Dec 2026).
+  Two doors that imitate the room's resumable uploads, with the digest in
+  place of an upload id and the signature in place of a token:
+  * `POST /v1/sync/bytes/offset` — a signed envelope
+    (`stratigraph-sync-bytes-offset`: `room`, `ref`, `size`, `media_type`)
+    asks «how far have you got with this file?». Answer `{ref, held, offset,
+    size, keeps_days}`: `held: true` when the file is here (nothing to send),
+    otherwise `offset`, the bytes of that digest already on this node's disk.
+    A half file declared with another size is dropped (offset 0).
+  * `PATCH /v1/sync/bytes` — the envelope (`stratigraph-sync-bytes-piece`,
+    the same fields plus `offset`) in `X-EM-Envelope`, `Upload-Offset` (if
+    sent) equal to it, the body the bytes from `offset`. Not where this node
+    is → **409** with the true offset (body and `Upload-Offset`); another
+    piece of the same file still being written → **409** with `busy: true`;
+    past the declared size → **413**, and nothing past it touches the disk;
+    no byte for `EM_SYNC_SILENCE` seconds (120) → **408**, and what arrived
+    stays. The piece that completes the file: the sha256 of the WHOLE file is
+    checked (**422** and the half file discarded if it is not the digest),
+    then stored and its home recorded — `{stored: true, complete: true}`.
+  * The half file lives beside the upload sessions (`EM_UPLOAD_DIR`) as
+    `sync-<hex>.part`. It is kept **`EM_SYNC_PARTIAL_DAYS` days (7) after its
+    last byte**, and the receiver itself cleans it: every question and every
+    piece first drops the half files older than that.
+  * The sender (`peers.Transport.send_file`, used by the driver when the
+    source can `read_range`) asks first, then sends pieces of 64 MiB read
+    from the asset home in slices of 4 MiB: **the whole file is never in
+    memory** (measured on 28 Dec 2026: 7 GB, sender RSS between 103 and
+    112 MB). Its timeout is the **silence of the line** (`EM_SYNC_SILENCE`,
+    120 s without a byte), not the length of the transfer; the answer to the
+    last piece, while the peer hashes and stores, may take five minutes plus a
+    second per 10 MB.
+  * A peer older than these doors answers 404 to the question: the file goes
+    to it **whole, streamed**, through `POST /v1/sync/bytes` (which checks the
+    digest), and the report says so (`resumable: false`, `old_peer`): a cut
+    line starts that file again from zero. A peer that knows the question
+    but answers 405 to the piece stops the file with a sentence, nothing
+    written.
+  * The report of a round has `large`: one line per file of 64 MiB or more,
+    with `size`, `arrived`, `resumed_from` (the offset this round started
+    from, `null` from zero), `done`, `resumable`, `seconds` and, when not
+    done, `why`. A failed file in `failed` carries `arrived` and
+    `resumed_from` too.
 * `POST /v1/sync/corpus` — the corpus section with rights and provenance,
   merged like `POST /v1/corpus/merge`. The original attributor is kept
   (measured: `tests/test_il_merge_non_riattribuisce.py`). The same door takes
@@ -2282,6 +2325,8 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/admin/peers/{name}/knock` | Knock at a peer: does its name resolve, does it answer (operators) *(node)* | yes |
 | `POST /v1/sync/ask` | A trusted node asks which digests this one holds *(node)* | — (a signed envelope) |
 | `POST /v1/sync/bytes` | A trusted node delivers the bytes of one asset *(node)* | — (a signed envelope) |
+| `POST /v1/sync/bytes/offset` | How much of one asset a trusted node has already delivered *(node)* | — (a signed envelope) |
+| `PATCH /v1/sync/bytes` | A trusted node delivers the next piece of one asset *(node)* | — (a signed envelope) |
 | `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | — (a signed envelope) |
 | `POST /v1/sync/room` | A trusted node delivers a room's graph, after its bytes *(node)* | — (a signed envelope) |
 | `POST /v1/sync/pull` | A twinned field node takes what this node keeps for it *(node)* | — (a signed envelope) |

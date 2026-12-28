@@ -66,6 +66,18 @@ class HttpSource:
     def read(self, ref: str):
         return self._get(f"/v1/rooms/{self.room}/asset/{ref}", raw=True)
 
+    def read_range(self, ref: str, start: int, length: int):
+        """Una fetta dei byte (`Range`): il guidatore manda a pezzi e non tiene
+        mai il file intero in memoria (28 dic 2026)."""
+        if length <= 0:
+            return b""
+        req = urllib.request.Request(
+            self.base + f"/v1/rooms/{self.room}/asset/{ref}",
+            headers={"Authorization": f"Bearer {self.token}",
+                     "Range": f"bytes={start}-{start + length - 1}"})
+        with urllib.request.urlopen(req, timeout=600) as r:
+            return r.read()
+
     def corpus_slice(self, refs):
         q = "&".join("sha256=" + urllib.parse.quote(r) for r in refs)
         got = self._get(f"/v1/corpus?{q}")

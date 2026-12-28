@@ -301,6 +301,19 @@ automatic round (policy 1) switched by an operator with
 `PUT /v1/admin/sync/auto`. No register of transfers: the driver asks, sends
 the difference, and asks again.
 
+**Since 28 December 2026 a big file travels in pieces and resumes inside
+itself.** A 6.58 GB `.3tz` in one POST was the whole file in the sender's
+memory and a cut line that started from zero. Now the sender asks
+`POST /v1/sync/bytes/offset` «how far have you got with this digest?» and
+sends the rest with `PATCH /v1/sync/bytes`, 64 MiB a request, read from the
+asset home 4 MiB at a time — the shape of the room's resumable uploads. The
+half file is the receiver's state (`sync-<hex>.part` beside the upload
+sessions), kept 7 days after its last byte and cleaned by the receiver at its
+doors; the digest is checked on the whole file at the end. The timeout is the
+silence of the line, not the duration. Still no register of transfers: the
+offset is the length of a file, asked again every round. Details in
+`docs/REST-API.md`.
+
 **Since 25 December 2026 the stamps travel too** (MICRO-DTC5). The stamp is
 no longer a bucket object (MICRO-DTC1 put it in an index), so the bytes lane
 no longer carries it: the corpus lane does, in a `stamps` section of its own

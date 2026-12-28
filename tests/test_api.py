@@ -369,6 +369,13 @@ def test_the_openapi_schema_is_served():
                       # never anything somebody could have cited.
                       ("PATCH", "/v1/rooms/{room_id}/uploads/{upload_id}"),
                       ("DELETE", "/v1/rooms/{room_id}/uploads/{upload_id}"),
+                      # ── AND THE SAME, BETWEEN TWO NODES (28 Dec 2026) ─────
+                      #
+                      # The resumable upload above, for a file a trusted node
+                      # delivers in pieces: what the PATCH appends to is a
+                      # half-arrived file named by its digest, never an asset;
+                      # the asset is created only when the sha256 checks out.
+                      ("PATCH", "/v1/sync/bytes"),
                       # ── AND DELETING A ROOM (E.D., 16 Oct 2026) ───────────
                       #
                       # The «separate act with a separate name and a

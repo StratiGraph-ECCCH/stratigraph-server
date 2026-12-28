@@ -140,6 +140,31 @@ class Rete:
             transfer.trust(n.nome, transfer.public_b64(), by="prova")
             peers.remember(n.nome, f"http://{n.nome}.invalid/em", by="prova")
         monkeypatch.setattr(peers, "_post", self._post)
+        monkeypatch.setattr(peers, "_stream_request", self._stream)
+
+    def _stream(self, where, path, context, method, headers, chunks, length, *,
+                silence, answer_wait):
+        """La strada dei file a pezzi (28 dic 2026): la domanda dell'offset e i
+        pezzi, sullo stesso filo. Un nodo `vecchio` non conosce la domanda (404),
+        come il codice di prima del 28 dic: il file gli va intero."""
+        data = b"".join(chunks)
+        nome = where.split("//", 1)[1].split(".", 1)[0]
+        nodo = self.nodi[nome]
+        if path == "/v1/sync/bytes":
+            payload = json.loads(base64.b64decode(headers[delivery.ENVELOPE_HEADER]))
+        else:
+            payload = json.loads(data)
+        self.chiamate.append((nome, path, sorted(k for k in payload if k in (
+            "section", "stamps", "words", "refs"))))
+        if self.rompi is not None:
+            why = self.rompi(path, payload)
+            if why:
+                return 0, {}, b"", why
+        if nome in self.vecchi and path == "/v1/sync/bytes/offset":
+            return 404, {}, b'{"detail": "Not Found"}', ""
+        with nodo.attivo():
+            r = self.client.request(method, path, content=data, headers=headers)
+        return r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.content, ""
 
     def _post(self, where, path, context, data, headers, timeout):
         nome = where.split("//", 1)[1].split(".", 1)[0]

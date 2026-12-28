@@ -15,6 +15,19 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **I file grandi nella sincronizzazione** (28 dic 2026, MICRO). Il mittente non tiene più un
+  file intero in memoria: chiede al pari `POST /v1/sync/bytes/offset` («dove sei arrivato con
+  questo digest?») e manda il resto con `PATCH /v1/sync/bytes`, pezzi da 64 MiB letti dalla casa
+  dei byte a fette da 4 MiB (misurato: 7 GB, RSS del mittente fra 103 e 112 MB). Se la linea
+  cade, il ricevente tiene i byte arrivati e il giro dopo riparte dall'offset; lo sha256 si
+  controlla sul file intero alla fine (422 e scarto se non torna), come gli upload della stanza.
+  Il mezzo file resta 7 giorni dall'ultimo byte (`EM_SYNC_PARTIAL_DAYS`) e lo pulisce il
+  ricevente alle sue porte. Il tempo concesso è il silenzio della linea (`EM_SYNC_SILENCE`,
+  120 s), non la durata. Il resoconto del giro ha `large` (per i file da 64 MiB in su:
+  `arrived`, `resumed_from`, `done`). Un pari di prima riceve il file intero a flusso dalla
+  porta di sempre, senza ripresa, e il resoconto lo dice (`old_peer`). Nuovo
+  `dev-stack/misura_file_grande.py`. In `docs/REST-API.md`.
+
 - **Le quattro risposte sui nomi** (28 dic 2026, E.D.). Chi entra con ORCID lascia il suo nome
   nel registro delle persone (non nel grafo): un iD che il registro non conosce vi entra come
   `user` col nome di ORCID e `verification: orcid`; il nome scritto da chi amministra il nodo

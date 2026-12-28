@@ -8464,6 +8464,194 @@ async def sync_bytes(request: Request) -> Dict[str, Any]:
     return {"ref": info["ref"], "stored": True, "size": got}
 
 
+# ── the big files: a piece at a time, and resumed inside the file (28 Dec 2026) ─
+#
+# MICRO «i file grandi nella sincronizzazione». The door above takes a file in
+# ONE request, and a line that drops at 6 GB of 6.58 starts again from zero.
+# These two imitate the resumable uploads of a room (`…/uploads/{id}`), with
+# the digest in place of a minted id and the signature in place of a token:
+#
+#   POST  /v1/sync/bytes/offset   {ref, size, room}      → {held, offset}
+#   PATCH /v1/sync/bytes          envelope {…, offset}    <the bytes from offset>
+#         offset ≠ the server's → 409 with the server's offset (body and
+#         `Upload-Offset`); past the size → 413; the piece that completes the
+#         file → sha256 checked (422 and the half file DISCARDED if it is not
+#         the digest), stored, home recorded: `stored: true, complete: true`.
+#
+# A node older than this answers 404 to the question and 405 to the piece: the
+# sender says so in a sentence and never writes anything through a door that
+# does not know offsets. The half file lives beside the upload sessions
+# (`uploads.SYNC_PARTIALS`); how long it is kept and who cleans it: there.
+
+
+async def _until_silence(chunks: Any, seconds: float):
+    """The body of a piece, chunk by chunk — and `asyncio.TimeoutError` when no
+    chunk comes for `seconds`. A line that drops in a field does not always
+    close the connection: without this, the piece would hold its half file
+    (`claim`) until TCP noticed, which can be hours, and every sender coming
+    back would be told «being written»."""
+    it = chunks.__aiter__()
+    while True:
+        try:
+            chunk = await asyncio.wait_for(it.__anext__(), seconds)
+        except StopAsyncIteration:
+            return
+        yield chunk
+
+
+def _bytes_payload(payload: Dict[str, Any]) -> Tuple[str, str, int, str]:
+    from . import uploads
+    ref = str(payload.get("ref") or "")
+    if not asset_ref_valid(ref) or uploads.normalise_sha256(ref) is None:
+        raise HTTPException(status_code=400, detail=f"not a sha256 asset reference: {ref!r}")
+    room_id = _one_segment(payload.get("room"))
+    try:
+        size = int(payload.get("size"))
+    except (TypeError, ValueError):
+        size = -1
+    if size < 0:
+        raise HTTPException(status_code=400, detail="the envelope names the file's size in bytes")
+    media_type = str(payload.get("media_type") or "application/octet-stream")
+    return ref, room_id, size, media_type
+
+
+@v1_public.post("/sync/bytes/offset", summary="How much of one asset a trusted node has already delivered",
+                tags=["node"],
+                responses={403: {"description": "not signed by a node on the trust list"}})
+async def sync_bytes_offset(body: Dict[str, Any]) -> Dict[str, Any]:
+    """«Dove sei arrivato con questo file?» — la domanda prima di ogni invio a pezzi.
+
+    `held: true` se il file è già qui (niente da mandare); altrimenti `offset`,
+    i byte che di questo digest sono arrivati e restano su disco: chi manda
+    riparte da lì. Un mezzo file dichiarato con un'altra dimensione si scarta
+    (offset 0). La domanda pulisce i mezzi file più vecchi di `keeps_days`.
+    """
+    from . import uploads
+    good, why, payload = transfer_module.opened(body, delivery_module.BYTES_AT)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
+    ref, _room, size, _media = _bytes_payload(payload)
+    hex_digest = uploads.normalise_sha256(ref)
+    partials = uploads.SYNC_PARTIALS
+    partials.sweep()
+    days = uploads.sync_partial_days()
+    if ASSET_STORE.head(ref) is not None:
+        partials.drop(hex_digest)
+        return {"ref": ref, "held": True, "offset": size, "size": size, "keeps_days": days}
+    return {"ref": ref, "held": False, "offset": partials.offset(hex_digest, size),
+            "size": size, "keeps_days": days}
+
+
+@v1_public.patch("/sync/bytes", summary="A trusted node delivers the next piece of one asset",
+                 tags=["node"],
+                 responses={403: {"description": "not signed by a node on the trust list"},
+                            409: {"description": "not where this node is: resume from `offset`"},
+                            413: {"description": "the piece goes past the declared size"},
+                            422: {"description": "the whole file is not the digest: discarded"}})
+async def sync_bytes_piece(request: Request):
+    """Un pezzo dei byte di un file, a partire da `offset` — la porta degli
+    upload riprendibili della stanza, per un pari.
+
+    La busta firmata (in `X-EM-Envelope`) nomina digest, dimensione, stanza e
+    `offset`; `Upload-Offset`, se c'è, deve dire lo stesso. Un pezzo che non
+    parte da dove questo nodo è arrivato: **409** con l'offset vero. Un pezzo
+    che va oltre la dimensione: **413**, e niente oltre la dimensione tocca il
+    disco. Se la linea cade a metà del pezzo, i byte arrivati restano: la
+    prossima domanda li conta. Il pezzo che completa il file: lo sha256 si
+    controlla sul file intero (**422** e il mezzo file si scarta se non è il
+    digest — finirlo finirebbe la cosa sbagliata), poi si conserva e si annota
+    la casa, come la porta intera.
+    """
+    from starlette.concurrency import run_in_threadpool
+    from starlette.requests import ClientDisconnect
+
+    from . import uploads
+    envelope = _envelope_from_header(request)
+    good, why, payload = transfer_module.opened(envelope, delivery_module.BYTES_PIECE)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
+    ref, room_id, size, media_type = _bytes_payload(payload)
+    try:
+        claimed = int(payload.get("offset"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="the envelope names the piece's `offset`") from None
+    said = request.headers.get("upload-offset")
+    if said is not None and str(said).strip() != str(claimed):
+        raise HTTPException(status_code=400, detail=(
+            f"Upload-Offset says {said} and the signed envelope says {claimed}: they must agree"))
+    hex_digest = uploads.normalise_sha256(ref)
+    partials = uploads.SYNC_PARTIALS
+    sender = str(payload.get("from") or "")
+    if ASSET_STORE.head(ref) is not None:
+        partials.drop(hex_digest)
+        _record_home(ref, room_id, None)
+        _arrived(ref)
+        return {"ref": ref, "stored": False, "already": True, "offset": size, "size": size}
+    if not partials.claim(hex_digest):
+        here = partials.offset(hex_digest, size)
+        return JSONResponse(status_code=409, headers={"Upload-Offset": str(here)}, content={
+            "detail": f"another piece of {ref} is being written right now (it gives up after "
+                      f"{peers_module.silence_seconds()} s of silence)",
+            "offset": here, "busy": True})
+    try:
+        partials.sweep()
+        offset = partials.offset(hex_digest, size)
+        if claimed != offset:
+            return JSONResponse(status_code=409, headers={"Upload-Offset": str(offset)}, content={
+                "detail": f"this node has {offset} bytes of {ref}, not {claimed}: resume from {offset}",
+                "offset": offset})
+        if offset == 0:
+            partials.open(hex_digest, size=size, media_type=media_type, room_id=room_id,
+                          sender=sender)
+        part = partials.part(hex_digest)
+        # a piece that starts at 0 and ends the file carries its own hash: the
+        # file need not be read again
+        hasher = hashlib.sha256() if offset == 0 else None
+        try:
+            _written, over = await uploads.receive_stream(
+                _until_silence(request.stream(), peers_module.silence_seconds()), part,
+                append=True, hasher=hasher, limit=size - offset)
+        except ClientDisconnect:
+            raise HTTPException(status_code=400, detail="the sender went away mid-piece") from None
+        except asyncio.TimeoutError:
+            # a line that dropped without a word: what arrived is on disk, and
+            # the half file is free again for the sender that comes back
+            raise HTTPException(status_code=408, detail=(
+                f"no byte for {peers_module.silence_seconds()} s: the piece stopped; ask the "
+                "offset and go on")) from None
+        offset = partials.offset(hex_digest, size)
+        headers = {"Upload-Offset": str(offset), "Upload-Length": str(size)}
+        if over:
+            return JSONResponse(status_code=413, headers=headers, content={
+                "detail": f"the piece goes past the declared size ({size} bytes): this node "
+                          f"kept the first {offset}", "offset": offset})
+        if offset < size:
+            return JSONResponse(headers=headers, content={
+                "ref": ref, "stored": False, "complete": False, "offset": offset, "size": size})
+
+        # ── the last byte: verify, store, remember the room ─────────────────
+        if hasher is not None:
+            digest = hasher.hexdigest()
+        else:
+            digest = await run_in_threadpool(uploads.sha256_of_file, part)
+        if digest != hex_digest:
+            partials.drop(hex_digest)
+            raise HTTPException(status_code=422, detail=(
+                f"the {size} bytes received are sha256:{digest}, and the envelope names {ref} "
+                "— the half file was discarded; send it again from 0"))
+        await _store_file(part, digest, size, media_type)
+        partials.drop(hex_digest)
+    finally:
+        partials.release(hex_digest)
+    _record_home(ref, room_id, None)
+    _arrived(ref)
+    _sync_log.info("bytes from %s: %s (%d) for %s, in pieces", sender, ref, size, room_id)
+    return JSONResponse(headers=headers, content={
+        "ref": ref, "stored": True, "complete": True, "offset": size, "size": size})
+
+
 @v1_public.post("/sync/corpus", summary="A trusted node delivers the corpus section of its assets",
                 tags=["node"],
                 responses={403: {"description": "not signed by a node on the trust list"}})
@@ -8714,6 +8902,15 @@ class _LocalSource:
 
     def read(self, ref: str) -> Optional[bytes]:
         return ASSET_STORE.get(ref)
+
+    def read_range(self, ref: str, start: int, length: int) -> Optional[bytes]:
+        """A slice of the bytes, for the delivery in pieces (28 Dec 2026): the
+        whole file never enters this process, whatever its size."""
+        reader = getattr(ASSET_STORE, "read_range", None)
+        if reader is None:
+            data = ASSET_STORE.get(ref)
+            return None if data is None else data[start:start + length]
+        return reader(ref, start, length)
 
     def corpus_slice(self, refs: List[str]) -> Dict[str, Any]:
         from .corpus import slice_for

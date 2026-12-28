@@ -133,6 +133,26 @@ class Rete:
         self.rompi = None          # funzione (path, payload) -> perché, o None
         monkeypatch.setattr(peers, "_post", self._post)
         monkeypatch.setattr(peers, "_post_raw", self._post_raw)
+        monkeypatch.setattr(peers, "_stream_request", self._stream)
+
+    def _stream(self, where, path, context, method, headers, chunks, length, *,
+                silence, answer_wait):
+        """La strada dei file a pezzi (28 dic 2026): la domanda dell'offset e i
+        pezzi, sullo stesso filo."""
+        data = b"".join(chunks)
+        nome = where.split("//", 1)[1].split(".", 1)[0]
+        if path == "/v1/sync/bytes":
+            payload = json.loads(base64.b64decode(headers[delivery.ENVELOPE_HEADER]))
+        else:
+            payload = json.loads(data)
+        self.chiamate.append((nome, path, payload.get("step")))
+        if self.rompi is not None:
+            why = self.rompi(path, payload)
+            if why:
+                return 0, {}, b"", why
+        with self.nodi[nome].attivo():
+            r = self.client.request(method, path, content=data, headers=headers)
+        return r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.content, ""
 
     def _chiama(self, where, path, data, headers):
         nome = where.split("//", 1)[1].split(".", 1)[0]

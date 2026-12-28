@@ -175,6 +175,18 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import reconcile
 
+#: I file grandi (28 dic 2026): la domanda «dove sei arrivato con questo
+#: digest?» e il pezzo che riparte da lì. Parole nuove e non `BYTES` con un
+#: campo in più: un pari vecchio deve rifiutarle con una frase, non accettare
+#: un pezzo come se fosse il file intero.
+BYTES_AT = "stratigraph-sync-bytes-offset"
+BYTES_PIECE = "stratigraph-sync-bytes-piece"
+
+#: Da quanti byte un file è «grande» nel resoconto (`report["large"]`): quelli
+#: che viaggiano in più di un pezzo, e di cui il pannello deve poter dire
+#: quanto è arrivato e da dove è ripartito.
+LARGE = 64 * 1024 * 1024
+
 #: Le tre parole delle buste. Ognuna apre una porta sola: `transfer.opened`
 #: controlla il formato contro quello che la PORTA si aspetta, mai contro
 #: quello che la busta dice di essere.
@@ -557,7 +569,7 @@ def _push(source: Any, transport: Any, *, room_id: str, mode: str,
         "room_id": room_id, "mode": mode, "peer_reached": False, "why": "",
         "plan_before": {}, "sent": [], "already_there": [], "failed": [],
         "bytes_sent": 0, "stamps": {}, "corpus": {}, "room": {}, "plan_after": {},
-        "nowhere": [], "in_transit": [], "seconds": {}, "done": False}
+        "nowhere": [], "in_transit": [], "large": [], "seconds": {}, "done": False}
     if source is None:
         # the room is not on this node yet (it comes with the ticket): nothing
         # to send, and that is not a failure of the push
@@ -598,20 +610,8 @@ def _push(source: Any, transport: Any, *, room_id: str, mode: str,
     # là viaggiano come riferimenti con la loro casa di qui.
     todo = [] if mode == "graph" else four["to_send"]
     for ref in sorted(todo, key=lambda r: (sizes.get(r, 0), r)):
-        data = source.read(ref)
-        if data is None:
-            report["failed"].append({"ref": ref, "why": "no longer readable here"})
-            continue
-        answer, why = transport.send_bytes(room_id=room_id, ref=ref, size=len(data),
-                                           media_type=media.get(ref, ""), data=data)
-        if why:
-            report["failed"].append({"ref": ref, "why": why})
-            continue
-        if (answer or {}).get("stored"):
-            report["sent"].append(ref)
-            report["bytes_sent"] += len(data)
-        else:
-            report["already_there"].append(ref)
+        _send_one(source, transport, room_id, ref, sizes.get(ref, 0), media.get(ref, ""),
+                  report, clock)
     report["seconds"]["bytes"] = round(clock() - t1, 3)
     if report["failed"]:
         report["why"] = (f"{len(report['failed'])} file(s) did not reach the peer: the "
@@ -658,6 +658,63 @@ def _push(source: Any, transport: Any, *, room_id: str, mode: str,
     report["room"] = answer or {}
     report["done"] = True
     return _after(report, source, transport, rows, clock, t0)
+
+
+def _send_one(source: Any, transport: Any, room_id: str, ref: str, size: int,
+              media_type: str, report: Dict[str, Any], clock: Callable[[], float]) -> None:
+    """Un file verso il pari, e la sua riga nel resoconto.
+
+    **A flusso, quando fonte e trasporto lo sanno fare** (28 dic 2026): la
+    fonte dà `read_range(ref, start, length)` e il trasporto `send_file(...,
+    reader=…)`, che chiede al pari dove è arrivato e manda il resto a pezzi.
+    Il file intero non è mai in memoria: il tetto del processo è un pezzo di
+    lettura, qualunque sia la dimensione del file. Una fonte o un trasporto di
+    prima (le prove, uno script) passano per `read` + `send_bytes`, come prima.
+
+    I file grandi (`LARGE`) hanno una riga in `report["large"]`: quanto è
+    arrivato, da dove è ripartito (`resumed_from`), se è finito e quanto ci ha
+    messo — anche, e soprattutto, quando non è finito."""
+    reader = getattr(source, "read_range", None)
+    streaming = getattr(transport, "send_file", None)
+    started = clock()
+    if reader is not None and streaming is not None and size > 0:
+        answer, why = streaming(room_id=room_id, ref=ref, size=size, media_type=media_type,
+                                reader=lambda start, length: reader(ref, start, length))
+        answer = answer or {}
+        moved = int(answer.get("bytes_moved") or 0)
+        report["bytes_sent"] += moved
+        line = {"ref": ref, "size": size, "arrived": int(answer.get("arrived") or 0),
+                "resumed_from": answer.get("resumed_from"), "done": not why,
+                "resumable": answer.get("resumable", True),
+                "seconds": round(clock() - started, 3)}
+        if answer.get("note"):
+            line["note"] = answer["note"]
+            report["old_peer"] = answer["note"]
+        if why:
+            line["why"] = why
+            report["failed"].append({"ref": ref, "why": why, "arrived": line["arrived"],
+                                     "size": size, "resumed_from": line["resumed_from"]})
+        elif answer.get("stored"):
+            report["sent"].append(ref)
+        else:
+            report["already_there"].append(ref)
+        if size >= LARGE:
+            report.setdefault("large", []).append(line)
+        return
+    data = source.read(ref)
+    if data is None:
+        report["failed"].append({"ref": ref, "why": "no longer readable here"})
+        return
+    answer, why = transport.send_bytes(room_id=room_id, ref=ref, size=len(data),
+                                       media_type=media_type, data=data)
+    if why:
+        report["failed"].append({"ref": ref, "why": why})
+        return
+    if (answer or {}).get("stored"):
+        report["sent"].append(ref)
+        report["bytes_sent"] += len(data)
+    else:
+        report["already_there"].append(ref)
 
 
 def _after(report: Dict[str, Any], source: Any, transport: Any,

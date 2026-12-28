@@ -295,6 +295,8 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_BULK_BYTES` | `app/trash.py:30` | 5 GiB (*absent only*) |
 | `EM_TRASH_SWEEP` | `app/main.py:156` | `1` (on) |
 | `EM_SYNC_AUTO_LOOP` | `app/main.py:185` | `1` (the driver's automatic round runs, and does nothing until an operator switches it on with `PUT /v1/admin/sync/auto`; `0` = no round at all) |
+| `EM_SYNC_SILENCE` | `app/peers.py` | `120` seconds without a byte, and a delivery in pieces gives the line up for dropped — on both sides: the sender stops the piece, the receiver stops waiting and keeps what arrived (the silence of the line, not the length of the transfer) |
+| `EM_SYNC_PARTIAL_DAYS` | `app/uploads.py` | `7` days after its last byte a half-arrived synchronised file (`sync-<hex>.part` beside the upload sessions) is dropped by the receiver itself, at its sync-bytes doors |
 | `EM_TWINNING_URL` | `app/main.py` (`POST /v1/admin/twinning/ticket`) | empty: the ticket must say `url` — the address a field node answers at, written into its tickets |
 | `EM_TWINNING_CA_FILE` | `app/main.py` (`POST /v1/admin/twinning/ticket`) | empty: no root certificate in the ticket unless the request gives `ca` (a PEM file: this node's own authority, for a field that must verify it) |
 | `EM_SCORTA_LOOP` | `app/main.py:191` | `1` (the store's background round runs; `0` = not even the seed from the image — the tests' setting) |
