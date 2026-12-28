@@ -237,6 +237,11 @@ def main() -> int:
             if report["done"]:
                 break
         out["rounds"] = rounds
+        # the kernel's own peak for this process, over its whole life (file
+        # writing and hashing included): what a sample every 0.2 s can miss
+        import resource
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        out["ru_maxrss_mb"] = round(peak / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
         rx.terminate()
     finally:
         shutil.rmtree(root, ignore_errors=True)
