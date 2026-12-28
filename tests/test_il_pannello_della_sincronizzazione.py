@@ -245,11 +245,13 @@ def test_ogni_rotta_che_il_pannello_chiama_esiste():
         assert (verbs[verb], "/v1" + path) in known, f"{verbs[verb]} /v1{path}"
 
 
-def test_il_pannello_e_degli_operatori_e_viene_dopo_i_trasferimenti():
+def test_il_pannello_e_degli_operatori_e_prende_il_posto_dei_trasferimenti():
     assert 'register({ id: "sincronizzazione"' in MODULE
-    assert "everyone" not in MODULE, "operators only, like transfers"
+    assert "everyone" not in MODULE, "operators only, like transfers were"
     boot = (ADMIN / "boot.js").read_text(encoding="utf-8")
-    assert boot.index('"./modules/transfers.js"') < boot.index('"./modules/sincronizzazione.js"')
+    # 28 Dec 2026: «Trasferimenti» is no longer a panel; this one answers its address
+    assert '"./modules/transfers.js"' not in boot
+    assert 'aliases: ["transfers"]' in MODULE
 
 
 def test_lo_stato_si_legge_dal_piano_e_non_si_scrive_da_nessuna_parte():

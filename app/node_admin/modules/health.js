@@ -353,7 +353,8 @@ function factsRow(check) {
       return `<b>counted the first ${escapeHtml(facts.count_cap)} objects only</b>`;
     }
     if (key === "truncated" || key === "count_cap") return "";
-    return `${escapeHtml(key)}: <b>${escapeHtml(String(value))}</b>`;
+    // `speaks` and `capabilities` are objects: in words, not «[object Object]»
+    return `${escapeHtml(key)}: <b>${escapeHtml(versionText(value))}</b>`;
   }).filter(Boolean).join(" · ");
   row.appendChild(cell);
   return row;
@@ -375,12 +376,30 @@ function human(bytes) {
  *  here is not the drift check: that one compares this node's numbers with what
  *  the consumers speak, and it needs the consumers. This is the half that is
  *  already knowable. */
+/** A value of the versions table, said in words. `speaks` and `capabilities`
+ *  are OBJECTS, and printed as they were they read «[object Object]» (the CNR
+ *  node, 28 Dec 2026): an object becomes «key value» pairs, a yes/no becomes
+ *  the list of what it can do and, apart, what it cannot. */
+export function versionText(value) {
+  if (value == null || value === "") return "—";
+  if (Array.isArray(value)) return value.map(versionText).join(", ") || "—";
+  if (typeof value !== "object") return String(value);
+  const entries = Object.entries(value);
+  if (!entries.length) return "—";
+  if (entries.every(([, v]) => typeof v === "boolean")) {
+    const yes = entries.filter(([, v]) => v).map(([k]) => k.replace(/_/g, " "));
+    const no = entries.filter(([, v]) => !v).map(([k]) => k.replace(/_/g, " "));
+    return (yes.join(", ") || "—") + (no.length ? ` · not: ${no.join(", ")}` : "");
+  }
+  return entries.map(([k, v]) => `${k.replace(/_/g, " ")} ${versionText(v)}`).join(" · ");
+}
+
 function versions(versions) {
   const box = document.createElement("section");
   box.className = "card";
   const rows = Object.entries(versions || {})
     .map(([key, value]) => `<tr><td>${escapeHtml(key.replace(/_/g, " "))}</td>
-      <td class="mono">${escapeHtml(value ?? "—")}</td></tr>`).join("");
+      <td class="mono">${escapeHtml(versionText(value))}</td></tr>`).join("");
   box.innerHTML = `<h2>Versions in view</h2>
     <p class="muted">What this node speaks. A future <em>drift</em> panel compares
       these with what its consumers speak (EMStudio, EMtools, the chatbot) —

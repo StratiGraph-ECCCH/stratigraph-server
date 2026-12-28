@@ -41,7 +41,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from . import ambiente
@@ -727,6 +727,30 @@ OFFERED = (
     ("nodeodm", "Photogrammetric engine", "NODEODM_URL", "",
      "turns photographs into 3D models, for the rooms of this node"),
 )
+
+def plain_http_faces(public_base: str, environ: Optional[Dict[str, str]] = None
+                     ) -> List[Tuple[str, str]]:
+    """The faces this node publishes in plain `http://` while the node itself
+    is served in `https://` — `(variable, url)` each (MICRO «un solo posto per
+    fare coppia», 28 Dec 2026).
+
+    Measured on the CNR node on 28 Dec: `offers.emstudio.url` said `http://…`
+    on an `https://` node. The value comes as it is from the deployment
+    (`EM_EMSTUDIO_WEB_URL`), so the code does not invent it — but it can notice:
+    a link in plain http from an https page is a link that breaks, or that a
+    browser refuses, and the person installing finds out from a dead button.
+    Read by `preflight.py` (a refusal, like a public base that is not https) and
+    by `node_kind.checks` (a line in the console)."""
+    env = environ if environ is not None else os.environ
+    if not str(public_base or "").startswith("https://"):
+        return []
+    out: List[Tuple[str, str]] = []
+    for _name, _label, _internal, public_var, _what in OFFERED:
+        url = (env.get(public_var) or "").strip() if public_var else ""
+        if url.lower().startswith("http://"):
+            out.append((public_var, url))
+    return out
+
 
 def engine_check(env: Dict[str, str]) -> Check:
     """The engine's state, decided ONCE and read by both faces.

@@ -219,7 +219,7 @@ function drawNav() {
     const button = document.createElement("button");
     button.className = "nav-item" + (active === module ? " on" : "");
     button.textContent = titleOf(module);
-    button.addEventListener("click", () => show(module));
+    button.addEventListener("click", () => { writeAddress(module); void show(module); });
     nav.appendChild(button);
   }  // SU QUESTO NODO: le altre facce, dalla descrizione pubblica del nodo, e la
   // guida. Al posto della vecchia barra in alto (31 ott 2026, la casa unica).
@@ -276,12 +276,30 @@ export async function fieldPasswords() {
   return (await nodeFacts())?.field_passwords !== false;
 }
 
-export async function show(module) {
+//: L'INDIRIZZO DI UN PANNELLO (28 dic 2026, «un solo posto per fare coppia»).
+//: Un clic nel menu scrive `#<id>` nell'indirizzo, e un indirizzo `#<id>`
+//: riapre quel pannello all'ingresso. Un modulo che ha preso il posto di un
+//: altro lo dichiara (`aliases: ["<vecchio id>"]`): chi arriva al vecchio
+//: indirizzo finisce sulla pagina nuova, che sa da dove viene (`arrived`), e
+//: non in un vicolo cieco. `#room=…` resta della casa e qui non si tocca.
+function asked() {
+  const id = decodeURIComponent((window.location.hash || "").replace(/^#/, ""));
+  if (!/^[a-z][a-z0-9-]*$/i.test(id)) return null;
+  const module = visible().find((m) => m.id === id || (m.aliases || []).includes(id));
+  return module ? { module, alias: module.id === id ? "" : id } : null;
+}
+
+function writeAddress(module) {
+  try { history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${module.id}`); }
+  catch { /* an address that cannot be written is not a reason to stop */ }
+}
+
+export async function show(module, arrived = {}) {
   active = module;
   drawNav();
   panel.innerHTML = `<p class="muted">${escapeHtml(t("console.loadingModule", { what: titleOf(module) }))}</p>`;
   try {
-    await module.render(panel, api);
+    await module.render(panel, api, arrived);
   } catch (error) {
     panel.innerHTML = "";
     if (error.lapsed) sessionLapsed();       // il pulsante, non la frase nuda
@@ -478,6 +496,12 @@ async function enter(me) {
     return;
   }
   drawNav();
+  const there = asked();
+  if (there) {
+    writeAddress(there.module);
+    await show(there.module, { alias: there.alias });
+    return;
+  }
   if (visible().length) await show(visible()[0]);
 }
 

@@ -22,12 +22,29 @@
  *   5 · the people of the pair — verified, not verified, reconciled.
  *
  * It only calls routes that exist (`app/main.py`): it lights them, it does not
- * rewrite them. The people package travels inside the ticket; by hand it stays
- * in «Trasferimenti».
+ * rewrite them.
+ *
+ * ONE PLACE TO PAIR (MICRO «un solo posto per fare coppia», E.D., 28 Dec 2026).
+ * E.D., in front of the CNR node: «it is not clear how a node is added». Three
+ * changes, and the reasons:
+ *
+ *   · «Trasferimenti» left the menu. Its gestures — the key, the trust list, the
+ *     package of the people — are here under «the gestures by hand», and the old
+ *     address (`#transfers`) lands on this page with those gestures open;
+ *   · the page speaks FROM the node you are on (`EM_NODE_KIND`, read from
+ *     `/v1/node`): on an institutional node «Add a field node», on a field node
+ *     «Connect this node to the centre». The gesture that belongs to the other
+ *     node is explained in words and not offered as a button. A node that does
+ *     not declare its kind sees what it saw before (both sides, one folded);
+ *   · before the first descent, an estimate: how many files and GB (the rooms'
+ *     inventory, the plan), how much room there is on the other side (the
+ *     knock: the peer measures its own disk), how long at the speed MEASURED with
+ *     that peer. What is not known is said, never made up.
  */
 import { api, escapeHtml, nodeFacts, register } from "../console.js";
 import { bytes, button, head, tag, toast } from "../kit.js";
 import { t } from "../i18n.js";
+import { peoplePackage, trustList } from "../people_package.js";
 
 const day = (iso) => (iso ? String(iso).slice(0, 16).replace("T", " ") : "—");
 const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
@@ -129,9 +146,11 @@ async function knock(name, out) {
 }
 
 function twinSection(root, ctx) {
-  const { me, trusted, peers, twin, active, institutional } = ctx;
+  const { me, trusted, peers, twin, active, institutional, side } = ctx;
   const sec = document.createElement("section");
-  sec.innerHTML = `<h2>${escapeHtml(t("sync.twin.title"))}</h2><p class="k-faint">${escapeHtml(t("sync.twin.lead"))}</p>`;
+  const say = (key) => t(side ? `${key}.${side}` : key);
+  sec.innerHTML = `<h2>${escapeHtml(say("sync.twin.title"))}</h2><p class="k-faint">${escapeHtml(say("sync.twin.lead"))}</p>
+    ${side ? `<p class="k-note">${escapeHtml(t("sync.net"))}</p>` : ""}`;
 
   // ── the pairs, each with its state and the knock ──
   const list = pairs(trusted, peers, twin);
@@ -151,13 +170,21 @@ function twinSection(root, ctx) {
     table.querySelector(`[data-knock="${i}"]`).appendChild(button(t("sync.knock"), () => knock(p.name, out)));
   });
 
-  const issue = issueCard(root, ctx);
-  const accept = acceptCard(root, ctx);
-  // the side this node usually is goes first; both are always there, because
-  // a node can be either side
-  // the other side folded, never hidden: a node can be either side
+  // THE PAGE SPEAKS FROM THE NODE YOU ARE ON (28 Dec 2026): a declared kind
+  // shows its own gesture, and the other node's gesture in words; a node that
+  // does not declare its kind sees both, its likely side first and the other
+  // folded — as before
   const fold = (card, label) => { const d = document.createElement("details"); d.innerHTML = `<summary class="k-faint">${escapeHtml(label)}</summary>`; d.appendChild(card); return d; };
-  if (institutional) { sec.append(issue, fold(accept, t("sync.accept.title"))); } else { sec.append(accept, fold(issue, t("sync.issue.title"))); }
+  if (side === "institutional") {
+    sec.append(issueCard(root, ctx));
+  } else if (side === "field") {
+    sec.append(acceptCard(root, ctx));
+    for (const i of twin.institutional || []) if (!i.ended) sec.append(fieldEstimate(i, ctx));
+  } else {
+    const issue = issueCard(root, ctx);
+    const accept = acceptCard(root, ctx);
+    if (institutional) { sec.append(issue, fold(accept, t("sync.accept.title"))); } else { sec.append(accept, fold(issue, t("sync.issue.title"))); }
+  }
   sec.appendChild(table);
   sec.appendChild(byHand(root, ctx));
   root.appendChild(sec);
@@ -171,20 +198,25 @@ const everybody = (people) => (people && Array.isArray(people.people) ? people.p
   .filter((p) => p.orcid && p.verification !== "corrected").map((p) => p.orcid);
 
 /** The institutional side: issue a ticket, take a receipt back. */
-function issueCard(root, { twin, active, people }) {
+function issueCard(root, ctx) {
+  const { twin, active, people, side } = ctx;
   const card = document.createElement("div");
-  card.innerHTML = `<h3>${escapeHtml(t("sync.issue.title"))}</h3>
+  card.innerHTML = `<h3>${escapeHtml(t(side ? "sync.issue.title.institutional" : "sync.issue.title"))}</h3>
     <p class="k-faint">${escapeHtml(t("sync.issue.why"))}</p>
     <div class="k-form"><input id="k-s-field" placeholder="${escapeHtml(t("sync.issue.field"))}">
       <input id="k-s-url" placeholder="${escapeHtml(t("sync.issue.url"))}" size="34">
       <label>${escapeHtml(t("sync.issue.ends"))} <input id="k-s-ends" type="date"></label></div>
     <div class="k-list" style="margin-top:6px">${active.map((r) => `<label class="k-li"><span><b>${escapeHtml(r.title || r.room_id)}</b><small>${escapeHtml(r.room_id)}</small></span>
       <input type="checkbox" data-room value="${escapeHtml(r.room_id)}"></label>`).join("") || `<div class="k-li"><span class="k-faint">—</span></div>`}</div>
+    <p class="k-note">${escapeHtml(t("sync.issue.whole"))}</p>
+    <div data-estimate></div>
+    <details style="margin-top:6px"><summary class="k-faint">${escapeHtml(t("sync.issue.later"))}</summary>
     <div class="k-form" style="margin-top:6px"><label><input type="checkbox" id="k-s-all" ${people ? "" : "disabled"}> ${escapeHtml(t("sync.issue.all"))}</label></div>
     <p class="k-faint" data-allsum>${escapeHtml(t("sync.issue.roomsPeople"))}</p>
-    <div class="k-form" style="margin-top:6px"><label><input type="checkbox" id="k-s-auto"> ${escapeHtml(t("sync.issue.auto"))}</label>
+    <div class="k-form" style="margin-top:6px"><label><input type="checkbox" id="k-s-auto" ${side ? "checked" : ""}> ${escapeHtml(t("sync.issue.auto"))}</label>
       <label>${escapeHtml(t("sync.policy.every"))} <input id="k-s-every" type="number" min="30" value="300" style="width:6em"></label></div>
-    <div data-slot></div><div data-out></div>
+    </details>
+    <div data-slot style="margin-top:8px"></div><div data-out></div>
     <h3 style="margin-top:14px">${escapeHtml(t("sync.fields.title"))}</h3>
     <div class="k-list">${(twin.fields || []).map((f) => `<div class="k-li"><div><b>${escapeHtml(f.field)}</b> ${tag(t(`sync.state.${f.state}`) || f.state, f.state === "seen" ? "ok" : f.state === "expected" ? "warn" : "och")}
       <small>${escapeHtml(t("sync.fields.row", { rooms: (f.rooms || []).join(", "), expires: day(f.expires_at), ends: f.campaign_ends || "—", signs: f.signs_as || "—" }))}</small>
@@ -193,6 +225,17 @@ function issueCard(root, { twin, active, people }) {
     <div data-receipt></div>`;
   const all = card.querySelector("#k-s-all");
   const sum = card.querySelector("[data-allsum]");
+  // the estimate, redrawn when the rooms or the field's name change
+  const estimate = card.querySelector("[data-estimate]");
+  let asked = 0;
+  const again = async () => {
+    const mine = ++asked;
+    const rooms = [...card.querySelectorAll("[data-room]:checked")].map((c) => c.value);
+    const html = await institutionalEstimate(rooms, card.querySelector("#k-s-field").value.trim(), ctx);
+    if (mine === asked) estimate.innerHTML = html;
+  };
+  card.querySelectorAll("[data-room]").forEach((c) => c.addEventListener("change", again));
+  card.querySelector("#k-s-field").addEventListener("change", again);
   // the count BEFORE issuing: whoever issues sees what they are handing over
   all.addEventListener("change", () => {
     sum.textContent = all.checked ? t("sync.issue.allCount", { people: everybody(people).length }) : t("sync.issue.roomsPeople");
@@ -268,17 +311,21 @@ function acceptCard(root, { me }) {
   return card;
 }
 
-/** The four gestures of before, for whoever repairs: trust, address, knock —
- *  and the people package, which by hand lives in «Trasferimenti». */
-function byHand(root, { me, trusted }) {
+/** The gestures of before, for whoever repairs: the key, trust, address, knock —
+ *  and the people package, which until 28 Dec 2026 lived in «Trasferimenti»
+ *  and is here now, together with the trust list (`people_package.js`). */
+function byHand(root, { me, trusted, rooms, again, open }) {
   const box = document.createElement("details");
+  box.id = "k-by-hand";
   box.style.marginTop = "14px";
+  if (open) box.open = true;
   const names = Object.keys(trusted || {});
   box.innerHTML = `<summary><b>${escapeHtml(t("sync.hand.title"))}</b> <span class="k-faint">${escapeHtml(t("sync.hand.why"))}</span></summary>
     <h4>1 · ${escapeHtml(t("sync.hand.self"))}</h4>
     <div class="k-card"><span class="k-k">${escapeHtml(me.node)}</span>${big(spoken(me.fingerprint))}
       <span class="k-mono k-faint" style="overflow-wrap:anywhere">${escapeHtml(me.public_key)}</span><div data-copy></div></div>
     <h4>2 · ${escapeHtml(t("sync.hand.trust"))}</h4>
+    <div data-trusted></div>
     <div class="k-form"><input id="k-h-name" placeholder="${escapeHtml(t("sync.hand.name"))}"><input id="k-h-key" size="50" placeholder="${escapeHtml(t("sync.hand.key"))}"><span data-trust></span></div>
     <div data-trust-out></div>
     <h4>3 · ${escapeHtml(t("sync.hand.address"))}</h4>
@@ -288,7 +335,10 @@ function byHand(root, { me, trusted }) {
     <div data-address></div>
     <h4>4 · ${escapeHtml(t("sync.hand.knock"))}</h4>
     <div data-knock></div><div data-knock-out></div>
-    <h4>5 · ${escapeHtml(t("sync.hand.people"))}</h4><p class="k-faint">${escapeHtml(t("sync.hand.people.why"))}</p>`;
+    <h4>5 · ${escapeHtml(t("sync.hand.people"))}</h4><p class="k-faint">${escapeHtml(t("sync.hand.people.why"))}</p>
+    <div data-package></div>`;
+  box.querySelector("[data-trusted]").appendChild(trustList(trusted, again));
+  box.querySelector("[data-package]").appendChild(peoplePackage(me, rooms, again));
   box.querySelector("[data-copy]").appendChild(button(t("transfers.self.copy"), async () => {
     try { await navigator.clipboard.writeText(me.public_key); toast(t("transfers.self.copied")); }
     catch { toast(t("transfers.self.copyByHand"), "bad"); }
@@ -321,6 +371,140 @@ function byHand(root, { me, trusted }) {
     if (name) knock(name, box.querySelector("[data-knock-out]"));
   }));
   return box;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1b · THE ESTIMATE BEFORE LEAVING (E.D., 28 Dec 2026)
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// How many files, how many GB, how much room on the other side, how long at
+// the speed MEASURED with that node. Each of the four is said when known and
+// said NOT known, with the reason, when it is not: a number the page does not
+// have is never shown as one it has.
+
+/** About how long, in words: an estimate, rounded so it does not look exact. */
+export function about(seconds) {
+  const s = Math.max(0, Number(seconds) || 0);
+  if (s < 60) return t("sync.time.underMinute");
+  const minutes = Math.ceil(s / 60);
+  if (minutes < 10) return t("sync.time.minutes", { n: minutes });
+  if (minutes < 60) return t("sync.time.minutes", { n: Math.ceil(minutes / 5) * 5 });
+  const tenths = Math.round(minutes / 10) * 10;
+  const h = Math.floor(tenths / 60), m = tenths % 60;
+  return m ? t("sync.time.hoursMinutes", { h, m }) : t("sync.time.hours", { h });
+}
+
+/** One line of the estimate: the room left at a node, and whether it is enough. */
+function spaceLine(space, node, need) {
+  if (!space) return t("sync.est.spaceUnknown", { node, why: t("sync.est.notReached") });
+  if (!space.known) return t("sync.est.spaceUnknown", { node, why: space.why || "—" });
+  const line = t("sync.est.space", { node, free: bytes(space.free), total: bytes(space.total) });
+  if (need == null) return line;
+  return `${line} ${need <= space.free ? t("sync.est.enough") : t("sync.est.short", { missing: bytes(need - space.free) })}`;
+}
+
+/** The time line: at the speed measured with that peer, or «not known yet». */
+function timeLine(need, speed, peer) {
+  if (need == null) return t("sync.est.timeNoFiles");
+  if (!speed || !speed.bytes_per_second) return t(peer ? "sync.est.timeUnknown" : "sync.est.timeNoPeer", { peer });
+  return t("sync.est.time", { about: about(need / speed.bytes_per_second), peer,
+    at: day(speed.at), speed: bytes(speed.bytes_per_second), moved: bytes(speed.bytes) });
+}
+
+function estimateCard(lines, extra = "") {
+  return `<div class="k-card" data-estimate-card><span class="k-k">${escapeHtml(t("sync.est.title"))}</span>
+    ${lines.filter(Boolean).map((l) => `<span>${escapeHtml(l)}</span>`).join("")}${extra}</div>`;
+}
+
+const knockQuietly = (name) => api.post(`/admin/peers/${encodeURIComponent(name)}/knock`, {}).catch((e) => ({ reached: false, why: e.message }));
+
+/** On the institutional node, while the ticket is being prepared: the chosen
+ *  rooms counted from their inventory (everything goes, the field has nothing
+ *  yet); the field's room is known only when the field has an address here and
+ *  answers a knock — otherwise its own page says it before the first descent. */
+async function institutionalEstimate(roomIds, field, { peers }) {
+  if (!roomIds.length) return `<p class="k-faint">${escapeHtml(t("sync.est.pickRooms"))}</p>`;
+  const counted = await Promise.all(roomIds.map((id) => api.get(`/rooms/${encodeURIComponent(id)}/inventory`)
+    .then((inv) => ({ id, files: Number(inv.here) || 0, size: Number(inv.bytes_here) || 0, absent: Number(inv.absent) || 0 }))
+    .catch((e) => ({ id, why: e.message }))));
+  const ok = counted.filter((c) => !c.why);
+  const files = ok.reduce((a, c) => a + c.files, 0);
+  const size = ok.reduce((a, c) => a + c.size, 0);
+  const lines = [t("sync.est.files", { n: files, size: bytes(size) })];
+  for (const c of counted.filter((x) => x.why)) lines.push(t("sync.est.notCounted", { room: c.id, why: c.why }));
+  const absent = ok.reduce((a, c) => a + c.absent, 0);
+  if (absent) lines.push(t("sync.est.absent", { n: absent }));
+  const known = field && (peers || []).find((p) => p.name === field && p.address);
+  if (known) {
+    const k = await knockQuietly(field);
+    lines.push(k.reached ? spaceLine(k.space, field, size) : t("sync.est.spaceUnknown", { node: field, why: k.why || t("sync.est.notReached") }));
+    lines.push(timeLine(size, k.speed, field));
+  } else {
+    lines.push(t("sync.est.spaceField"));
+    lines.push(t("sync.est.timeField"));
+  }
+  lines.push(t("sync.est.alone"));
+  return estimateCard(lines);
+}
+
+/** On the field node, once a ticket is imported: what the centre keeps for this
+ *  node (asked now), the room here and there (the knock), the time at the
+ *  measured speed — and the round, by hand, for whoever does not want to wait
+ *  for the automatic one. */
+function fieldEstimate(ticket, ctx) {
+  const peer = ticket.peer;
+  const card = document.createElement("div");
+  card.style.marginTop = "10px";
+  card.innerHTML = `<h3>${escapeHtml(t("sync.est.fieldTitle", { peer }))}</h3><div data-est><p class="k-faint">${escapeHtml(t("sync.est.asking", { peer }))}</p></div><div data-go></div><div data-went></div>`;
+  (async () => {
+    const [waiting, k] = await Promise.all([
+      api.get(`/admin/twinning/peers/${encodeURIComponent(peer)}/waiting`).catch((e) => ({ rooms_waiting: [], why: e.message })),
+      knockQuietly(peer),
+    ]);
+    const rooms = waiting.rooms_waiting || [];
+    const reached = rooms.filter((r) => r.reached);
+    // the centre has not taken this node's receipt yet: until it does, it
+    // answers nobody by this name — said as the step that is missing, not as
+    // the 403 it is (measured in the lab run of 28 Dec 2026)
+    const noReceipt = /not on this node's trust list/.test([waiting.why, k.why, ...rooms.map((r) => r.why)].join(" "));
+    if (noReceipt) {
+      card.querySelector("[data-est]").innerHTML = estimateCard([t("sync.est.noReceipt", { peer }),
+        spaceLine(k.space_here, ctx.me.node, null), t("sync.est.timeNoFiles")]);
+      return;
+    }
+    const files = reached.reduce((a, r) => a + (Number(r.to_take) || 0), 0);
+    const size = reached.reduce((a, r) => a + (Number(r.bytes_to_take) || 0), 0);
+    const lines = [];
+    if (waiting.why) lines.push(t("sync.est.filesUnknown", { why: waiting.why }));
+    else if (!reached.length && rooms.length) lines.push(t("sync.est.filesUnknown", { why: rooms[0].why || "—" }));
+    else lines.push(t("sync.est.filesDown", { n: files, size: bytes(size), rooms: reached.length }));
+    for (const r of rooms.filter((x) => !x.reached)) if (reached.length) lines.push(t("sync.est.notCounted", { room: r.room, why: r.why || "—" }));
+    const withheld = reached.reduce((a, r) => a + n(r.withheld), 0);
+    if (withheld) lines.push(t("sync.est.withheld", { n: withheld }));
+    const need = waiting.why || !reached.length ? null : size;
+    lines.push(spaceLine(k.space_here, ctx.me.node, need));
+    lines.push(k.reached ? spaceLine(k.space, peer, null) + " " + t("sync.est.thereWhy") : t("sync.est.spaceUnknown", { node: peer, why: k.why || t("sync.est.notReached") }));
+    lines.push(timeLine(need, k.speed, peer));
+    lines.push(t("sync.est.alone"));
+    card.querySelector("[data-est]").innerHTML = estimateCard(lines);
+    card.querySelector("[data-go]").appendChild(button(t("sync.est.go"), async (e) => {
+      e.target.disabled = true;
+      const went = card.querySelector("[data-went]");
+      went.innerHTML = `<p class="k-faint">${escapeHtml(t("sync.est.going"))}</p>`;
+      try {
+        const r = await api.post(`/admin/twinning/peers/${encodeURIComponent(peer)}/round`, {});
+        const reports = r.rooms || [];
+        const taken = reports.reduce((a, x) => a + n(x.pull && x.pull.taken), 0);
+        const took = reports.reduce((a, x) => a + (Number(x.pull && x.pull.bytes_taken) || 0), 0);
+        const sent = reports.reduce((a, x) => a + n(x.sent), 0);
+        const bad = reports.filter((x) => (x.pull && !x.pull.done) || x.done === false);
+        went.innerHTML = `<p class="k-note">${bad.length ? "" : tag(t("sync.send.done"), "ok") + " "}${escapeHtml(t("sync.est.went", { taken, size: bytes(took), sent }))}</p>
+          ${bad.map((x) => whyHtml(`${x.room_id}: ${(x.pull && x.pull.why) || x.why || ""}`)).join("")}`;
+      } catch (error) { went.innerHTML = whyHtml(error.message); }
+      e.target.disabled = false;
+    }, "pri"));
+  })();
+  return card;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -629,7 +813,7 @@ function peopleSection(root, { people, peers, twin, institutional }) {
 
 // ═════════════════════════════════════════════════════════════════════════════
 
-async function render(root) {
+async function render(root, _api, arrived = {}) {
   const [facts, me, trusted, peers, twin, auto, rooms, last, people] = await Promise.all([
     nodeFacts(), api.get("/admin/node-key"), api.get("/admin/trusted-nodes"), api.get("/admin/peers"),
     api.get("/admin/twinning").catch(() => ({ fields: [], institutional: [] })),
@@ -637,16 +821,32 @@ async function render(root) {
     api.get("/admin/sync/last").catch(() => ({ rooms: [], since: "" })),
     api.get("/admin/people").catch(() => null),
   ]);
-  const ctx = { facts, me, trusted, peers, twin, auto, last, people,
-    institutional: facts && facts.kind === "institutional",
+  const kind = (facts && facts.kind) || "node";
+  const ctx = { facts, me, trusted, peers, twin, auto, last, people, rooms,
+    institutional: kind === "institutional",
+    // the side the page speaks from: only a DECLARED kind (a personal node or
+    // an undeclared one sees both sides, as before)
+    side: kind === "institutional" || kind === "field" ? kind : "",
+    // arrived at the old address of «Trasferimenti»: its gestures, open
+    open: arrived && arrived.alias === "transfers",
+    again: () => render(root, _api),
     active: rooms.filter((r) => !r.implicit && !r.archived_at) };
   root.innerHTML = "";
-  head(root, t("sync.title"), escapeHtml(t("sync.lead", { node: me.node, kind: (facts && facts.kind) || "node" })));
+  head(root, t(ctx.side ? `sync.title.${ctx.side}` : "sync.title"),
+    escapeHtml(t(ctx.side ? `sync.lead.${ctx.side}` : "sync.lead", { node: me.node, kind })));
+  if (ctx.open) {
+    const note = document.createElement("p");
+    note.className = "k-note";
+    note.textContent = t("sync.moved");
+    root.appendChild(note);
+  }
   twinSection(root, ctx);
   policySection(root, ctx);
   const state = stateSection(root, ctx);
   peopleSection(root, ctx);
+  if (ctx.open) document.getElementById("k-by-hand")?.scrollIntoView({ block: "start" });
   await state;
 }
 
-register({ id: "sincronizzazione", title: () => t("sync.nav"), render });
+// `aliases`: the address of «Trasferimenti», which this page took the place of
+register({ id: "sincronizzazione", aliases: ["transfers"], title: () => t("sync.nav"), render });

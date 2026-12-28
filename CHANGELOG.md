@@ -15,6 +15,22 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Un solo posto per fare coppia** (28 dic 2026, MICRO; E.D. davanti al nodo CNR: «non mi è
+  chiaro come si aggiunge un nodo»). «Trasferimenti» esce dal menu: la chiave, la lista di
+  fiducia e il pacchetto delle persone stanno nei gesti a mano di «Sincronizzazione», e il
+  vecchio indirizzo `#transfers` porta lì (la console ora ha un indirizzo per pannello, `#<id>`).
+  La pagina parla dal tipo di nodo dichiarato: sull'istituzionale «Aggiungi un nodo da campo»,
+  sul campo «Collega questo nodo al centro», il gesto dell'altro nodo spiegato a parole; un nodo
+  senza tipo vede quello di prima. Prima di partire, un preventivo: quanti file e GB, quanto
+  spazio c'è di qua e di là, quanto tempo alla velocità misurata con quel nodo — e quello che non
+  si sa si dice. Per questo la bussata riporta lo spazio del pari (`space`, misurato dal pari
+  sul suo disco: `POST /v1/sync/ask` con `space: true`), il proprio (`space_here`) e la velocità
+  misurata (`speed`); `EM_ASSET_DISK` dichiara il disco di un bucket. Sull'istituzionale il
+  giro automatico del biglietto parte acceso, e le altre scelte stanno sotto «Più avanti».
+- **Salute del nodo**: `speaks` e `capabilities` si leggono in parole, non più «[object Object]».
+  Un volto pubblicato in `http://` su un nodo servito in `https://` (`EM_EMSTUDIO_WEB_URL` sul
+  nodo CNR) è un rifiuto del `preflight` e un avviso nella console.
+
 - **Il mezzo file sul nodo da campo** (28 dic 2026, MICRO; decisioni di E.D.). Quanto il
   ricevente tiene i byte di un file sincronizzato a metà dipende dal tipo di nodo dichiarato
   (`EM_NODE_KIND`): 7 giorni sull'istituzionale e su un nodo che non dichiara il tipo, 2 sul

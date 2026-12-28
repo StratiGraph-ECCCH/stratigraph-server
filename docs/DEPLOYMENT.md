@@ -780,6 +780,7 @@ deployment has to fill.
 | `EM_ASSET_S3_SECURE` | from the endpoint (`http://` means off) | whether the store is spoken to over TLS |
 | `EM_REQUIRE_PRIVATE_BUCKET` | unset (`1` in the OpenShift deploy) | `1`: the node refuses to start on a bucket a stranger can read or list, or one it cannot measure. Unset: it starts and says so in the log and in `/v1/admin/storage` |
 | `EM_ASSET_DIR` | unset (memory) | a folder for the files when there is no object store; right for one instance only |
+| `EM_ASSET_DISK` | unset | with an object store: a path on the same disk as the bucket's data, so that the node can say how much room is left for files when another node knocks (the estimate before a first descent). Unset, the room is said «not known», with the reason |
 | `EM_ASSET_S3_CONSOLE_URL` | empty | see *Variables worth knowing* |
 | `EM_ASSET_LIST_CAP` | `50000` | how many stored files the operators' list of files reads before it says it stopped |
 

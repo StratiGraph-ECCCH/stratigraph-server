@@ -199,6 +199,7 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 | `XDG_DATA_HOME` | s3dgraphy `authorities/packages.py:110` | `$HOME/.local/share` |
 | `EM_ASSET_S3_SECURE` | `app/assets.py:547` | from the endpoint: `http://` → plain, else TLS |
 | `EM_ASSET_DIR` | `app/assets.py:730` | none → memory (only without S3) |
+| `EM_ASSET_DISK` | `app/assets.py` (`room_left`) | none: with S3 the room left for files is «not known» in the knock's answer. A path visible to the server on the SAME disk as the bucket's data (a field node whose object store and server share one SSD) — then it is measured there and said to the peer that knocks |
 | `EM_DOCUMENTS_HOST` | `app/documents.py:151` | none → revisions as files in `EM_SNAPSHOT_DIR` |
 | `EM_DOCUMENTS_PORT` | `app/documents.py:162` | `5432` |
 | `EM_DOCUMENTS_DSN` | `app/documents.py:148` | none (instead of the five pieces) |

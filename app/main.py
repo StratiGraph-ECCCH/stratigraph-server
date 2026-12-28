@@ -7736,6 +7736,11 @@ class HeldOut(BaseModel):
     #: of this node cites as IN TRANSIT (delivered «graph only», the bytes still
     #: at the sender). Absent when there are none, and from an older node
     awaited: Optional[List[str]] = None
+    #: MICRO «un solo posto per fare coppia» (28 Dec 2026), only on the signed
+    #: door and only when asked (`space: true`, the knock): how much room this
+    #: node has for files, measured here — `assets.room_left`. Absent from an
+    #: older node's answer, which is how the asker knows it is not known
+    space: Optional[Dict[str, Any]] = None
 
 
 @v1.get("/rooms/{room_id}/inventory", summary="Every asset this room cites, and which ones this node holds",
@@ -8307,6 +8312,19 @@ class KnockOut(BaseModel):
     #: what to do when the name does not resolve: the numeric address, or a
     #: name this machine can resolve
     hint: str = ""
+    #: the estimate before a first descent (MICRO «un solo posto per fare
+    #: coppia», 28 Dec 2026). `space`: how much room the PEER has for files,
+    #: measured by the peer and said in its answer — `{known, where, free,
+    #: total, why}`, `known: false` with the reason when it cannot say (a
+    #: bucket, an older version); None when the peer was not reached
+    space: Optional[Dict[str, Any]] = None
+    #: the same, for THIS node: the files of a first descent land here
+    space_here: Optional[Dict[str, Any]] = None
+    #: the speed MEASURED with this peer — the last delivery or pull of at least
+    #: a megabyte since this process started: `{bytes_per_second, bytes,
+    #: seconds, at, room, direction}`. None when nothing was measured yet: the
+    #: page then says the time is not known, never a number made up
+    speed: Optional[Dict[str, Any]] = None
 
 
 @v1.post("/admin/peers/{name}/knock", summary="Knock at a peer: does its name resolve, does it answer (operators)",
@@ -8323,9 +8341,11 @@ async def knock_peer(name: str, request: Request) -> KnockOut:
     numerico. Non muove niente e non scrive niente."""
     from starlette.concurrency import run_in_threadpool
     _require_operator(request)
+    from .assets import room_left
     told = await run_in_threadpool(peers_module.knock, name, sender=node_name())
     return KnockOut(**{**told, "resolution": (KnockResolution(**told["resolution"])
-                                              if told.get("resolution") else None)})
+                                              if told.get("resolution") else None),
+                       "space_here": room_left(ASSET_STORE), "speed": _sync_speed(name)})
 
 
 @v1.delete("/admin/peers/{name}", summary="Forget where a node lives (operators)", tags=["node"])
@@ -8388,6 +8408,9 @@ async def sync_ask(body: Dict[str, Any]) -> HeldOut:
                   asked=len(answer))
     awaited = sorted(r for r in out.missing if _in_transit_here(r, None, held=False))
     out.awaited = awaited or None
+    if payload.get("space") is True:
+        from .assets import room_left
+        out.space = room_left(ASSET_STORE)
     # the stamps and the words' history (MICRO-DTC5): asked beside the files,
     # answered on possession only — which stamps, which (room, person) pairs
     if "stamps" in payload or "words" in payload:
@@ -9337,6 +9360,7 @@ def _sync_remember(report: Dict[str, Any], peer: str, how: str) -> None:
                        "sent": len(report.get("sent") or []),
                        "bytes_sent": int(report.get("bytes_sent") or 0),
                        "in_transit": len(report.get("in_transit") or [])}
+        entry["ok"].update(_speed_of(entry["ok"]["bytes_sent"], report.get("seconds")))
     elif not report.get("push_skipped"):
         entry["failed"] = {"at": at, "how": how,
                            "why": str(report.get("why") or (f"{len(failed)} item(s) failed"
@@ -9349,6 +9373,39 @@ def _sync_remember(report: Dict[str, Any], peer: str, how: str) -> None:
                          "taken": len(took.get("taken") or []),
                          "bytes_taken": int(took.get("bytes_taken") or 0),
                          "why": str(took.get("why") or "")}
+        entry["pull"].update(_speed_of(entry["pull"]["bytes_taken"], took.get("seconds")))
+
+
+#: below this, the time a transfer took is the time of its handshakes and not
+#: of the line: a speed «measured» on a few kilobytes would promise minutes for
+#: gigabytes that take hours
+_SPEED_MIN_BYTES = 1024 * 1024
+
+
+def _speed_of(moved: int, seconds: Any) -> Dict[str, Any]:
+    """`{bytes_per_second, seconds_bytes}` from a report's byte phase, or
+    nothing when it is too small to say anything about the line."""
+    took = float((seconds or {}).get("bytes") or 0) if isinstance(seconds, dict) else 0.0
+    if moved < _SPEED_MIN_BYTES or took <= 0:
+        return {}
+    return {"bytes_per_second": int(moved / took), "seconds_bytes": round(took, 3)}
+
+
+def _sync_speed(peer: str) -> Optional[Dict[str, Any]]:
+    """The most recent speed measured with this peer, either way, since this
+    process started (from the last outcomes: memory, not a register). None
+    when nothing of at least a megabyte has moved yet."""
+    best: Optional[Dict[str, Any]] = None
+    for entry in _SYNC_LAST.values():
+        if entry.get("peer") != peer:
+            continue
+        for key, direction, size in (("ok", "sent", "bytes_sent"), ("pull", "taken", "bytes_taken")):
+            e = entry.get(key) or {}
+            if e.get("bytes_per_second") and (best is None or str(e.get("at")) > best["at"]):
+                best = {"bytes_per_second": int(e["bytes_per_second"]), "bytes": int(e.get(size) or 0),
+                        "seconds": e.get("seconds_bytes"), "at": str(e.get("at") or ""),
+                        "room": entry.get("room"), "direction": direction}
+    return best
 
 
 class SyncLastOut(BaseModel):

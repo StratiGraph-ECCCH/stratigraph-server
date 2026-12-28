@@ -392,19 +392,43 @@ def knock(name: str, *, sender: str, timeout: int = TIMEOUT) -> Dict[str, Any]:
     where = address_of(name) or ""
     out: Dict[str, Any] = {"name": name, "address": where, "trusted": transfer.is_trusted_node(name),
                            "reached": False, "why": "", "seconds": 0.0, "resolution": None,
-                           "hint": ""}
+                           "hint": "", "space": None}
     if not where:
         _w, _c, out["why"] = _channel(name)
         return out
     host = urllib.parse.urlsplit(where).hostname or ""
     out["resolution"] = resolve(host)
     started = time.monotonic()
-    _held, _awaited, why = ask_plan(name, [], sender=sender, timeout=timeout)
+    told, why = _knock_once(name, sender, timeout)
     out["seconds"] = round(time.monotonic() - started, 3)
     out["reached"], out["why"] = not why, why
+    # how much room the peer has for files (MICRO «un solo posto per fare
+    # coppia», 28 Dec 2026): measured BY THE PEER on its own disk and said in
+    # its answer. A peer older than this does not say, and then it is not
+    # known — never guessed
+    if not why:
+        space = told.get("space")
+        out["space"] = space if isinstance(space, dict) else {
+            "known": False, "where": "",
+            "why": f"«{name}» did not say how much room it has: its version is older than this question"}
     if not out["resolution"]["ok"]:
         out["hint"] = name_hint(host)
     return out
+
+
+def _knock_once(name: str, sender: str, timeout: int) -> Tuple[Dict[str, Any], str]:
+    """The knock's one trip: the signed question with no digests (what
+    `ask_plan` does for an empty list), plus `space: true` — tell me how much
+    room you have for files. One trip, nothing moved."""
+    from . import reconcile
+
+    where, context, why = _channel(name)
+    if why:
+        return {}, why
+    envelope = transfer.sealed(reconcile.ASK, sender, refs=[], space=True)
+    return _post(where, "/v1/sync/ask", context,
+                 json.dumps(envelope, ensure_ascii=False).encode("utf-8"),
+                 {"Content-Type": "application/json"}, timeout)
 
 
 def _post_raw(where: str, path: str, context: Any, body: bytes, headers: Dict[str, str],

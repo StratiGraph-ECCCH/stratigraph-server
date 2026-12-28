@@ -2000,6 +2000,19 @@ heard of; delivering again adds nothing. An older node ignores the two keys
 and its answer has no `stamps`: the driver then keeps the stamps home, goes on
 with files, register and room, and says how many stayed (`stamps.left_home`).
 
+Since 28 December 2026 (MICRO «un solo posto per fare coppia») the question can
+carry `space: true`, and the answer then adds `space` — how much room this node
+has for files, **measured here**: `{known, where, free, total, why}`. A
+directory store is measured on its disk; a bucket is `known: false` with the
+reason, unless the operator declares a path on the bucket's disk
+(`EM_ASSET_DISK`). The test knock asks it (`POST /v1/admin/peers/{name}/knock`),
+and its answer carries `space` (the peer's, or `known: false` «its version is
+older than this question»), `space_here` (this node's) and `speed` — the most
+recent transfer of at least a megabyte with that peer, either way, since this
+process started (`{bytes_per_second, bytes, seconds, at, room, direction}`), or
+`null`: the console's estimate before a first descent says the time is not known
+rather than invent one.
+
 Replaying a signed envelope is not defended against, and the reason is worth
 saying: sending the same question twice returns the same answer about a
 possession the sender already knew. Nothing moves and nothing is learnt. The

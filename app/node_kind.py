@@ -157,6 +157,16 @@ def checks(environ: Optional[Dict[str, str]] = None, *, public_base: str = "",
             out.append(_check("warn", "local-name",
                               f"L'indirizzo {public_base} non è un nome pubblico in https: dall'esterno non si raggiunge.",
                               f"The address {public_base} is not a public https name: it cannot be reached from outside."))
+    if public_base:
+        # the faces published in plain http on an https node (28 Dec 2026,
+        # the CNR node's EMStudio): advice here, a refusal in `preflight.py`
+        from . import node_health
+        for var, url in node_health.plain_http_faces(public_base, environ):
+            out.append(_check("warn", "plain-http-face",
+                              f"{var} è {url}, in http su un nodo servito in https: il collegamento "
+                              f"che la pagina mostra si rompe o il browser lo rifiuta. Scrivilo in https://.",
+                              f"{var} is {url}, plain http on a node served in https: the link the page "
+                              f"shows breaks, or the browser refuses it. Write it in https://."))
     if k == "field":
         if test_people_on:
             out.append(_check("info", "test-people-on",
@@ -165,8 +175,8 @@ def checks(environ: Optional[Dict[str, str]] = None, *, public_base: str = "",
         if trusted_nodes == 0:
             out.append(_check("warn", "trusts-nobody",
                               "Il nodo da campo non ha ancora nessun nodo di fiducia: aggiungi la chiave del nodo "
-                              "istituzionale (Trasferimenti) prima di partire, finché c'è rete.",
-                              "The field node trusts no node yet: add the institutional node's key (Transfers) "
+                              "istituzionale (Sincronizzazione) prima di partire, finché c'è rete.",
+                              "The field node trusts no node yet: add the institutional node's key (Synchronisation) "
                               "before leaving, while there is a network."))
     return out
 

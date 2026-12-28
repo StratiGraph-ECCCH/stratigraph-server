@@ -91,6 +91,17 @@ def problems(environ: Optional[Dict[str, str]] = None) -> List[str]:
         out.append(f"EM_PUBLIC_BASE is {public!r}, not an https:// URL: behind "
                    f"a Route the node is reached over TLS, and a link naming "
                    f"plain http is a link that fails from outside.")
+    else:
+        # …and the faces it publishes beside itself (28 Dec 2026: the CNR node
+        # gave EMStudio's address in http on an https node). The value is the
+        # deployment's, read as the server reads it (`node_health`): the same
+        # sentence, said before the pod comes up instead of by a dead link
+        from . import node_health
+        for var, url in node_health.plain_http_faces(public, env):
+            out.append(f"{var} is {url!r}, plain http on a node served at "
+                       f"{public}: the page links it as it is, and a browser on "
+                       f"the https page finds a link that fails or is refused. "
+                       f"Write it in https://.")
 
     # 3 · tokens — without both halves every /v1 route is OPEN (`auth.py`)
     try:

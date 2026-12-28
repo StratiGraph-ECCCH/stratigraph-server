@@ -847,3 +847,58 @@ def describe(store: AssetStore) -> str:
         "ReferenceAssetStore": (f"personal: files by reference in {getattr(store, 'root', '?')} "
                                 f"— the node keeps no copy; keep the folders on a backed-up disk"),
     }.get(type(store).__name__, type(store).__name__)
+
+
+# ── how much room is left for the files (MICRO «un solo posto per fare coppia»,
+#    28 Dec 2026) ──────────────────────────────────────────────────────────────
+#
+# Before a field node takes a whole room — photographs, models, several GB — the
+# page says how much room there is on the other side. The other node measures
+# ITS OWN disk and says it in the answer to a knock (`POST /v1/sync/ask` with
+# `space: true`); nobody guesses the disk of somebody else.
+#
+# A directory store is a disk this process sees: measured. A bucket is not: S3
+# has no «free space», and the disk behind it belongs to another container — so
+# the answer is «not known», with the reason, unless the operator declares a
+# path on the same disk (`EM_ASSET_DISK`), the ordinary case of a field node
+# whose object store and server share one SSD.
+
+#: a path, visible to this process, on the same disk as the bucket's data
+ASSET_DISK_ENV = "EM_ASSET_DISK"
+
+
+def _measured(path: "str | os.PathLike[str]", where: str) -> Dict[str, Any]:
+    import shutil
+    try:
+        usage = shutil.disk_usage(path)
+    except OSError as exc:
+        return {"known": False, "where": where,
+                "why": f"the disk at {path} could not be measured ({exc})"}
+    return {"known": True, "where": where, "free": int(usage.free), "total": int(usage.total),
+            "why": ""}
+
+
+def room_left(store: Optional["AssetStore"] = None,
+              environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """`{known, where, free, total, why}` for the place this node keeps files.
+
+    `where` is `disk` (a directory store, or the personal node's fallback),
+    `declared disk` (a bucket, measured at `EM_ASSET_DISK`), `bucket` or
+    `memory`. When `known` is false, `why` says why in a sentence — the page
+    shows it instead of a number it does not have."""
+    env = environ if environ is not None else os.environ
+    store = store if store is not None else ASSET_STORE
+    if isinstance(store, ReferenceAssetStore):
+        return _measured(store.fallback.root, "disk")
+    if isinstance(store, DirectoryAssetStore):
+        return _measured(store.root, "disk")
+    if isinstance(store, S3AssetStore):
+        declared = (env.get(ASSET_DISK_ENV) or "").strip()
+        if declared:
+            return _measured(declared, "declared disk")
+        return {"known": False, "where": "bucket",
+                "why": (f"the files go to the bucket «{store.bucket}», and a bucket does not say "
+                        f"how much room is left: the disk behind it is not visible from this "
+                        f"node's server (its operator can declare one, {ASSET_DISK_ENV})")}
+    return {"known": False, "where": "memory",
+            "why": "this node keeps its files in memory: there is no disk to measure"}
