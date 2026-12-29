@@ -119,12 +119,21 @@ say ""
 if [ "$FIELD" = "yes" ] && [ "$DRY" != "yes" ]; then
   say "0 · il sistema (nodo da campo)"
   case "$(sg_os)" in
-    linux)
+    linux|wsl)
+      #: WSL È LINUX (29 dicembre 2026, misurato sul desktop di casa: `sg_os`
+      #: rispondeva `wsl` e questo ramo si fermava). I comandi sono quelli di
+      #: Linux; le eccezioni sono tre, e ognuna sta dove si applica: qui avahi,
+      #: in `fcn-up.sh` la sonda del nome e il negozio della CA.
+      #: Avahi su WSL non serve a niente: il nome sulla rete (`<pc>.local`) lo
+      #: pubblica Windows via mDNS, e un avahi dentro WSL non lo vede nessuno.
+      sistema_os="$(sg_os)"
+      pacchetti="git curl python3"
+      [ "$sistema_os" = "linux" ] && pacchetti="$pacchetti avahi-daemon"
       if ! command -v apt-get >/dev/null 2>&1; then
-        male "questo Linux non ha apt: installa a mano Docker, git, python3 e avahi."
+        male "questo Linux non ha apt: installa a mano Docker, ${pacchetti// /, }."
       else
         mancano=""
-        for pkg in git curl python3 avahi-daemon; do
+        for pkg in $pacchetti; do
           dpkg -s "$pkg" >/dev/null 2>&1 || mancano="$mancano $pkg"
         done
         if [ -n "$mancano" ]; then
@@ -132,9 +141,14 @@ if [ "$FIELD" = "yes" ] && [ "$DRY" != "yes" ]; then
           sudo apt-get update -qq && sudo apt-get install -y -qq $mancano \
             && fatto "installati:$mancano" || male "apt non ha installato:$mancano"
         else
-          ok "git, curl, python3, avahi"
+          elenco="${pacchetti//avahi-daemon/avahi}"
+          ok "${elenco// /, }"
         fi
-        sudo systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
+        if [ "$sistema_os" = "wsl" ]; then
+          ok "avahi no: su WSL il nome sulla rete lo pubblica Windows"
+        else
+          sudo systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
+        fi
         if ! command -v docker >/dev/null 2>&1; then
           say "  ⇣ installo Docker (lo script ufficiale, get.docker.com)…"
           curl -fsSL https://get.docker.com | sudo sh >/dev/null \
@@ -175,7 +189,7 @@ if [ "$FIELD" = "yes" ] && [ "$DRY" != "yes" ]; then
         fi
       fi
       ;;
-    *) male "il nodo da campo si installa su Linux o su macOS." ;;
+    *) male "il nodo da campo si installa su Linux (anche dentro WSL) o su macOS." ;;
   esac
   say ""
 fi

@@ -51,7 +51,28 @@ if [ -d "$SERVER/.git" ]; then
   }
 else
   echo "  ⇣ scarico stratigraph-server…"
-  git clone --quiet "$REPO" "$SERVER"
+  #: TRE TENTATIVI (29 dicembre 2026, misurato sul desktop di casa: il primo
+  #: clone è caduto a metà con «unexpected disconnect», il secondo è andato).
+  #: Un clone caduto lascia una cartella a metà che il tentativo dopo
+  #: rifiuterebbe: la si toglie, ed è nostra — è appena stata creata qui.
+  #: Una cartella che c'era GIÀ (senza .git) non è nostra: non si clona sopra
+  #: e soprattutto non si cancella.
+  if [ -e "$SERVER" ] && [ -n "$(ls -A "$SERVER" 2>/dev/null)" ]; then
+    echo "  ✖ $SERVER c'è già e non è un clone: non ci scrivo sopra." >&2
+    echo "    Spostala, o scegli un'altra cartella con STRATIGRAPH_HOME=…" >&2
+    exit 1
+  fi
+  for tentativo in 1 2 3; do
+    git clone --quiet "$REPO" "$SERVER" && break
+    rm -rf "$SERVER"
+    if [ "$tentativo" -eq 3 ]; then
+      echo "  ✖ il clone non è riuscito tre volte: la rete regge? Rilancia questo comando." >&2
+      exit 1
+    fi
+    pausa="${FCN_GET_PAUSA:-$((tentativo * 5))}"
+    echo "  ↻ il clone si è interrotto (tentativo $tentativo di 3): riprovo fra $pausa s…" >&2
+    sleep "$pausa"
+  done
 fi
 echo "  ✔ $(git -C "$SERVER" log -1 --format='%h %s' | cut -c1-70)"
 

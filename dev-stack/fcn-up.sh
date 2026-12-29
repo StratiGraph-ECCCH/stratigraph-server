@@ -744,26 +744,10 @@ $( # ── PER L'ALTRO COMPUTER: PROVATO, NON PROMESSO ────────
    # della sonda, che è il punto: da qui si può misurare solo che QUESTA macchina
    # risolve il nome. Che lo risolva l'altra è la cosa che serve e che da qui non
    # si vede.
+   # Le righe stanno in `sg_tell_other_computer` (platform.sh), che su WSL
+   # dice che la sonda da dentro WSL non vede il nome e che è normale.
    if [ -n "$BONJOUR" ] && [ "$BONJOUR" != "$PRIMARY" ]; then
-     esito="$(sg_reaches "https://${BONJOUR}:${HTTPS_PORT}/em/v1/health" 4)"
-     if [ "$esito" = "si" ]; then
-       echo "  Per l'ALTRO computer: https://${BONJOUR}:${HTTPS_PORT}/em/v1/health"
-       echo "      ✔ questo nome risponde DA QUI. Che risponda dall'altra macchina"
-       echo "        dipende dal multicast fra i client del vostro access point,"
-       echo "        e molti AP di consumo non lo propagano: da qui non lo vedo."
-     else
-       echo "  Per l'ALTRO computer: ⚠ \`${BONJOUR}\` NON risponde nemmeno da qui"
-       echo "      ($([ "$esito" = "nome" ] && echo "il nome non si risolve" || echo "si risolve ma non risponde")) — non lo stampo come indirizzo buono."
-       ip="$(sg_lan_ip)"
-       if [ -n "$ip" ]; then
-         echo "      Il ripiego è insegnare il nome all'ALTRA macchina, UNA riga:"
-         echo "          $ip  ${BONJOUR}      → nel suo /etc/hosts"
-         echo "        (su Windows: C:\\Windows\\System32\\drivers\\etc\\hosts)"
-         echo "      E poi https://${BONJOUR}:${HTTPS_PORT}/em/v1/health da lì."
-         echo "      NON l'IP nudo: la CA interna di Caddy non firma per un IP,"
-         echo "      quindi il nome serve comunque — si insegna, non si aggira."
-       fi
-     fi
+     sg_tell_other_computer "$BONJOUR" "$HTTPS_PORT"
    fi )
 
 Note:
@@ -783,15 +767,9 @@ $( # RILEVATO, mai eseguito: fcn-trust-ca.sh chiede una password di sistema, e u
      # heredoc, e là il `)` di un pattern (`macos)`) CHIUDE la sostituzione.
      # `bash -n` non lo vede, perché un heredoc si analizza solo quando si
      # espande — trovato eseguendo, con 13 prove rosse in una volta.
-     sistema="$(sg_os)"
-     dove="su questa macchina"
-     if [ "$sistema" = "macos" ]; then dove="su questo Mac"
-     elif [ "$sistema" = "wsl" ]; then dove="dentro WSL — e il negozio che conta è quello di Windows"
-     elif [ "$sistema" = "windows" ]; then dove="su questo Windows"
-     fi
-     echo "  · ⚠ LA CA NON È FIDATA ${dove}: il browser rifiuterà la pagina e"
-     echo "      un service worker non si registrerà. Rimedio, UNA volta:  ./fcn-trust-ca.sh"
-     echo "      (chiede la password di sistema, per questo non lo faccio io.)"
+     # La frase sta in `sg_tell_ca_untrusted` (platform.sh); su WSL dice il
+     # negozio di Windows e il comando da dare là.
+     sg_tell_ca_untrusted
    fi )
 $( # ── GLI INDIRIZZI RESI, CHIESTI ALL'AMBIENTE CHE ESISTE ─────────────────
    #

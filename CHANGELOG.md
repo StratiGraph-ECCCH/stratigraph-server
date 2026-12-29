@@ -15,6 +15,29 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **`--field` accetta WSL come Linux** (29 dic 2026, MICRO, dal nodo di classe C sul desktop
+  di casa). `fcn-get.sh` e `fcn-install.sh --field` si fermavano perché `sg_os` risponde
+  `wsl` e il ramo «sistema» conosceva solo `linux` e `macos`: adesso WSL prende il ramo di
+  Linux con tre eccezioni dichiarate dove si applicano. Niente avahi (il nome `<pc>.local` lo
+  pubblica Windows via mDNS). Alla fine di `fcn-up.sh` il nome che da dentro WSL non si
+  risolve è detto normale, con il `curl -k` da dare da un'altra macchina e l'IP di Windows
+  (non quello di WSL) per un `/etc/hosts` (`sg_tell_other_computer` in `platform.sh`).
+  L'avviso della CA su WSL dice il negozio di Windows e il comando di PowerShell
+  (`sg_tell_ca_untrusted`). `verifica-gli-indirizzi.sh`, chiamato da `fcn-up.sh` sul nome
+  primario, era il falso allarme («nessuna risposta… un indirizzo che da qui non si
+  raggiunge»): su WSL, quando il nome non si risolve, chiede allo stesso nodo per 127.0.0.1
+  col suo nome (`curl --resolve`) e lo dice, e il confronto degli issuer si fa davvero.
+  `fcn-trust-ca.sh` stampa per PowerShell il percorso vero, o
+  `$env:USERPROFILE`, su una riga sola: prima stampava `%USERPROFILE%`, che PowerShell non
+  espande, e andava a capo con `\`; e la frase dei «DUE STORE» perdeva la parola `curl`,
+  che stava fra backtick in un heredoc e veniva eseguita. `fcn-autostart.sh on` su WSL mette il servizio di
+  systemd di Linux se la distribuzione gira con systemd, altrimenti dice come accenderlo; e
+  dice che WSL parte quando qualcuno entra in Windows. `fcn-get.sh` ritenta il clone tre
+  volte (il primo era caduto a metà, «unexpected disconnect»), togliendo la cartella a metà,
+  e non scrive né cancella una cartella che c'era già. Provato fingendo `uname` e
+  `WSL_DISTRO_NAME`: la prova sul vero Windows spetta alla chat del nodo da campo. 15 prove
+  nuove (`tests/test_wsl_e_linux.py`). README-DEV
+
 - **Il nodo si guarda la macchina, si collauda e dice che classe è** (29 dic 2026, MICRO,
   punto 3 delle decisioni di E.D.). `app/node_class.py` legge processore e cuori, memoria
   della macchina e del container tenute distinte, GPU NVIDIA e la sua memoria, spazio libero,

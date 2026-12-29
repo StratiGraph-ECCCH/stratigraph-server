@@ -28,14 +28,35 @@ case "$GREZZO" in
   *)                  BASE="https://${GREZZO}:${HTTPS_PORT:-8443}" ;;
 esac
 
+#: SU WSL IL NOME NON SI RISOLVE DA QUI, ED È NORMALE (29 dicembre 2026,
+#: misurato sul desktop di casa: `Desktop-Casa.local` muto da dentro WSL,
+#: buono dal Mac). Il nome `.local` lo pubblica Windows via mDNS e WSL non lo
+#: chiede a Windows. Questa prova confronta gli issuer, non misura la rete:
+#: quindi su WSL, quando il nome non si risolve (curl 6), si chiede allo stesso
+#: nodo per 127.0.0.1 col nome giusto (`--resolve`), e lo si dice.
+. "$(dirname "$0")/platform.sh"
+RISOLVI=()
+HOST="${BASE#*://}"; HOST="${HOST%%/*}"
+NOME="${HOST%:*}"; PORTA="${HOST##*:}"; [ "$PORTA" = "$HOST" ] && PORTA=443
+if [ "$(sg_os)" = "wsl" ]; then
+  curl -sk -o /dev/null --max-time 4 "${BASE}/em/v1/health" 2>/dev/null
+  if [ "$?" = "6" ]; then
+    RISOLVI=(--resolve "${NOME}:${PORTA}:127.0.0.1")
+  fi
+fi
+
 leggi() {  # $1 = prefisso della faccia; stampa l'issuer, o niente
-  curl -sk --max-time 10 "${BASE}/$1/v1/auth-config" 2>/dev/null \
+  curl -sk --max-time 10 ${RISOLVI[@]+"${RISOLVI[@]}"} "${BASE}/$1/v1/auth-config" 2>/dev/null \
     | python3 -c 'import sys,json
 try: print((json.load(sys.stdin).get("issuer") or "").strip())
 except Exception: pass' 2>/dev/null
 }
 
 echo "▶ gli indirizzi di ${BASE}"
+if [ ${#RISOLVI[@]} -gt 0 ]; then
+  echo "    (da dentro WSL \`${NOME}\` non si risolve, ed è normale: lo pubblica Windows."
+  echo "     Ho chiesto allo stesso nodo per 127.0.0.1, col suo nome.)"
+fi
 EM="$(leggi em)"
 CHAT="$(leggi chat)"
 

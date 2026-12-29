@@ -105,9 +105,31 @@ mac_status() {
   [ -f "$PLIST" ] && echo "acceso: il nodo parte al login" || echo "spento: il nodo si accende con ./fcn-up.sh"
 }
 
+#: WSL È LINUX anche qui (29 dicembre 2026): lo stesso servizio di systemd,
+#: purché la distribuzione giri con systemd (`[boot] systemd=true` in
+#: /etc/wsl.conf, poi `wsl --shutdown` da Windows). Senza, `systemctl` non ha
+#: nessuno a cui parlare, e lo si dice invece di scrivere un'unità morta.
+#: Il limite, misurato dalla chat del nodo da campo: WSL parte quando qualcuno
+#: entra in Windows, quindi «all'accensione» vuol dire «al primo accesso».
+wsl_systemd() {
+  #: `SG_SYSTEMD_RUN` solo per le prove: su un Mac /run non esiste.
+  [ -d "${SG_SYSTEMD_RUN:-/run/systemd/system}" ] && return 0
+  echo "✖ questa distribuzione WSL non gira con systemd, e l'avvio automatico è un" >&2
+  echo "  servizio di systemd. In WSL:  printf '[boot]\\nsystemd=true\\n' | sudo tee -a /etc/wsl.conf" >&2
+  echo "  poi in Windows:  wsl --shutdown   e riapri la distribuzione." >&2
+  return 1
+}
+
 case "$(sg_os):$1" in
   linux:on) linux_on ;;  linux:off) linux_off ;;  linux:status) linux_status ;;
+  wsl:on)
+    wsl_systemd || exit 1
+    linux_on
+    echo "  ⚠ su WSL il nodo parte quando WSL parte: cioè quando qualcuno entra in"
+    echo "    Windows, non all'accensione della macchina."
+    ;;
+  wsl:off) linux_off ;;  wsl:status) linux_status ;;
   macos:on) mac_on ;;    macos:off) mac_off ;;    macos:status) mac_status ;;
-  *:on|*:off|*:status) echo "✖ l'avvio automatico c'è per Linux e macOS." >&2; exit 1 ;;
+  *:on|*:off|*:status) echo "✖ l'avvio automatico c'è per Linux (anche in WSL) e macOS." >&2; exit 1 ;;
   *) echo "✖ usa: on | off | status" >&2; exit 2 ;;
 esac

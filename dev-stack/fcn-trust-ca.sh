@@ -108,9 +108,17 @@ wsl|windows)
   # Non si tenta `powershell.exe` da qui: da WSL si può chiamare, e chiederebbe
   # l'elevazione in una finestra che questo terminale non controlla — un
   # comando che a volte funziona è peggio di una riga da copiare.
-  DEST=""
+  #: Due forme dello stesso posto: DEST è come lo vede QUESTA shell (dove si
+  #: copia), WINHOME come lo scrive Windows (quello che va nei comandi da dare
+  #: là). Il comando esatto porta il percorso vero quando lo si conosce; se no
+  #: la variabile, nella sintassi di CIASCUNA shell — `%USERPROFILE%` in cmd,
+  #: `$env:USERPROFILE` in PowerShell, che `%…%` non lo espande (29 dic 2026:
+  #: il comando stampato per PowerShell prima non funzionava, e andava a capo
+  #: con `\`, che in PowerShell non continua la riga).
+  DEST=""; WINHOME=""
   if [ -n "${USERPROFILE:-}" ]; then
     DEST="$USERPROFILE"
+    case "$USERPROFILE" in [A-Za-z]:\\*) WINHOME="$USERPROFILE" ;; esac
   elif command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
     #: il profilo dell'utente Windows visto da WSL. `tr -d '\r'` perché
     #: `cmd.exe` chiude ogni riga con CRLF e il path risulta inesistente.
@@ -121,31 +129,38 @@ wsl|windows)
   if [ -n "$DEST" ] && [ -d "$DEST" ]; then
     cp "$CRT" "$DEST/caddy-em-root.crt"
     echo "  copiato dove Windows lo vede: $DEST/caddy-em-root.crt"
-    WINPATH="%USERPROFILE%\\caddy-em-root.crt"
+    if [ -n "$WINHOME" ]; then
+      WINPATH_PS="$WINHOME\\caddy-em-root.crt"
+      WINPATH_CMD="$WINHOME\\caddy-em-root.crt"
+    else
+      WINPATH_PS="\$env:USERPROFILE\\caddy-em-root.crt"
+      WINPATH_CMD="%USERPROFILE%\\caddy-em-root.crt"
+    fi
   else
     echo "  ⚠ non ho trovato il profilo utente di Windows da qui."
     echo "    Il .crt è in $CRT: copialo a mano in Windows."
-    WINPATH="C:\\percorso\\caddy-em-root.crt"
+    WINPATH_PS="C:\\percorso\\caddy-em-root.crt"
+    WINPATH_CMD="$WINPATH_PS"
   fi
 
   cat <<MSG
 
 ▶ ORA IL PASSO CHE VA FATTO DA WINDOWS, e questo script non lo può fare.
-  Apri **PowerShell come Amministratore** e dai:
+  La CA va nel negozio dei certificati di WINDOWS: è quello che legge il browser.
+  Apri **PowerShell come Amministratore** e dai (una riga sola):
 
-      Import-Certificate -FilePath "$WINPATH" \\
-        -CertStoreLocation Cert:\\LocalMachine\\Root
+      Import-Certificate -FilePath "$WINPATH_PS" -CertStoreLocation Cert:\\LocalMachine\\Root
 
   oppure, in un **Prompt dei comandi come Amministratore**:
 
-      certutil -addstore -f Root "$WINPATH"
+      certutil -addstore -f Root "$WINPATH_CMD"
 
   Poi CHIUDI DEL TUTTO il browser e riapri (Chrome ed Edge leggono lo store di
   Windows all'avvio), e ricarica:
       $PROVA
 
   ⚠ DUE STORE, e la confusione costa un'ora: il comando qui sopra convince il
-    BROWSER di Windows. `curl` **dentro WSL** usa lo store di Linux e continuerà
+    BROWSER di Windows. \`curl\` **dentro WSL** usa lo store di Linux e continuerà
     a rifiutare — se ti serve anche quello, lancia il ramo Linux di questo
     script dentro WSL (\`sudo cp … && sudo update-ca-certificates\`).
     Firefox ha un terzo store, suo, per profilo.

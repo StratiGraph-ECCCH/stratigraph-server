@@ -324,6 +324,87 @@ sg_reaches() {
   esac
 }
 
+#: Le righe «per l'ALTRO computer» della fine di `fcn-up.sh`, dato il nome
+#: `.local` di questa macchina e la porta. Stavano nell'heredoc di `fcn-up.sh`;
+#: sono qui dal 29 dicembre 2026 perché su WSL dicono un'altra cosa, e dentro
+#: un `$( … )` di un heredoc un `case` non si può scrivere (vedi fcn-up.sh).
+#:
+#: LA SONDA DA DENTRO WSL NON VEDE IL NOME, ED È NORMALE. Misurato sul desktop
+#: di casa (classe C, 29 dic): `Desktop-Casa.local` non rispondeva da dentro
+#: WSL e dal Mac sì. Il nome lo pubblica Windows via mDNS, e la distribuzione
+#: non interroga il risolutore di Windows per i `.local`. Quindi su WSL un «no»
+#: della sonda non è un guasto, e la frase lo dice, con il modo di verificarlo
+#: dove la verifica vale: da un'altra macchina.
+sg_tell_other_computer() {
+  local nome="$1" porta="$2" esito ip
+  esito="$(sg_reaches "https://${nome}:${porta}/em/v1/health" 4)"
+  if [ "$esito" = "si" ]; then
+    echo "  Per l'ALTRO computer: https://${nome}:${porta}/em/v1/health"
+    echo "      ✔ questo nome risponde DA QUI. Che risponda dall'altra macchina"
+    echo "        dipende dal multicast fra i client del vostro access point,"
+    echo "        e molti AP di consumo non lo propagano: da qui non lo vedo."
+    return 0
+  fi
+  if [ "$(sg_os)" = "wsl" ]; then
+    echo "  Per l'ALTRO computer: https://${nome}:${porta}/em/v1/health"
+    echo "      · da dentro WSL questo nome non si risolve, ED È NORMALE: su WSL il"
+    echo "        nome sulla rete lo pubblica Windows (mDNS), e la sonda di WSL non"
+    echo "        lo vede. Non è un guasto del nodo. Si verifica da un'ALTRA"
+    echo "        macchina sulla stessa rete:"
+    echo "            curl -k https://${nome}:${porta}/em/v1/health"
+    echo "        (o aprendo l'indirizzo nel browser di quella macchina)."
+    echo "      Se di là il nome non si risolve, lo si insegna all'altra macchina"
+    echo "      con l'indirizzo di WINDOWS (in Windows: ipconfig), non quello che"
+    echo "      vede WSL:   <ip di Windows>  ${nome}   → nel suo /etc/hosts"
+    return 0
+  fi
+  echo "  Per l'ALTRO computer: ⚠ \`${nome}\` NON risponde nemmeno da qui"
+  if [ "$esito" = "nome" ]; then
+    echo "      (il nome non si risolve) — non lo stampo come indirizzo buono."
+  else
+    echo "      (si risolve ma non risponde) — non lo stampo come indirizzo buono."
+  fi
+  ip="$(sg_lan_ip)"
+  if [ -n "$ip" ]; then
+    echo "      Il ripiego è insegnare il nome all'ALTRA macchina, UNA riga:"
+    echo "          $ip  ${nome}      → nel suo /etc/hosts"
+    echo "        (su Windows: C:\\Windows\\System32\\drivers\\etc\\hosts)"
+    echo "      E poi https://${nome}:${porta}/em/v1/health da lì."
+    echo "      NON l'IP nudo: la CA interna di Caddy non firma per un IP,"
+    echo "      quindi il nome serve comunque — si insegna, non si aggira."
+  fi
+}
+
+#: L'avviso della CA non fidata, alla fine di `fcn-up.sh`, quando `curl` senza
+#: `-k` non passa. Su WSL dice il negozio di WINDOWS e il comando esatto da dare
+#: lì: il browser che apre il nodo è di Windows, e `curl` dentro WSL guarda il
+#: negozio di Linux — che quindi non dice niente su quello che conta.
+sg_tell_ca_untrusted() {
+  case "$(sg_os)" in
+    wsl)
+      echo "  · ⚠ LA CA NON È FIDATA dentro WSL — ma il negozio che conta è quello di"
+      echo "      Windows: il browser che apre il nodo è di Windows, e la CA va fidata"
+      echo "      nel negozio di WINDOWS. Una volta:"
+      echo "        1. qui:  ./fcn-trust-ca.sh   (copia la CA nel tuo profilo di Windows)"
+      echo "        2. in Windows, PowerShell come Amministratore:"
+      echo "             Import-Certificate -FilePath \"\$env:USERPROFILE\\caddy-em-root.crt\" -CertStoreLocation Cert:\\LocalMachine\\Root"
+      echo "        3. chiudi DEL TUTTO il browser e riaprilo."
+      echo "      Da qui vedo solo il negozio di WSL, non quello di Windows: se i passi"
+      echo "      li hai già fatti, questo avviso torna e non vuol dire niente."
+      ;;
+    *)
+      local dove="su questa macchina"
+      case "$(sg_os)" in
+        macos)   dove="su questo Mac" ;;
+        windows) dove="su questo Windows" ;;
+      esac
+      echo "  · ⚠ LA CA NON È FIDATA ${dove}: il browser rifiuterà la pagina e"
+      echo "      un service worker non si registrerà. Rimedio, UNA volta:  ./fcn-trust-ca.sh"
+      echo "      (chiede la password di sistema, per questo non lo faccio io.)"
+      ;;
+  esac
+}
+
 # ════════════════════════════════════════════════════════════════════════════
 # ## L'ANNUNCIO SULLA RETE LOCALE (`_stratigraph._tcp`)
 #

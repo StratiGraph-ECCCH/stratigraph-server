@@ -127,6 +127,19 @@ cd /mnt/c/Users/<you>/…/stratigraph-server/dev-stack
 > file dev-stack/fcn-up.sh                      # want: "ASCII text", not "with CRLF"
 > ```
 
+**A field node in WSL is the Linux field node** (29 December 2026, after the
+class-C node on a Windows desktop). `fcn-get.sh` and `fcn-install.sh --field`
+take the Linux branch, with three exceptions stated where they apply:
+no avahi (Windows publishes `<pc>.local` over mDNS); at the end of
+`./fcn-up.sh` the `.local` name not resolving *from inside WSL* is said to be
+normal, with the `curl -k` to run from another machine to check it, and
+`verifica-gli-indirizzi.sh` asks the node through 127.0.0.1 under its own name
+(`curl --resolve`) instead of reporting it silent; and the CA
+reminder names the Windows store and the PowerShell command. `fcn-autostart.sh
+on` installs the same systemd unit when the distribution runs systemd
+(`[boot] systemd=true` in `/etc/wsl.conf`), and says it does not otherwise; WSL
+starts when somebody signs in to Windows, not at power-on.
+
 > **Keep the checkout inside the WSL filesystem if you can** (`~/…` rather than
 > `/mnt/c/…`). The compose builds from the checkout, and a bind mount across the
 > Windows/Linux boundary is slow enough to be mistaken for a broken build.
@@ -145,13 +158,18 @@ open: writing into the wrong one is how an hour is lost.
 inside WSL or Git Bash, and the browser that has to trust the CA is
 **Windows'**. They are two different certificate stores, and nothing done from
 the Linux side touches the Windows one. So the script does not pretend: it
-copies the `.crt` where Windows can see it (`%USERPROFILE%`) and prints the
-exact command, which has to be given in an **Administrator** prompt:
+copies the `.crt` where Windows can see it (the Windows user profile) and
+prints the exact command, with the real path when Windows told it, which has to
+be given in an **Administrator** PowerShell:
 
 ```powershell
-Import-Certificate -FilePath "%USERPROFILE%\caddy-em-root.crt" `
-  -CertStoreLocation Cert:\LocalMachine\Root
+Import-Certificate -FilePath "$env:USERPROFILE\caddy-em-root.crt" -CertStoreLocation Cert:\LocalMachine\Root
 ```
+
+(PowerShell does not expand `%USERPROFILE%`; that form is for `certutil -addstore
+-f Root "%USERPROFILE%\caddy-em-root.crt"` in a Command Prompt. Until 29
+December 2026 the script printed the `%…%` form for PowerShell too, broken over
+two lines with a `\`, which PowerShell does not read as a continuation.)
 
 After that, **close the browser completely** and reopen it (Chrome and Edge read
 the Windows store at startup). And note the consequence, because it is the hour
