@@ -355,6 +355,21 @@ def test_the_openapi_schema_is_served():
                       #: la stanza e la sua storia restano tutte. Solo chi la
                       #: gestisce, o l'operatore
                       ("DELETE", "/v1/rooms/{room_id}/versions/{pin_id}"),
+                      # ── AND THE VOICE ARCHIVE (E.D., 29 Dec 2026) ─────────
+                      #
+                      # Beside the rooms, never inside one (`app/voice_archive.py`):
+                      # a recording kept for the quality of the voice tools is a
+                      # fact about the tool, not a study, and nothing cites it.
+                      # The two switches (the node's, the person's consent) are
+                      # policies, not data; the PATCH completes the entry of a
+                      # recording (its transcript, its outcome) and never moves
+                      # its expiry; the DELETE takes ONE recording out, named by
+                      # a person who runs the node.
+                      ("PUT", "/v1/admin/voice-archive"),
+                      ("PUT", "/v1/admin/voice-archive/consents/{orcid}"),
+                      ("PUT", "/v1/me/voice-consent"),
+                      ("PATCH", "/v1/voice/archive/{entry_id}"),
+                      ("DELETE", "/v1/admin/voice-archive/entries/{entry_id}"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

@@ -66,6 +66,7 @@ from . import ambiente as ambiente_module
 from . import models_catalog as models_module
 from . import phrasebook as phrasebook_module
 from . import phrasebook_feedback as feedback_module
+from . import voice_archive as voice_archive_module
 from . import recordings as recordings_module
 from . import my_files as my_files_module
 from . import proposals as proposals_module
@@ -235,6 +236,12 @@ async def _lifespan(_app: FastAPI):
     node_class_task = None
     if _node_class.enabled():
         node_class_task = asyncio.get_running_loop().create_task(_node_class.loop())
+    # GLI AUDIO CONSERVATI (29 dic 2026): la pulizia degli scaduti legge la
+    # data sull'oggetto, un minuto dopo l'accensione e poi ogni sei ore.
+    # `EM_VOICE_ARCHIVE_PURGE=0` la spegne (`app/voice_archive.py`, `loop`)
+    voice_purge_task = None
+    if voice_archive_module.purge_enabled():
+        voice_purge_task = asyncio.get_running_loop().create_task(voice_archive_module.loop())
     from . import room_sweep as _room_sweep
     sweep_task = None
     if _room_sweep.enabled():
@@ -254,6 +261,8 @@ async def _lifespan(_app: FastAPI):
                 pass
         if node_class_task is not None:
             node_class_task.cancel()
+        if voice_purge_task is not None:
+            voice_purge_task.cancel()
         if sweep_task is not None:
             sweep_task.cancel()
         if store_check_task is not None:
@@ -382,6 +391,10 @@ OPENAPI_TAGS = [
      "the node (its store, `/v1/scorta`): the catalogue, the packages, and the "
      "engine's open and check — the same shapes as the desktop's bridge, so the "
      "page studies on the node without a bridge and without a network."},
+    {"name": "voice", "description": "The voice recordings this node keeps to "
+     "make the voice tools work and improve them (project phase): the person's "
+     "consent, the text shown to whoever speaks (a draft), and the archive "
+     "itself. Pseudonymous, not anonymous: a voice identifies who speaks."},
     {"name": "node", "description": "For the people who run the node "
      "(operators): every room, storage, orphan files, the health of the "
      "services around the server."},
@@ -1093,6 +1106,13 @@ class NodeOffers(BaseModel):
     #: StratiField sceglie da sé (`commands`: `off` | `rec` | `both`). La
     #: stessa forma di `GET /v1/node/class`; vuoto se la lettura è caduta
     node_class: Dict[str, Any] = Field(default_factory=dict)
+    #: LA VOCE (29 dic 2026), nella forma del contratto proposto da
+    #: StratiField: `class` e `commands` dalla classe del nodo, e `archive` —
+    #: gli audio conservati (`app/voice_archive.py`): se conserva, per quanto,
+    #: il testo per chi parla (una BOZZA), dove si dice il consenso e dove si
+    #: deposita. I dati sono pseudonimi, non anonimi. Senza `gpu`: se il motore
+    #: di ARC gira su una GPU è configurazione di ARC, e il nodo non lo sa
+    voice: Dict[str, Any] = Field(default_factory=dict)
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1159,7 +1179,23 @@ def node_offers() -> NodeOffers:
         phrasebook=NodePhrasebook(**phrasebook_module.describe()),
         clock={k: v for k, v in _clock_frame().items() if k != "heard"},
         node_class=_node_class_card(),
+        voice=_voice_card(),
     )
+
+
+def _voice_card() -> Dict[str, Any]:
+    """Il blocco `voice` della carta; una lettura caduta non porta giù
+    l'ingresso, e toglie solo la sua parte."""
+    out: Dict[str, Any] = {}
+    klass = _node_class_card()
+    if klass.get("class"):
+        out["class"] = klass["class"]
+        out["commands"] = klass.get("commands")
+    try:
+        out["archive"] = voice_archive_module.public()
+    except Exception as exc:   # noqa: BLE001
+        _avvio.warning("voice archive: the settings do not read: %s", exc)
+    return out
 
 
 def _node_class_card() -> Dict[str, Any]:
@@ -13776,6 +13812,416 @@ def phrasebook_feedback_csv(request: Request):
                     media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition":
                              'attachment; filename="phrasebook-feedback.csv"'})
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# GLI AUDIO CONSERVATI — e con quale permesso (E.D., 29 dic 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# Le regole stanno in `app/voice_archive.py`: un archivio accanto alle stanze e
+# mai dentro, pseudonimo e non anonimo, la scadenza scritta su ogni oggetto, due
+# interruttori letti a ogni registrazione, l'esportazione solo con consenso.
+
+class VoiceKeptOut(BaseModel):
+    """Una registrazione tenuta, o il perché non lo è stata."""
+
+    kept: bool
+    #: perché no: `node_off` (l'interruttore del nodo), `consent_withdrawn`
+    #: (la persona l'ha tolto), `already_expired` (dichiarata più vecchia del
+    #: periodo intero)
+    why: str = ""
+    id: str = ""
+    kind: str = ""
+    recorded_at: str = ""
+    expires_at: str = ""
+    retention_months: int = 0
+    #: il giorno della scadenza (AAAA-MM-GG), come lo chiede il contratto
+    expires: str = ""
+    #: l'identificativo di parlante, pseudonimo (mai l'ORCID)
+    speaker: Optional[str] = None
+    phrase: str = ""
+    outcome: Optional[str] = None
+    engine: str = ""
+    size: int = 0
+    pseudonymous: bool = True
+
+
+class VoiceCompleteIn(BaseModel):
+    """Quello che arriva dopo: la trascrizione del diario, l'esito, la frase."""
+
+    transcript: Optional[str] = None
+    final_text: Optional[str] = None
+    phrase: Optional[str] = None
+    outcome: Optional[str] = None
+    engine: Optional[str] = None
+    language: Optional[str] = None
+
+
+class VoiceConsentOut(BaseModel):
+    """La forma del contratto di StratiField, più quello che il nodo sa."""
+
+    consent: bool
+    #: l'impostazione del nodo per chi non ha detto niente
+    default: bool
+    #: la persona (o un gestore per lei) l'ha detto; `false`: vale `default`
+    said: bool
+    changed_at: Optional[str] = None
+    #: la versione del testo che la persona aveva davanti quando l'ha detto
+    disclaimer_version: str = ""
+    #: chi l'ha detto: la persona, o il gestore che l'ha detto per lei
+    by: Optional[str] = None
+    #: quanti suoi audio il nodo tiene adesso
+    kept: int = 0
+    #: quanti ne sono stati buttati con questa richiesta (`forget`)
+    forgotten: int = 0
+    node_enabled: bool = True
+    retention_months: int = 0
+    disclaimer: str = "/v1/voice/disclaimer"
+
+
+class VoiceConsentIn(BaseModel):
+    consent: bool
+    #: la versione del testo che la persona aveva davanti
+    disclaimer_version: str = ""
+    #: togliendo il consenso, butta ADESSO anche gli audio già tenuti. Senza,
+    #: restano fino alla loro scadenza e non escono più in nessuna esportazione
+    forget: bool = False
+
+
+class VoiceSettingsIn(BaseModel):
+    enabled: Optional[bool] = None
+    retention_months: Optional[int] = None
+    consent_default: Optional[bool] = None
+    #: la fine dichiarata della fase di raccolta (AAAA-MM-GG, o "" per toglierla)
+    until: Optional[str] = None
+
+
+class VoiceExportIn(BaseModel):
+    #: per chi: `phrasebook-task-force`, `arc`, o le parole di chi esporta
+    purpose: str
+    kind: str = ""
+    phrase: str = ""
+    outcome: str = ""
+    since: str = ""
+    until: str = ""
+
+
+def _voice_caller(request: Request) -> Optional[str]:
+    principal = authenticator.require_token(request)
+    return None if principal.get("em_dev_mode") else identity_of(principal)
+
+
+#: i campi di `meta` (contratto di StratiField) → i nomi della scheda
+_VOICE_META = {"mode": "kind", "kind": "kind", "heard": "transcript",
+               "transcript": "transcript", "text": "final_text",
+               "final_text": "final_text", "phrase": "phrase", "path": "path",
+               "outcome": "outcome", "engine": "engine", "language": "language",
+               "recorded_at": "recorded", "seconds": "seconds",
+               "disclaimer_version": "disclaimer_version",
+               "interpreter": "interpreter", "tool": "tool"}
+
+
+def _voice_kept_out(record: Dict[str, Any]) -> VoiceKeptOut:
+    fields = {k: v for k, v in record.items() if k in VoiceKeptOut.model_fields}
+    fields["expires"] = str(record.get("expires_at") or "")[:10]
+    return VoiceKeptOut(**fields)
+
+
+@v1.post("/voice/archive", summary="Keep a voice recording for the quality of the voice tools, if the switches allow it",
+         response_model=VoiceKeptOut, status_code=201, tags=["voice"],
+         responses={403: {"description": "this person's consent is withdrawn: nothing kept"},
+                    409: {"description": "the node's archive is switched off: nothing kept"},
+                    413: {"description": "over the size the archive takes"}})
+async def voice_archive_keep(request: Request,
+                             kind: str = Query(default="", description="command or diary (or `mode` in `meta`)"),
+                             media_type: str = Query(default="", description="the audio's type, when the body is raw"),
+                             transcript: str = Query(default="", description="what the engine heard (`heard` in `meta`)"),
+                             final_text: str = Query(default="", description="the text confirmed (`text` in `meta`)"),
+                             phrase: str = Query(default="", description="source.phrase: the phrasebook phrase recognised"),
+                             outcome: str = Query(default="", description="confirmed, corrected or cancelled"),
+                             engine: str = Query(default=""),
+                             language: str = Query(default=""),
+                             recorded_at: str = Query(default="", description="when it was said (ISO 8601); the node's time if absent or in its future"),
+                             tool: str = Query(default="")) -> VoiceKeptOut:
+    """GLI AUDIO CONSERVATI (E.D., 29 dic 2026): commands too, for the project
+    phase, to see where the system goes wrong and improve it.
+
+    Two shapes of body. **Multipart**, as StratiField sends it: `audio` (the
+    file) and `meta` (a JSON string: `mode`, `heard`, `text`, `phrase`, `path`,
+    `outcome`, `engine`, `language`, `recorded_at`, `seconds`,
+    `disclaimer_version`, `interpreter`). Or the **raw audio**, with the same
+    fields in the query. `proposals` and any room are dropped on arrival: they
+    would tie the voice back to a room and to who confirmed there.
+
+    **The two switches are read now, before the body**: the node's
+    (`PUT /v1/admin/voice-archive`, 409 when off) and the person's consent
+    (`PUT /v1/me/voice-consent`, 403 when withdrawn). Nothing is written then.
+
+    **Not in the room, not under a name.** The archive is beside the rooms, in
+    its own namespace of the bucket; the entry carries a speaker code made
+    from the iD with a secret of the node, never the ORCID, the name or the
+    room. The data are pseudonymous, NOT anonymous: a voice identifies who
+    speaks. Every object carries its own expiry date (`expires_at`, 24 rolling
+    months by default) and the node's purge honours it.
+    """
+    import json
+    from . import uploads
+    who = _voice_caller(request)
+    allowed, why = voice_archive_module.may_keep(who)
+    if why == "node_off":
+        raise HTTPException(status_code=409, detail=(
+            "this node keeps no voice recordings now: its archive is switched off"))
+    if not allowed:
+        raise HTTPException(status_code=403, detail=(
+            "this person has withdrawn consent to keep their voice: nothing kept"))
+    told: Dict[str, Any] = {"kind": kind, "transcript": transcript,
+                            "final_text": final_text, "phrase": phrase,
+                            "outcome": outcome, "engine": engine,
+                            "language": language, "recorded": recorded_at, "tool": tool}
+    limit = voice_archive_module.MAX_BYTES
+    content_type = (request.headers.get("content-type") or "").lower()
+    if content_type.startswith("multipart/form-data"):
+        form = await request.form()
+        upload = form.get("audio")
+        if upload is None or not hasattr(upload, "read"):
+            raise HTTPException(status_code=400, detail=(
+                "a multipart deposit has the file in `audio` and its facts in `meta`"))
+        data = await upload.read(limit + 1)
+        if len(data) > limit:
+            raise HTTPException(status_code=413, detail=(
+                f"this audio is over the {limit} bytes the voice archive takes"))
+        media_type = media_type or str(getattr(upload, "content_type", "") or "")
+        raw_meta = form.get("meta") or "{}"
+        try:
+            meta = json.loads(raw_meta if isinstance(raw_meta, str) else "{}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="`meta` is a JSON object") from None
+        if not isinstance(meta, dict):
+            raise HTTPException(status_code=400, detail="`meta` is a JSON object")
+        for key, field in _VOICE_META.items():
+            if meta.get(key) not in (None, ""):
+                told[field] = meta[key]
+    else:
+        temp = uploads.SESSIONS.temp_file()
+        try:
+            size, over = await uploads.receive_stream(request.stream(), temp, limit=limit)
+            if over:
+                raise HTTPException(status_code=413, detail=(
+                    f"this audio is over the {limit} bytes the voice archive takes"))
+            data = pathlib.Path(temp).read_bytes() if size else b""
+        finally:
+            uploads.SESSIONS.drop_temp(temp)
+    try:
+        record = await asyncio.to_thread(
+            voice_archive_module.keep, data, orcid=who,
+            media_type=media_type or "application/octet-stream", **told)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if not record.get("kept"):
+        # gli interruttori riletti un istante dopo, o una data già scaduta
+        status = {"node_off": 409, "consent_withdrawn": 403}.get(record.get("why"), 422)
+        raise HTTPException(status_code=status, detail=f"not kept: {record.get('why')}")
+    return _voice_kept_out(record)
+
+
+@v1.patch("/voice/archive/{entry_id}", summary="Complete a kept recording: its transcript, outcome, phrase",
+          response_model=VoiceKeptOut, tags=["voice"])
+def voice_archive_complete(entry_id: str, request: Request,
+                           body: VoiceCompleteIn = Body(...)) -> VoiceKeptOut:
+    """The diary's transcript arrives later, a command's outcome after the
+    confirmation. Only who spoke (the same speaker code) or an operator; the
+    expiry date never moves."""
+    principal = authenticator.require_token(request)
+    who = None if principal.get("em_dev_mode") else identity_of(principal)
+    try:
+        record = voice_archive_module.complete(
+            entry_id, who, body.model_dump(exclude_unset=True),
+            operator=ops.is_operator(principal))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"no kept recording {entry_id}")
+    return _voice_kept_out({**record, "kept": True})
+
+
+@v1_public.get("/voice/disclaimer", summary="What the node says to whoever speaks: what is kept, how long, why — a DRAFT",
+               tags=["voice"])
+def voice_disclaimer(lang: str = Query(default="", description="it, en; absent: all")) -> Dict[str, Any]:
+    """The text StratiField and the other clients show before the voice is
+    kept, in Italian and English. **A draft, declared as such**
+    (`status: "draft"`, `approved: false`): the final wording goes through
+    the project's ethics work and CNR's data protection officer. It says that
+    the data are pseudonymous, not anonymous, because that is what they are."""
+    return voice_archive_module.disclaimer(lang)
+
+
+def _voice_consent_out(orcid: Optional[str], forgotten: int = 0) -> VoiceConsentOut:
+    told = voice_archive_module.consent(orcid)
+    speaker = voice_archive_module.speaker_of(orcid)
+    kept = len(voice_archive_module.select(speaker=speaker)) if speaker else 0
+    s = voice_archive_module.settings()
+    return VoiceConsentOut(consent=told["given"], default=s["consent_default"],
+                           said=told["basis"] == "explicit", changed_at=told["at"],
+                           disclaimer_version=told["disclaimer_version"], by=told["by"],
+                           kept=kept, forgotten=forgotten, node_enabled=s["enabled"],
+                           retention_months=s["retention_months"])
+
+
+@v1.get("/me/voice-consent", summary="Your consent to keep your voice recordings, and how many are kept",
+        response_model=VoiceConsentOut, tags=["voice"])
+def my_voice_consent(request: Request) -> VoiceConsentOut:
+    who = _voice_caller(request)
+    if not who:
+        raise HTTPException(status_code=400, detail=(
+            "a consent belongs to somebody: this token names nobody (dev mode)"))
+    return _voice_consent_out(who)
+
+
+@v1.put("/me/voice-consent", summary="Give or withdraw your consent to keep your voice recordings",
+        response_model=VoiceConsentOut, tags=["voice"])
+def put_my_voice_consent(request: Request, body: VoiceConsentIn = Body(...)) -> VoiceConsentOut:
+    """Read at every recording, not once: withdrawn now, the next recording is
+    not kept. The recordings already kept leave every export at once; with
+    `forget: true` they are deleted now as well, otherwise at their expiry."""
+    who = _voice_caller(request)
+    if not who:
+        raise HTTPException(status_code=400, detail=(
+            "a consent belongs to somebody: this token names nobody (dev mode)"))
+    voice_archive_module.set_consent(who, body.consent, by=who,
+                                     disclaimer_version=body.disclaimer_version)
+    gone = voice_archive_module.forget(who) if (body.forget and not body.consent) else []
+    return _voice_consent_out(who, forgotten=len(gone))
+
+
+@v1.get("/admin/voice-archive", summary="The voice archive: the switch, the period, what it holds (operators)",
+        tags=["node"])
+def voice_archive_admin(request: Request) -> Dict[str, Any]:
+    _require_operator(request)
+    return {**voice_archive_module.settings(), **voice_archive_module.summary(),
+            "store": voice_archive_module.describe(voice_archive_module.blobs()),
+            "exports": len(voice_archive_module.exports()),
+            "pseudonymous": True, "anonymous": False,
+            "disclaimer_status": "draft"}
+
+
+@v1.put("/admin/voice-archive", summary="Switch the voice archive on or off for everybody, set its period (operators)",
+        tags=["node"])
+def put_voice_archive_admin(request: Request, body: VoiceSettingsIn = Body(...)) -> Dict[str, Any]:
+    """`enabled: false` stops keeping for everybody from the next recording.
+    `retention_months` (1–60, default 24) applies to recordings kept from now
+    on: each object already kept carries its own date and keeps it."""
+    caller = _require_operator(request)
+    try:
+        voice_archive_module.set_settings(enabled=body.enabled,
+                                          retention_months=body.retention_months,
+                                          consent_default=body.consent_default,
+                                          until=body.until, by=caller)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return voice_archive_admin(request)
+
+
+@v1.put("/admin/voice-archive/consents/{orcid}", summary="Give or withdraw a person's consent on their behalf (operators)",
+        response_model=VoiceConsentOut, tags=["node"])
+def put_voice_consent_for(orcid: str, request: Request,
+                          body: VoiceConsentIn = Body(...)) -> VoiceConsentOut:
+    """For whoever asks the node's manager instead of using StratiField."""
+    caller = _require_operator(request)
+    try:
+        voice_archive_module.set_consent(orcid, body.consent, by=caller or "operator",
+                                         disclaimer_version=body.disclaimer_version)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    gone = voice_archive_module.forget(orcid) if (body.forget and not body.consent) else []
+    return _voice_consent_out(orcid, forgotten=len(gone))
+
+
+@v1.get("/admin/voice-archive/entries", summary="The kept recordings, newest first (operators)",
+        tags=["node"])
+def voice_archive_entries(request: Request, kind: str = "", phrase: str = "",
+                          outcome: str = "", speaker: str = "", since: str = "",
+                          until: str = "", limit: int = 200) -> Dict[str, Any]:
+    _require_operator(request)
+    try:
+        found = voice_archive_module.select(kind=kind, phrase=phrase, outcome=outcome,
+                                            speaker=speaker, since=since, until=until)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {"total": len(found), "entries": found[:max(1, min(int(limit), 5000))]}
+
+
+@v1.get("/admin/voice-archive/phrases", summary="Per phrase: the kept recordings, their outcomes, the field's feedback (operators)",
+        tags=["node"])
+def voice_archive_phrases(request: Request) -> Dict[str, Any]:
+    """The phrases that go wrong most often first, so they can be listened to
+    (`GET …/entries?phrase=A21`). Linked to the phrasebook feedback by the
+    PHRASE, never by the feedback's row, which carries an ORCID."""
+    _require_operator(request)
+    try:
+        told = feedback_module.rows()
+    except OSError:
+        told = []
+    return {"phrases": voice_archive_module.by_phrase(told)}
+
+
+@v1.get("/admin/voice-archive/entries/{entry_id}/audio", summary="Listen to a kept recording (operators)",
+        tags=["node"], responses={200: {"description": "the audio"}})
+def voice_archive_audio(entry_id: str, request: Request):
+    from fastapi.responses import Response as _Response
+    _require_operator(request)
+    got = voice_archive_module.audio(entry_id)
+    if got is None:
+        raise HTTPException(status_code=404, detail=f"no kept recording {entry_id}")
+    return _Response(content=got[0], media_type=got[1])
+
+
+@v1.delete("/admin/voice-archive/entries/{entry_id}", summary="Delete a kept recording now (operators)",
+           tags=["node"])
+def voice_archive_delete(entry_id: str, request: Request) -> Dict[str, Any]:
+    _require_operator(request)
+    if not voice_archive_module.remove(entry_id):
+        raise HTTPException(status_code=404, detail=f"no kept recording {entry_id}")
+    return {"removed": entry_id}
+
+
+@v1.post("/admin/voice-archive/purge", summary="Delete now what has expired, reading the date on each object (operators)",
+         tags=["node"])
+def voice_archive_purge(request: Request) -> Dict[str, Any]:
+    _require_operator(request)
+    return voice_archive_module.purge()
+
+
+@v1.post("/admin/voice-archive/export", summary="A test set for the phrasebook task force or ARC, from consented recordings only (operators)",
+         tags=["node"], responses={200: {"description": "a zip: manifest.csv, manifest.jsonl, README.txt, audio/"}})
+def voice_archive_export(request: Request, body: VoiceExportIn = Body(...)):
+    """Only recordings whose speaker has not withdrawn consent, then or since.
+    Who exported, when, for what and which entries stays written
+    (`GET /v1/admin/voice-archive/exports`)."""
+    from fastapi.responses import Response as _Response
+    caller = _require_operator(request)
+    if not (body.purpose or "").strip():
+        raise HTTPException(status_code=400, detail=(
+            "an export says what it is for: phrasebook-task-force, arc, or in words"))
+    try:
+        data, logged = voice_archive_module.export(
+            by=caller, purpose=body.purpose.strip(),
+            filters={"kind": body.kind, "phrase": body.phrase, "outcome": body.outcome,
+                     "since": body.since, "until": body.until})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    stamp = logged["at"].replace(":", "").replace("-", "")
+    return _Response(content=data, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="voice-archive-{stamp}.zip"',
+        "X-EM-Export-Count": str(logged["count"])})
+
+
+@v1.get("/admin/voice-archive/exports", summary="Who exported the voice archive, when, for what (operators)",
+        tags=["node"])
+def voice_archive_exports(request: Request) -> Dict[str, Any]:
+    _require_operator(request)
+    return {"exports": voice_archive_module.exports()}
 
 
 class ProposalsActIn(BaseModel):

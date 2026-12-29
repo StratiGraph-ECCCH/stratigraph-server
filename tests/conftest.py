@@ -59,6 +59,10 @@ os.environ.setdefault("EM_STORE_CHECK", "0")
 # motore vocale vero della macchina. Le sue prove lo chiamano a mano, con un
 # motore finto (`tests/test_la_classe_del_nodo.py`).
 os.environ.setdefault("EM_NODE_CLASS_PROBE", "0")
+# …e nemmeno la pulizia degli audio conservati (29 dic 2026): butterebbe gli
+# scaduti dell'archivio dell'ambiente. Le sue prove la chiamano a mano, su un
+# archivio in memoria (`tests/test_gli_audio_conservati.py`).
+os.environ.setdefault("EM_VOICE_ARCHIVE_PURGE", "0")
 
 
 # ══════════════════════════════════════════════════════════════════════════

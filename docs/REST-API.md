@@ -2404,6 +2404,117 @@ whether they are there). The recordings are not in this repository, which is
 public. The test measures the engine **the node uses**: whether that engine
 runs on a GPU is ARC's configuration, not the node's.
 
+## The voice recordings the node keeps (29 Dec 2026)
+
+Decision of E.D., 29 December 2026: for the phase of the European project —
+about the next eighteen months — the node keeps the audio of what is said to
+the microphone, **commands included**, to see where the voice tools go wrong
+and improve them. This replaces the rule of 28 December that commands were
+flying copies.
+
+**Beside the rooms, never inside one.** A command's audio is a fact about the
+tool, not about the excavation: the same reasoning as the phrasebook feedback.
+The archive lives in its own namespace of the bucket (`voice-archive/…`, or a
+folder on a field node), never among the assets' digests, so its purge cannot
+touch a room's diary even when the bytes are the same.
+
+The shape is the one StratiField proposed on 29 December
+(`stratigraph-stratifield/docs/VOICE-ARCHIVE-CONTRACT.md`), adopted with two
+corrections: the deposit has **no room in its path**, and the `proposals` ids
+are dropped on arrival — both would tie a voice back to a room and to whoever
+confirmed there.
+
+```
+POST /v1/voice/archive        multipart: audio (the file), meta (a JSON string)
+meta = {"mode": "command", "heard": "crea l'unità 2041 nell'area bisaggio 4",
+        "text": "crea l'unità 2041 nell'area B, saggio 4",
+        "phrase": "F01.create_unit.it.3", "path": "rules", "outcome": "corrected",
+        "engine": "arc-asr", "language": "it", "recorded_at": "2026-12-29T10:14:03Z",
+        "seconds": 3.84, "disclaimer_version": "draft-2026-12-29", "interpreter": "node"}
+→ 201 {"kept": true, "id": "va-20261229T101403Z-…", "expires": "2028-12-29",
+       "expires_at": "2028-12-29T10:14:03Z", "speaker": "spk-…", …}
+→ 403 consent withdrawn · 409 the node's archive is off · 413 too big
+PATCH /v1/voice/archive/{id}     {"transcript": "…", "outcome": "confirmed"}
+```
+
+The raw audio as the body, with the same facts in the query (`kind`,
+`transcript`, `final_text`, `phrase`, `outcome`, `engine`, `language`,
+`recorded_at`, `media_type`), is accepted too.
+
+The two switches are read **at every recording, before the body**: the
+node's, `PUT /v1/admin/voice-archive {"enabled": false}`, which stops keeping
+for everybody (409); and the person's consent, `PUT /v1/me/voice-consent
+{"consent": false, "disclaimer_version": "…"}` (403). Both are on by default
+for the project phase; a person who never said anything counts as
+`consent_default`. `GET /v1/me/voice-consent` answers `{consent, default, said,
+changed_at, disclaimer_version}` and how many of the person's recordings the
+node holds (`kept`). `PATCH` completes an entry later (the diary's transcript,
+a command's outcome), by the same speaker or an operator.
+
+**Pseudonymous, not anonymous.** No ORCID, no name, no room enters the
+archive. The entry carries `speaker`, an HMAC of the iD with a secret kept in
+the node's register and never in the bucket: the same voice gives the same
+code on this node, another node gives another. A voice identifies who
+speaks, so these data are pseudonymous; no text of the node calls them
+anonymised.
+
+**The expiry is on the object.** 24 rolling months from the day of the
+recording by default (`retention_months`, 1–60, a setting of the node); the
+date is written on each object (`expires-at` in the audio's metadata, and
+`expires_at` in its entry), and the purge — a minute after start-up, then
+every six hours, or `POST /v1/admin/voice-archive/purge` — reads it there.
+Changing the period applies to new recordings; an object without any date is
+not deleted and is reported as `undated`. `EM_VOICE_ARCHIVE_PURGE=0` switches
+the loop off.
+
+**Consent withdrawn.** The next recording is not kept. The recordings already
+kept leave every export at once; with `{"consent": false, "forget": true}` they
+are deleted now as well, otherwise at their own expiry. An operator can say it
+for a person who asks: `PUT /v1/admin/voice-archive/consents/{orcid}`.
+
+**For operators.**
+
+```
+GET    /v1/admin/voice-archive                    switch, period, counts, store
+GET    /v1/admin/voice-archive/entries            ?kind&phrase&outcome&speaker&since&until
+GET    /v1/admin/voice-archive/phrases            per phrase: audio, outcomes, feedback
+GET    /v1/admin/voice-archive/entries/{id}/audio listen
+DELETE /v1/admin/voice-archive/entries/{id}
+POST   /v1/admin/voice-archive/export             {"purpose": "arc", "phrase": "A21", …} → zip
+GET    /v1/admin/voice-archive/exports            who exported, when, for what, which ids
+```
+
+`phrases` puts first the phrases that go wrong most often (corrected and
+cancelled outcomes, plus the field's feedback that says it did not work), so
+they can be listened to. The link to the phrasebook feedback is the phrase,
+never the feedback's row, which carries an ORCID.
+
+**The export** is a test set for the phrasebook task force and for ARC, made
+only from recordings whose speaker has not withdrawn consent, then or since:
+a zip with `manifest.csv`, `manifest.jsonl`, `README.txt` and
+`audio/<id>.<ext>`. Who exported, when, for what and which entries stays
+written.
+
+**The text shown to whoever speaks** is on the node, in Italian and English:
+`GET /v1/voice/disclaimer?lang=it`. It says what is kept, for how long, for
+what, that the data are pseudonymous and not anonymous, and how consent is
+withdrawn. It is a **draft** (`status: "draft"`, `approved: false`): the final
+wording goes through the project's ethics work and CNR's data protection
+officer.
+
+**The card.** `GET /v1/node` carries `voice`: `class` and `commands` from the
+node's class, and `archive` — `on`, `retention_months` and `retention_days`
+(an approximation: the truth is calendar months and the date on each object),
+`until` when an operator declared the end of the collection phase,
+`disclaimer` (`version`, `status: draft`, `approved: false`, `text` per
+language, `url`), `consent`, `consent_default`, `deposit`. No `gpu`: whether
+ARC's engine runs on a GPU is ARC's configuration, which the node does not
+know; StratiField derives it from the class.
+
+Settings: `EM_VOICE_ARCHIVE_DIR` (a folder; otherwise the node's bucket with
+the prefix, or `EM_VOICE_ARCHIVE_BUCKET`, or beside the snapshots),
+`EM_VOICE_ARCHIVE_MAX_BYTES` (200 MB).
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -2443,6 +2554,11 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/rooms/{room_id}/proposals` | Confirm a selection of proposals, or throw the rest away *(rooms)* | yes |
 | `POST /v1/phrasebook/feedback` | Say whether a phrase worked in the field *(rooms)* | yes |
 | `GET /v1/phrasebook/feedback.csv` | The field's feedback on the phrasebook, as a CSV for the task force *(rooms)* | yes |
+| `GET /v1/voice/disclaimer` | What the node says to whoever speaks: what is kept, how long, why — a DRAFT *(voice)* | — |
+| `POST /v1/voice/archive` | Keep a voice recording for the quality of the voice tools, if the switches allow it *(voice)* | yes |
+| `PATCH /v1/voice/archive/{entry_id}` | Complete a kept recording: its transcript, outcome, phrase *(voice)* | yes |
+| `GET /v1/me/voice-consent` | Your consent to keep your voice recordings, and how many are kept *(voice)* | yes |
+| `PUT /v1/me/voice-consent` | Give or withdraw your consent to keep your voice recordings *(voice)* | yes |
 | `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
 | `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
 | `GET /v1/rooms` | The rooms you have a role in *(rooms)* | yes |
@@ -2561,6 +2677,16 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/admin/health` | The node's services, and how they are doing (operators) *(node)* | yes |
 | `GET /v1/admin/node-class` | This machine, its class, and the voice test (operators) *(node)* | yes |
 | `POST /v1/admin/node-class/probe` | Run the voice test of this machine again (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive` | The voice archive: the switch, the period, what it holds (operators) *(node)* | yes |
+| `PUT /v1/admin/voice-archive` | Switch the voice archive on or off for everybody, set its period (operators) *(node)* | yes |
+| `PUT /v1/admin/voice-archive/consents/{orcid}` | Give or withdraw a person's consent on their behalf (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/entries` | The kept recordings, newest first (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/phrases` | Per phrase: the kept recordings, their outcomes, the field's feedback (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/entries/{entry_id}/audio` | Listen to a kept recording (operators) *(node)* | yes |
+| `DELETE /v1/admin/voice-archive/entries/{entry_id}` | Delete a kept recording now (operators) *(node)* | yes |
+| `POST /v1/admin/voice-archive/purge` | Delete now what has expired, reading the date on each object (operators) *(node)* | yes |
+| `POST /v1/admin/voice-archive/export` | A test set for the phrasebook task force or ARC, from consented recordings only (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/exports` | Who exported the voice archive, when, for what (operators) *(node)* | yes |
 | `POST /v1/admin/rooms/{room_id}/archive` | Archive any room of the node (operators) *(node)* | yes |
 
 ## Where to read more

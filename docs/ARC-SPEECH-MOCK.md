@@ -130,3 +130,20 @@ replace it there; it replaces it on the node where somebody speaks.
   command goes to the engine, comes back as text to be confirmed, and that
   is all it is for. This is the rule; whether every client already follows it
   is checked on the client's side, not here.
+
+**Changed on 29 December 2026 (E.D.): in the project phase commands are kept
+too.** For about the next eighteen months, the node keeps the audio of
+commands and diary in a **voice archive** beside the rooms (`app/voice_archive.py`,
+`POST /v1/voice/archive`), with the transcript, the phrase recognised, the
+outcome (confirmed, corrected, cancelled), the engine and the date, to see
+where the system goes wrong. Not in a room's graph, not under a name or an
+ORCID: a speaker code instead, so the data are pseudonymous, **not
+anonymous** — a voice identifies who speaks. Each object carries its own
+expiry (24 rolling months by default) and the node deletes it then. Two
+switches, both on by default: the node's (`PUT /v1/admin/voice-archive`) and
+the person's consent (`PUT /v1/me/voice-consent`), read at every recording.
+ARC's own copy is still deleted after the transcript: what is kept, the node
+keeps. The text the client shows to whoever speaks is on the node,
+`GET /v1/voice/disclaimer`, and is a draft until the project's ethics work
+and CNR's data protection officer approve it. See REST-API, «The voice
+recordings the node keeps».

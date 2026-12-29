@@ -883,7 +883,10 @@ def test_every_archive_endpoint_goes_THROUGH_the_registry():
     import re
     main_py = (pathlib.Path(__file__).resolve().parent.parent
                / "app" / "main.py").read_text(encoding="utf-8")
-    doors = re.findall(r'@v1\.post\("(/[^"]*archive[^"]*)"', main_py)
+    # le porte che archiviano una STANZA: l'archivio della voce (29 dic 2026,
+    # `/voice/archive`, `/admin/voice-archive/…`) porta la stessa parola e non
+    # tocca nessuna stanza
+    doors = re.findall(r'@v1\.post\("(/[^"]*rooms/[^"]*archive[^"]*)"', main_py)
     assert len(doors) >= 2, doors
     calls = len(re.findall(r"\.archive\(room_id, archived=body\.archived\)", main_py))
     assert calls == len(doors), (

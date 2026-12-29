@@ -15,6 +15,32 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Gli audio si conservano, anche quelli dei comandi, e con quale permesso** (29 dic 2026,
+  MICRO, punto 1 delle decisioni di E.D.). Cambia la regola del 28 dicembre dei comandi come
+  copie volanti: per la fase del progetto europeo il nodo tiene l'audio di comandi e diario in
+  un archivio della voce (`app/voice_archive.py`) **accanto** alle stanze e mai dentro, nel suo
+  spazio dei nomi del bucket (`voice-archive/…`, o una cartella su un nodo da campo), con la
+  trascrizione, la frase del frasario riconosciuta, l'esito (confermato, corretto,
+  annullato), il motore e la data. Niente ORCID, nome o stanza: un identificativo di parlante
+  (HMAC dell'iD con un segreto del registro del nodo). I dati sono **pseudonimi, non
+  anonimi**: la voce identifica chi parla, e nessun testo del nodo dice «anonimizzati».
+  Ventiquattro mesi mobili dal giorno della registrazione, impostazione del nodo; la scadenza
+  è scritta su ogni oggetto (metadati dell'audio e scheda) e la pulizia, un minuto dopo
+  l'accensione e poi ogni sei ore, legge l'oggetto (`EM_VOICE_ARCHIVE_PURGE=0` la spegne). Due
+  interruttori accesi di fabbrica, letti a ogni registrazione prima di leggere i byte: del
+  nodo (`PUT /v1/admin/voice-archive`) e della persona (`PUT /v1/me/voice-consent`; un gestore
+  per lei con `…/consents/{orcid}`). Il consenso tolto ferma le registrazioni dopo, toglie
+  subito i suoi audio da ogni esportazione, e con `forget` li butta adesso. L'esportazione
+  per la task force del frasario e per ARC (`POST /v1/admin/voice-archive/export`, uno zip
+  col manifesto) prende solo chi ha il consenso, allora e adesso, e resta scritta con chi,
+  quando, per che cosa e quali schede. `GET /v1/admin/voice-archive/phrases` mette prima le
+  frasi che sbagliano, legate ai riscontri del frasario per la frase e mai per la riga, che
+  porta l'ORCID. Il testo per chi parla, `GET /v1/voice/disclaimer` in italiano e inglese, è
+  una **bozza** dichiarata (`status: draft`, `approved: false`) in attesa della parte etica
+  del progetto e del responsabile della protezione dei dati del CNR; la carta del nodo dice
+  dove leggerlo (`voice_archive`). 30 prove nuove (`tests/test_gli_audio_conservati.py`).
+  REST-API, ARC-SPEECH-MOCK, README
+
 - **`--field` accetta WSL come Linux** (29 dic 2026, MICRO, dal nodo di classe C sul desktop
   di casa). `fcn-get.sh` e `fcn-install.sh --field` si fermavano perché `sg_os` risponde
   `wsl` e il ramo «sistema» conosceva solo `linux` e `macos`: adesso WSL prende il ramo di

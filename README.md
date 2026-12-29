@@ -170,6 +170,11 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/rooms/{room_id}/proposals` | Confirm a selection of proposals, or throw the rest away *(rooms)* | yes |
 | `POST /v1/phrasebook/feedback` | Say whether a phrase worked in the field *(rooms)* | yes |
 | `GET /v1/phrasebook/feedback.csv` | The field's feedback on the phrasebook, as a CSV for the task force *(rooms)* | yes |
+| `GET /v1/voice/disclaimer` | What the node says to whoever speaks: what is kept, how long, why — a DRAFT *(voice)* | — |
+| `POST /v1/voice/archive` | Keep a voice recording for the quality of the voice tools, if the switches allow it *(voice)* | yes |
+| `PATCH /v1/voice/archive/{entry_id}` | Complete a kept recording: its transcript, outcome, phrase *(voice)* | yes |
+| `GET /v1/me/voice-consent` | Your consent to keep your voice recordings, and how many are kept *(voice)* | yes |
+| `PUT /v1/me/voice-consent` | Give or withdraw your consent to keep your voice recordings *(voice)* | yes |
 | `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
 | `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
 | `POST /v1/rooms/{room_id}/objects` | Deposit an object and the record that says where it comes from *(assets)* | yes |
@@ -277,6 +282,16 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `PUT /v1/rooms/{room_id}/mcp` | Let an assistant write in this room without a confirmation *(rooms)* | yes |
 | `GET /v1/admin/node-class` | This machine, its class, and the voice test (operators) *(node)* | yes |
 | `POST /v1/admin/node-class/probe` | Run the voice test of this machine again (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive` | The voice archive: the switch, the period, what it holds (operators) *(node)* | yes |
+| `PUT /v1/admin/voice-archive` | Switch the voice archive on or off for everybody, set its period (operators) *(node)* | yes |
+| `PUT /v1/admin/voice-archive/consents/{orcid}` | Give or withdraw a person's consent on their behalf (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/entries` | The kept recordings, newest first (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/phrases` | Per phrase: the kept recordings, their outcomes, the field's feedback (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/entries/{entry_id}/audio` | Listen to a kept recording (operators) *(node)* | yes |
+| `DELETE /v1/admin/voice-archive/entries/{entry_id}` | Delete a kept recording now (operators) *(node)* | yes |
+| `POST /v1/admin/voice-archive/purge` | Delete now what has expired, reading the date on each object (operators) *(node)* | yes |
+| `POST /v1/admin/voice-archive/export` | A test set for the phrasebook task force or ARC, from consented recordings only (operators) *(node)* | yes |
+| `GET /v1/admin/voice-archive/exports` | Who exported the voice archive, when, for what (operators) *(node)* | yes |
 | `GET /v1/admin/node-kind` | What kind of node this is, and what it lacks for that kind (operators) *(node)* | yes |
 | `GET /v1/admin/trusted-nodes` | The nodes whose people packages this node accepts (operators) *(node)* | yes |
 | `PUT /v1/admin/trusted-nodes/{name}` | Trust another node's packages (operators) *(node)* | yes |
