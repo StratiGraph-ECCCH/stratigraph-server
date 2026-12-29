@@ -32,6 +32,16 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
   della busta di chi chiede. L'orologio di sistema non si tocca mai, e il `ts` del registro
   delle operazioni resta com'è. 23 prove nuove, 3 aggiornate; REST-API, SYNC-FIELD-TO-CLOUD,
   NODE-CONSOLE.
+- **StratiField trova il motore di ARC anche su Linux** (29 dic 2026, MICRO). Il servizio
+  `stratifield` del compose di sviluppo ha una riga `extra_hosts` accesa solo da `.env.dev`:
+  `EM_STRATIFIELD_HOST_ALIAS=host.docker.internal` la punta a `host-gateway` e sul nodo
+  completo di classe C (Docker Engine in WSL) valgono gli stessi indirizzi del Mac,
+  `ws://host.docker.internal:8020/ws` e `http://host.docker.internal:5011`. Vuota per difetto
+  nomina `nessun-host.invalid`, sullo schema di `EM_PEER_HOST`: sotto colima il nome si
+  risolve già e `host-gateway` sarebbe il ponte nella VM. L'esempio di `.env.dev` la porta
+  commentata; `docs/ARC-SPEECH-MOCK.md` dice che il diario vero sulla 5011 si raggiunge così
+  solo se il servizio offline di ARC ascolta anche verso il ponte di Docker, altrimenti
+  `docker network connect`. Una prova nuova.
 - **Il motore vero di ARC nella pila di sviluppo** (28 dic 2026, MICRO). Il servizio
   `stratifield` del compose di sviluppo passa a StratiField le variabili dei motori di ARC
   (`EM_STRATIFIELD_ARC_STREAM_URL`, `_OFFLINE_URL`, `_TOKEN`, `_ENGINE`, `_COMMAND_MODE`,

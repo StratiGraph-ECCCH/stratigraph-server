@@ -107,6 +107,16 @@ and `EM_STRATIFIELD_ARC_OFFLINE_MOCK=1`. The two switches are separate
 (`EM_STRATIFIELD_ARC_STREAM_MOCK`, `EM_STRATIFIELD_ARC_OFFLINE_MOCK`);
 `EM_STRATIFIELD_ARC_MOCK=1` remains the shortcut for both.
 
+**On Linux (the class-C full node, Docker Engine in WSL, 29 December 2026).**
+`host.docker.internal` does not exist by itself there: set
+`EM_STRATIFIELD_HOST_ALIAS=host.docker.internal` in `.env.dev` and the
+`stratifield` service maps it to `host-gateway`, so the Mac's addresses hold
+(`ws://host.docker.internal:8020/ws`, `http://host.docker.internal:5011`).
+Leave it unset under colima. The real diary on 5011 is reached that way only
+if ARC's offline service listens towards Docker's bridge too, not just on
+`127.0.0.1`; otherwise the other road is `docker network connect` to put the
+two containers on one network. That is ARC's compose to change, not this one.
+
 **The fake stays.** It is what the tests and the smoke runs talk to, on a
 machine without ARC's engine and without its token. The real engine does not
 replace it there; it replaces it on the node where somebody speaks.

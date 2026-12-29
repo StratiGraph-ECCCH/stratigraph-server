@@ -1222,6 +1222,23 @@ def test_EXTRA_HOSTS_dichiara_host_docker_internal():
     assert not altri, f"anche su {altri}: dichiaralo dove serve"
 
 
+def test_STRATIFIELD_trova_il_motore_di_ARC_su_Linux_solo_se_lo_si_chiede():
+    """29 dicembre 2026: sul nodo completo di classe C (Docker Engine in WSL)
+    `host.docker.internal` non esiste da solo, e il motore di ARC sta sull'host.
+    Sotto colima invece il nome si risolve già e `host-gateway` è il ponte
+    nella VM: una riga accesa per tutti romperebbe il Mac. Quindi la riga c'è,
+    ma il nome lo dà `.env.dev`, e per difetto è un host che non esiste."""
+    import yaml
+    doc = yaml.safe_load(COMPOSE_YML.read_text())
+    hosts = doc["services"]["stratifield"].get("extra_hosts") or []
+    assert hosts == ["${EM_STRATIFIELD_HOST_ALIAS:-nessun-host.invalid}:host-gateway"]
+    esempio = (DEV / ".env.dev.example").read_text()
+    #: nell'esempio c'è, ma commentata: sotto colima va lasciata spenta
+    assert "# EM_STRATIFIELD_HOST_ALIAS=host.docker.internal" in esempio
+    assert not any(r.startswith("EM_STRATIFIELD_HOST_ALIAS=")
+                   for r in esempio.splitlines())
+
+
 def test_LE_DUE_ROTTE_DI_SVILUPPO_lo_dicono_nel_502():
     """L'altra metà della decisione: riparare la risoluzione NON rende quelle
     due rotte una promessa del nodo. Su un nodo che non fa girare Vite sono

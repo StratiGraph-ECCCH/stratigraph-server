@@ -1175,6 +1175,18 @@ services:
       - path: fcn-indirizzo.default.env
       - path: .fcn-indirizzo.env
         required: false
+    # IL MOTORE DI ARC SULL'HOST, SOLO SE LO SI CHIEDE (29 dic 2026). Sotto
+    # colima `host.docker.internal` si risolve già e questa riga non deve dire
+    # niente: lì `host-gateway` è il ponte di Docker nella VM, non il Mac, e
+    # dichiarare il nome toglierebbe la risoluzione che funziona. Su Docker
+    # Engine Linux (il nodo completo di classe C, in WSL) il nome non esiste da
+    # solo: `EM_STRATIFIELD_HOST_ALIAS=host.docker.internal` in `.env.dev` lo fa
+    # puntare all'host, e allora valgono gli stessi indirizzi del Mac,
+    # `ws://host.docker.internal:8020/ws` e `http://host.docker.internal:5011`.
+    # Vuota per difetto, e allora nomina un host che non esiste: lo schema è
+    # quello di `EM_PEER_HOST` nel servizio del server.
+    extra_hosts:
+      - "${EM_STRATIFIELD_HOST_ALIAS:-nessun-host.invalid}:host-gateway"
     environment:
       # --- identity: WHO IS DICTATING, and the reason this is not optional ----
       # No ingestion without an author. The assistant refuses to write without a
@@ -1266,9 +1278,10 @@ services:
       # (`stratigraph-asr/streaming-asr`, porta 8020 sull'host) e da qui si
       # raggiunge come `ws://host.docker.internal:8020/ws`: sotto colima quel
       # nome si risolve già in ogni contenitore, verificato il 28 dicembre da
-      # dentro `em-dev-stratifield`. Niente `extra_hosts`, apposta: sotto colima
-      # `host-gateway` è il ponte di Docker nella VM e non il Mac, e la riga
-      # toglierebbe la risoluzione che funziona.
+      # dentro `em-dev-stratifield`. Niente `extra_hosts` acceso, apposta: sotto
+      # colima `host-gateway` è il ponte di Docker nella VM e non il Mac, e la
+      # riga toglierebbe la risoluzione che funziona. Su Linux il nome va
+      # chiesto con `EM_STRATIFIELD_HOST_ALIAS` (vedi `extra_hosts` qui sopra).
       #
       # Il token del motore è un segreto del nodo: solo in `.env.dev`, mai qui.
       # L'offline vero vuole CUDA, quindi sul Mac il diario resta sul finto
