@@ -65,8 +65,10 @@ def test_LA_VOCE_non_si_ripete_nel_compose_delle_immagini():
 
 
 def test_LA_RETE_IN_PIU_non_sta_nel_compose():
-    """Senza la variabile non cambia niente, e con la variabile nemmeno: il
-    compose non nomina la rete del diario, quindi non può fallire dove non c'è."""
+    """I due compose di sempre non nominano la rete del diario. Dal MICRO «la
+    rete in più» (stesso giorno) la dichiara un file a sé,
+    `docker-compose.extra-network.yml`, che `fcn-up.sh` aggiunge solo a
+    variabile piena e rete esistente: `test_la_rete_in_piu_di_stratifield.py`."""
     for nome in ("docker-compose.dev.yml", "docker-compose.images.yml"):
         testo = (DEV / nome).read_text()
         assert "EM_STRATIFIELD_EXTRA_NETWORK" not in testo, nome

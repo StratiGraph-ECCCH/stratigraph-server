@@ -375,6 +375,47 @@ export STRATIFIELD_DIR=../../stratigraph-chatbot   # or any path you like
 ./fcn-up.sh
 ```
 
+### StratiField on one more network — `EM_STRATIFIELD_EXTRA_NETWORK`
+
+Optional, empty by default, and for one case: a container StratiField must call
+**by name** that is reachable only from inside another compose project's
+network. The real one (class-C node, 29 December 2026): ARC's diary backend
+listens only on the host's `127.0.0.1:5011`, so `host.docker.internal` does not
+reach it. StratiField joins ARC's network and calls the backend on the
+container's port. In `.env.dev`:
+
+```bash
+EM_STRATIFIELD_EXTRA_NETWORK=stratigraph-diario_default
+EM_STRATIFIELD_ARC_OFFLINE_URL=http://stratigraph-diario-backend-1:5000
+```
+
+`./fcn-up.sh` then adds `docker-compose.extra-network.yml`, which declares the
+`stratifield` service on that network as an external one, so the link comes
+back every time compose recreates `em-dev-stratifield` — a
+`docker network connect` given by hand vanished each time. The default network
+keeps its name (`em-dev_default`): the file does not redeclare it.
+
+- **Empty**: the file is not added and the rendered compose is identical to
+  before, byte for byte.
+- **The network does not exist** (ARC is off, or starts after the node): the
+  file is not added — an external network that is missing would make the
+  whole `up` fail — and the script prints the `docker network connect` to give
+  once ARC is up. The rest of the node comes up.
+- **One service by hand** keeps the network only with the same file:
+
+  ```bash
+  docker compose --env-file .env.dev -f docker-compose.dev.yml \
+    -f docker-compose.extra-network.yml up -d stratifield
+  ```
+
+  (plus `-f docker-compose.images.yml` / `-f docker-compose.field.yml` if the
+  node uses them). Without it the container comes back without the network,
+  and the next `./fcn-up.sh` puts it back.
+
+The way that would make all this unnecessary is ARC's backend listening beyond
+`127.0.0.1`; that is ARC's compose, not this one. More in
+`docs/ARC-SPEECH-MOCK.md`.
+
 ## Install — the step that was missing, and it comes first
 
 **`docker-compose.dev.yml` builds from THREE repositories side by side.** Clone

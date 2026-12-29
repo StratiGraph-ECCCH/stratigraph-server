@@ -519,6 +519,17 @@ sg_twinning_url() {
   fi
 }
 
+#: IL NOME DELLA RETE IN PIÙ (29 dicembre 2026, MICRO «la rete in più»).
+#: `EM_STRATIFIELD_EXTRA_NETWORK` dall'ambiente o dall'ultima riga di
+#: `.env.dev`, con un eventuale commento in coda e le virgolette tolti. Stampa
+#: niente se è vuota. Un posto solo che la legge: `fcn-up.sh` per decidere se
+#: aggiungere `docker-compose.extra-network.yml`, `sg_connect_extra_network`
+#: per il collegamento. Va chiamata da `dev-stack/`.
+sg_extra_network_name() {
+  local net="${EM_STRATIFIELD_EXTRA_NETWORK:-$( [ -f .env.dev ] && grep -E '^EM_STRATIFIELD_EXTRA_NETWORK=' .env.dev | tail -1 | cut -d= -f2- || true )}"
+  printf '%s' "$net" | sed 's/[[:space:]]*#.*$//' | tr -d "\"' "
+}
+
 #: UNA RETE IN PIÙ PER STRATIFIELD (E.D., 29 dicembre 2026, dal nodo di classe C).
 #: Il backend del diario di ARC ascolta solo su `127.0.0.1:5011` dell'host, e
 #: lì `host.docker.internal` non arriva: `em-dev-stratifield` lo raggiunge
@@ -537,10 +548,7 @@ sg_twinning_url() {
 #: Va chiamata da `dev-stack/`.
 sg_connect_extra_network() {
   local box="${1:-}" net="${2:-}"
-  if [ -z "$net" ]; then
-    net="${EM_STRATIFIELD_EXTRA_NETWORK:-$( [ -f .env.dev ] && grep -E '^EM_STRATIFIELD_EXTRA_NETWORK=' .env.dev | tail -1 | cut -d= -f2- || true )}"
-  fi
-  net="$(printf '%s' "$net" | sed 's/[[:space:]]*#.*$//' | tr -d "\"' ")"
+  [ -n "$net" ] || net="$(sg_extra_network_name)"
   [ -n "$net" ] && [ -n "$box" ] || return 0
   if ! docker network inspect "$net" >/dev/null 2>&1; then
     echo "· $box: la rete $net non c'è (il progetto compose che la crea è spento?)." >&2

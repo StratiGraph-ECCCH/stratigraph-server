@@ -128,20 +128,29 @@ EM_STRATIFIELD_EXTRA_NETWORK=stratigraph-diario_default
 EM_STRATIFIELD_ARC_OFFLINE_URL=http://stratigraph-diario-backend-1:5000
 ```
 
-`./fcn-up.sh` runs `docker network connect` after every start
-(`sg_connect_extra_network` in `platform.sh`): done by hand it vanished each
-time compose recreated `em-dev-stratifield`. Empty, nothing happens. A network
-that does not exist (ARC is off, or not installed) is reported and the node
-starts anyway. A `docker compose up -d stratifield` run by hand recreates the
-container *without* the network: run `./fcn-up.sh` again, or the
-`docker network connect` it prints.
+With the variable set and the network present, `./fcn-up.sh` adds
+`dev-stack/docker-compose.extra-network.yml`, which declares the `stratifield`
+service on that network as an external one: the link comes back every time
+compose recreates `em-dev-stratifield` (done by hand with
+`docker network connect` it vanished). The default network keeps its name,
+`em-dev_default`. Empty, the file is not added and the rendered compose is
+identical to before. After the start, `sg_connect_extra_network` in
+`platform.sh` checks: «already on the network» when the file did its job, or the
+`docker network connect` to give when the network was missing (ARC off, or not
+installed) — then the file is left out, because an external network that is
+missing makes the **whole** `up` fail, and the node starts anyway.
 
-Why the script and not an external network in the compose: compose cannot
-declare a network only when a variable is set, and an external network that
-is missing makes the **whole** `up` fail, so a node without ARC, or with ARC
-still starting, would not come up at all. The script degrades to a line of
-warning. Making ARC's backend listen beyond `127.0.0.1` would remove the need
-for either; that is ARC's compose to change, not this one.
+One service by hand keeps the network only with the same file:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml \
+  -f docker-compose.extra-network.yml up -d stratifield
+```
+
+Why a file of its own and not a line in the dev compose: compose cannot declare
+a network only when a variable is set. Making ARC's backend listen beyond
+`127.0.0.1` would remove the need for either; that is ARC's compose to change,
+not this one.
 
 **The version that knows these variables.** `EM_STRATIFIELD_ARC_TOKEN` and
 `EM_STRATIFIELD_ARC_COMMAND_MODE` arrive with StratiField `1.6.0-dev.18`; the

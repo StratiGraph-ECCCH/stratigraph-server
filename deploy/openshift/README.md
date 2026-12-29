@@ -153,6 +153,16 @@ the node. Aliases are on the same row. «Empty» and «absent» are the same for
 all of them **except** where the default column says *absent only*: there an
 empty value replaces the default with `""`, so leave those out of the ConfigMap.
 
+Not in these tables, because no code reads it: `EM_STRATIFIELD_EXTRA_NETWORK`
+(29 Dec 2026) is a setting of the dev stack's `fcn-up.sh`, which attaches the
+`stratifield` container to one more Docker network
+(`dev-stack/docker-compose.extra-network.yml`) — on the class-C node, ARC's
+`stratigraph-diario_default`, so StratiField reaches the diary backend that
+listens only on the host's `127.0.0.1:5011` as
+`http://stratigraph-diario-backend-1:5000`. On OpenShift there is nothing to
+declare: pods reach each other by Service name, and StratiField's
+`EM_STRATIFIELD_ARC_OFFLINE_URL` points at ARC's Service directly.
+
 ### Obligatory
 
 The preflight refuses to start without these.

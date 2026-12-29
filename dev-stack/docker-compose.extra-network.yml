@@ -1,0 +1,45 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# UNA RETE IN PIÙ PER STRATIFIELD, DICHIARATA (E.D., 29 dicembre 2026, dal
+# nodo di classe C).
+#
+# Il backend del diario di ARC ascolta solo su `127.0.0.1:5011` dell'host, e
+# lì `host.docker.internal` non arriva: `em-dev-stratifield` lo raggiunge
+# entrando nella rete del progetto compose di ARC e chiamandolo per nome,
+# `http://stratigraph-diario-backend-1:5000`. Un `docker network connect` dato
+# a mano sparisce a ogni ricreazione del contenitore; dichiarata qui, la rete
+# torna ogni volta che compose lo ricrea.
+#
+# QUESTO FILE SI AGGIUNGE SOLO SE LA RETE LA SI CHIEDE. `fcn-up.sh` lo mette
+# nella lista dei `-f` quando `EM_STRATIFIELD_EXTRA_NETWORK` è piena in
+# `.env.dev` (o nell'ambiente) E la rete esiste. Due ragioni per un file a sé
+# invece di una riga nel compose di sviluppo:
+#   · compose non sa dichiarare una rete solo se una variabile è piena: nel
+#     compose di base la rete ci sarebbe sempre, con un nome di ripiego;
+#   · una rete esterna che manca fa fallire l'`up` INTERO, e sulla classe C
+#     succede ogni volta che ARC è spento o parte dopo il nodo.
+# Senza la variabile questo file non entra e il compose reso è identico a
+# quello di prima, byte per byte (`tests/test_la_rete_in_piu_di_stratifield.py`).
+#
+# LA RETE DI FABBRICA NON CAMBIA NOME. Il compose di sviluppo non dichiara
+# reti: tutti i servizi stanno su `default`, cioè `em-dev_default`. Qui non si
+# ridichiara `default` (un nome diverso staccherebbe tutti i contenitori
+# esistenti), e il servizio la rinomina nella sua lista solo perché una lista
+# di reti, una volta scritta, sostituisce quella implicita.
+#
+# A MANO, un servizio solo, con la rete (da `dev-stack/`):
+#   docker compose --env-file .env.dev -f docker-compose.dev.yml \
+#     -f docker-compose.extra-network.yml up -d stratifield
+# (più `-f docker-compose.images.yml` / `-f docker-compose.field.yml` se il
+# nodo li usa). Senza questo `-f` il contenitore si ricrea senza la rete, e il
+# prossimo `./fcn-up.sh` la rimette.
+# ═══════════════════════════════════════════════════════════════════════════
+services:
+  stratifield:
+    networks:
+      default: {}
+      stratifield-extra: {}
+
+networks:
+  stratifield-extra:
+    external: true
+    name: "${EM_STRATIFIELD_EXTRA_NETWORK:?EM_STRATIFIELD_EXTRA_NETWORK vuota: questo file si aggiunge solo con la rete in .env.dev}"

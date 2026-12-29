@@ -410,6 +410,19 @@ if [ "$LOCAL_S3D" = "yes" ]; then
   fi
   echo "▶ modo s3Dgraphy LOCALE: StratiGraph Server/StratiGraph Catalog useranno ../../s3Dgraphy/src (edita e riavvia per testare)."
 fi
+# LA RETE IN PIÙ DI STRATIFIELD, DICHIARATA (29 dicembre 2026, MICRO «la rete
+# in più»). Con `EM_STRATIFIELD_EXTRA_NETWORK` piena e la rete che esiste, il
+# compose prende anche `docker-compose.extra-network.yml`: `stratifield` è
+# dichiarato su quella rete e ci torna a ogni ricreazione, non solo dopo il
+# `docker network connect` del passo 3-quater. Rete che non c'è (ARC spento):
+# il file NON entra, perché una rete esterna mancante farebbe fallire l'`up`
+# intero, e il 3-quater dice cosa fare. Vuota: niente, il compose è quello di
+# sempre.
+EXTRA_NET="$(sg_extra_network_name)"
+if [ -n "$EXTRA_NET" ] && docker network inspect "$EXTRA_NET" >/dev/null 2>&1; then
+  COMPOSE+=(-f docker-compose.extra-network.yml)
+  echo "· stratifield anche sulla rete $EXTRA_NET (EM_STRATIFIELD_EXTRA_NETWORK, docker-compose.extra-network.yml)"
+fi
 # ── 4-bis · I FRATELLI, PRIMA DEI PULL ───────────────────────────────────────
 #
 # `fcn-install.sh` è il posto dove questo si prepara, ma `fcn-up.sh` è quello
@@ -591,12 +604,11 @@ fi
 # ── 3-quater · STRATIFIELD SULLA RETE DEL DIARIO, SE LO SI CHIEDE ──────────
 #
 # `EM_STRATIFIELD_EXTRA_NETWORK` in `.env.dev` (29 dicembre 2026, nodo di
-# classe C): il contenitore entra in quella rete dopo ogni accensione, perché
-# un `docker network connect` dato a mano sparisce quando compose lo ricrea.
-# Qui e non nel compose: una rete esterna dichiarata là fa fallire l'`up`
-# INTERO dove la rete non c'è (ARC spento, o un nodo senza ARC), e compose non
-# sa dichiarare una rete solo se una variabile è piena. Vuota, non succede
-# niente. Vedi `sg_connect_extra_network` in `platform.sh`.
+# classe C). Quando la rete c'era prima dell'`up`, il compose l'ha già
+# dichiarata (`docker-compose.extra-network.yml`, passo 4) e qui si legge solo
+# «già sulla rete». Quando non c'era, lo dice col comando da dare dopo; se è
+# comparsa nel frattempo, collega. Vuota, non succede niente. Vedi
+# `sg_connect_extra_network` in `platform.sh`.
 sg_connect_extra_network em-dev-stratifield || true
 
 # Un servizio rinominato lascia indietro il contenitore col nome vecchio:

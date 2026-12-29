@@ -15,6 +15,16 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **La rete in più di StratiField, dichiarata** (29 dic 2026, MICRO, dal nodo di classe C).
+  `EM_STRATIFIELD_EXTRA_NETWORK` piena e rete esistente → `fcn-up.sh` aggiunge
+  `docker-compose.extra-network.yml`, che dichiara il servizio `stratifield` anche su quella
+  rete esterna: il collegamento torna a ogni ricreazione del contenitore, e con lo stesso `-f`
+  anche a un `docker compose up` di un servizio solo. La rete di fabbrica resta
+  `em-dev_default` (il file non ridichiara `default`). Vuota: il file non entra e il compose
+  reso è identico a prima, verificato con `config`. Rete assente: il file non entra (una rete
+  esterna mancante fa fallire l'`up` intero) e `sg_connect_extra_network` dice il comando da
+  dare dopo. La grafia della classe sotto la A è `below_a`, minuscola, dappertutto nel nodo.
+  `README-DEV`, `ARC-SPEECH-MOCK`, deploy README, esempio di `.env.dev`.
 - **La voce vera sul nodo regge un riavvio** (29 dic 2026, MICRO, dal nodo di classe C).
   La strada delle immagini porta StratiField alla `1.6.0-dev.18` (era la dev.13, che non
   conosceva `EM_STRATIFIELD_ARC_TOKEN` né `EM_STRATIFIELD_ARC_COMMAND_MODE`; misurata sul
