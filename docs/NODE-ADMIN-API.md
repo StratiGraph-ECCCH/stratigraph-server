@@ -641,8 +641,9 @@ cannot have one yet:
 * expired → `409`, with how long ago; wrong → `403`, with the attempts left;
   five wrong codes close it → `423`;
 * no code for this iD here → `404`, «ask the manager of this node»;
-* a password shorter than 8, Keycloak not reachable or refusing, or the
-  password rule of `password_way` not holding → the code is **not spent**.
+* a password shorter than the node's minimum (4 on a field node, 8 elsewhere:
+  see below), Keycloak not reachable or refusing, or the password rule of
+  `password_way` not holding → the code is **not spent**.
 
 A person who is not in the ticket, or whose code expired or closed, gets the
 password by hand as before (`POST /v1/admin/people/{orcid}/password`).
@@ -667,6 +668,113 @@ nobody). On, it shows in three places, with words for a person:
 
 It changes no rule: not the minimum length of a password, not a door. A
 successful `POST /v1/enrol` on a node in trial mode repeats the card's `trial`.
+(The shorter password of a field node, below, is a rule of every field node,
+trial or not, and is declared on its own.)
+
+## Entering a field node with a phone (E.D., 29 Dec 2026)
+
+An ORCID is sixteen digits with dashes. Typing it on a phone, on a site, with
+dirty hands, is what made the field node impractical — more than the password.
+Five decisions of E.D.; the reasons in full are at the head of
+`app/field_entry.py`.
+
+```
+GET  /v1/admin/twinning/fields/{field}/cards?field_url=…   institutional, operators
+POST /v1/field-sign-in            public — {who, password[, new_password]}
+POST /v1/field-sign-in/refresh    public — {refresh_token}
+POST /v1/admin/field/enrolment-code   field, operators — {orcid, name, i_answer_for_this_id}
+```
+
+**1 · The card with the QR.** On the institutional node, Sincronizzazione →
+the twinned field → «Stampa le cartoline» prints one card per person of the
+ticket who has a code, ready to cut: name, iD, the QR, the code written out,
+and **in words when it expires** — the exact date once the field's receipt
+brought it (the field computes it at the import and signs it into the
+receipt), before that «72 hours from when the field accepts the ticket, at the
+latest until …». The QR carries an **address of the field node**:
+`https://<field>/home/enrol.html#v=1&id=<iD>&n=<name>&c=<code>`. A URL because
+the camera reader of any phone opens a URL with a tap and only displays plain
+text — a text block of our own would be an invented format that only our
+pages read. The data are in the **fragment** (after `#`), which a browser
+never sends to a server: they reach no proxy log and no node log; the page
+reads them, greets the person by name, asks only for the password they choose,
+and sends `POST /v1/enrol`. No internet needed: the address is the field
+node's on the site's network. The institutional node does not know that
+address, so whoever prints writes it (`field_url`), each time: the panel keeps
+nothing on the device.
+The QR lives as long as the code it carries. Who printed, and when, goes to
+the node's log (`twinning.cards`); the codes never do.
+
+**2 · Signing in by surname.** Only on a declared field node, at its entrance
+(the console's door shows «Il tuo cognome, o il nome» beside the realm's
+buttons when `GET /v1/auth-config` says `field_sign_in`). The node looks in its
+register for the people whose name holds every word written, whole words, no
+case, no accents, and tries the password on each in Keycloak with its own
+client (`EM_FIELD_SIGNIN_CLIENT_ID` / `_SECRET`; the dev compose passes
+`em-server` and its per-node secret, so existing field realms need no change).
+**Two people with the same surname are told apart by their password**: each
+has their own, and the one it is right for gets in; no list of namesakes and
+no iD is ever shown. Only when the same password is right for both — which
+only somebody who knows it can find out — the answer asks for first name and
+surname. A name that matches nobody answers exactly like a wrong password
+(same status, same sentence, and Keycloak is asked all the same, so it is not
+faster). A temporary password given by the manager answers `must_choose`, and
+the door asks there for the person's own. Ten wrong attempts with the same
+words in fifteen minutes stop those words for the rest of the quarter of an
+hour; Keycloak's own protection per account still holds.
+
+**3 · Four characters on a field node, declared.** Every field node, not only
+in trial mode: a local network, a site, machines made for it, and a password
+typed twenty times a day on a phone. The institutional node does not change
+(8). The node **declares** it, because a signature is worth the door it came in
+by: `GET /v1/node` → `sign_in` (`regime: field`, `min_length: 4`, `by_name`,
+and a sentence in Italian and English), the preflight
+(`preflight: declared — FIELD SIGN-IN …`), `GET /v1/auth-config`
+(`password_min_length`), and the **twinning receipt**, signed: the
+institutional node keeps it per field and shows it in `GET /v1/admin/twinning`
+(`field_sign_in`) and in Sincronizzazione beside the field. The console's
+password fields and `dev-stack/offline-password.sh` follow the same number.
+
+**4 · The reset from the phone.** The panel **Campo** (only on a field node,
+only for whoever manages it) is narrow on purpose: write part of a name, pick
+the person, give them a password. It is the same route,
+`POST /v1/admin/people/{orcid}/password`, and stays **temporary** as that route
+makes it: at the next sign-in — by name, too — the person chooses their own.
+
+**5 · A code from the field manager, who declares the iD.** Somebody arrived on
+the site who is not in the ticket. In the panel Campo, or with
+`POST /v1/admin/field/enrolment-code`, the manager of the field node issues
+them a code, to be told aloud or scanned from the manager's screen, and
+**declares their ORCID now**, answering for it (`i_answer_for_this_id: true`,
+or nothing is issued). The risk is written where the iD is typed and in the
+answer: *if the iD is wrong, when the field talks to the institutional node
+again the person's work will hang on an identity that does not exist, and will
+not reconcile by itself.* The check digit (ISO 7064 11,2, the last character)
+is verified as it is typed and again on the node: an iD that does not hold is
+refused at once, with the reason, **never corrected**. The person is marked
+«not verified», like somebody added by hand without a network; the node
+records who issued, for whom, with which iD and when (`person.field_code` in
+the log; the code itself never). Same shape and life as the institutional
+node's code: once, 72 hours, never past the end of the campaign; a second code
+while the first is usable is refused.
+
+**The reconciliation exists.** At the next `POST /v1/admin/people/reconcile`
+the field presents the people it could not verify to the institutional node,
+and for each one added with a code it says so (`how: field_code`), with who
+declared the iD and when. On the institutional node the person is kept as
+presented (`presented_by`, `presented_how`, `presented_declared_by`,
+`presented_declared_at`, all in `GET /v1/admin/people`), and the panel of the
+27th — Sincronizzazione → the people of the pair → «Crea la persona qui» — is
+the human step that makes them a person of the node. When they sign in there
+with a real ORCID, the «not verified» mark falls as before.
+
+**What the reconciliation does not give.** Once reconciled, the person has
+access to the field nodes and to the rooms they were added to, and to nothing
+else: no project opens to them because they were reconciled. Creating the
+person adds no room and no group; the next ticket carries them only if they
+are in one of its rooms. The sentence is in the answer of the issuing route
+(`access`), in the panel Campo under the iD, in the institutional node's
+answer to the reconciliation, and beside the click on the institutional node.
 
 ## The panel «Sincronizzazione» (28 Dec 2026)
 

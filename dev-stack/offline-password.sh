@@ -113,7 +113,11 @@ ask() {
 P1="$(ask "offline password for $ORCID: ")"
 P2="$(ask "again: ")"
 [[ "$P1" == "$P2" ]] || KC_EXIT=2 kc_die "the two entries differ: nothing changed"
-[[ ${#P1} -ge 8 ]] || KC_EXIT=2 kc_die "at least 8 characters: nothing changed"
+# il minimo: 4 su un nodo che si dichiara da campo, 8 altrove (E.D., 29 dic
+# 2026, `app/field_entry.py`): la stessa regola del server, dichiarata là
+MIN_LEN=8
+[[ "$(kc_env_of EM_NODE_KIND "")" == field ]] && MIN_LEN=4
+[[ ${#P1} -ge $MIN_LEN ]] || KC_EXIT=2 kc_die "at least $MIN_LEN characters: nothing changed"
 
 # The password goes through stdin (a here-string is a shell builtin), so it is in
 # no command line; the here-string's own trailing newline is the one removed.

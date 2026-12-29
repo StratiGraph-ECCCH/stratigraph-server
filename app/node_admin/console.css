@@ -390,3 +390,53 @@ a.nav-item.nav-out { text-decoration: none; color: var(--sg-muted); }
 .trial-mode { margin: 0; padding: 8px 16px; font-weight: 600; font-size: .92rem;
   color: var(--sg-text); background: var(--sg-surface);
   border-bottom: 1px solid var(--sg-line); border-left: 6px solid var(--sg-warn); }
+
+/* ENTRARE COL TELEFONO (29 dic 2026, `app/field_entry.py`). Tre cose, tutte
+   per uno schermo stretto e per le dita, nessun colore nominato qui:
+   · l'ingresso col nome sulla porta del nodo da campo;
+   · la pagina della cartolina (`enrol.html`);
+   · il pannello «Campo» del gestore, e le cartoline da stampare. */
+.porta-name { display: flex; flex-direction: column; gap: 12px; }
+.porta-name label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.porta-name input { min-height: 48px; font: inherit; font-size: 1.1rem; padding: 0 12px;
+  border-radius: 10px; border: 1px solid var(--sg-line); background: var(--sg-surface); color: var(--sg-text); }
+.porta-name-why { margin: 0; color: var(--sg-muted); }
+.porta-name-said { margin: 0; min-height: 1.2em; color: var(--sg-warn); font-weight: 600; }
+body.enrol { min-height: 100vh; display: flex; justify-content: center; }
+
+.campo .campo-sec { max-width: 560px; margin-bottom: 26px; }
+.campo-find, .campo-code input:not([type=checkbox]), .campo-pw input { width: 100%; min-height: 46px;
+  font: inherit; font-size: 1.05rem; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--sg-line); background: var(--sg-surface); color: var(--sg-text); box-sizing: border-box; }
+.campo-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.campo-person { border: 1px solid var(--sg-line); border-radius: 10px; padding: 10px 12px; background: var(--sg-surface); }
+.campo-person summary { cursor: pointer; display: flex; justify-content: space-between; gap: 8px; min-height: 28px; align-items: center; }
+.campo-pw { display: flex; gap: 8px; margin-top: 10px; }
+.campo-pw button { min-height: 46px; }
+.campo-said { margin: 6px 0 0; }
+.campo-code { display: flex; flex-direction: column; gap: 10px; }
+.campo-code label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.campo-code .campo-answer { flex-direction: row; align-items: center; gap: 10px; }
+.campo-code .campo-answer input { width: 24px; height: 24px; }
+.campo-check { min-height: 1.2em; color: var(--sg-muted); }
+.campo-check.bad, .campo-risk { color: var(--sg-warn); font-weight: 600; }
+.campo-big { font-size: 2rem; letter-spacing: .08em; }
+.campo-qr svg, .card-qr svg { width: 100%; height: auto; display: block; }
+.campo-qr { max-width: 240px; }
+
+.cards-sheet { position: fixed; inset: 0; overflow: auto; z-index: 50; padding: 16px;
+  background: var(--sg-surface); color: var(--sg-text);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0; align-content: start; }
+.cards-head { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.card-cut { display: grid; grid-template-columns: 40% 1fr; gap: 12px; padding: 14px;
+  border: 1px dashed var(--sg-muted); break-inside: avoid; page-break-inside: avoid; }
+.card-text { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.card-name { font-size: 1.15rem; }
+.card-code { font-size: 1.2rem; letter-spacing: .06em; }
+.card-expiry { margin-top: 4px; }
+@media print {
+  body.printing-cards > *:not(.cards-sheet) { display: none !important; }
+  body.printing-cards .cards-sheet { position: static; overflow: visible; padding: 0;
+    grid-template-columns: 1fr 1fr; }
+  .cards-head { display: none; }
+}

@@ -15,6 +15,32 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Entrare in un nodo da campo col telefono** (29 dic 2026, MICRO, cinque decisioni di
+  E.D.; `app/field_entry.py`). **La cartolina col QR**: l'istituzionale stampa, da
+  Sincronizzazione, una cartolina per ogni persona del biglietto che ha un codice, con il
+  nome, l'iD, il codice e in chiaro quando scade (la data vera arriva firmata nella
+  ricevuta; prima, la più tarda possibile). Il QR è un URL del nodo da campo,
+  `…/home/enrol.html#v=1&id=…&n=…&c=…`, coi dati nel frammento, che non esce dal telefono;
+  la pagina fa scegliere la password con `POST /v1/enrol`
+  (`GET /v1/admin/twinning/fields/{field}/cards?field_url=…`). **Si entra col cognome**
+  (`POST /v1/field-sign-in`, solo sul nodo che si dichiara da campo): due omonimi si
+  distinguono con la password e nessun iD compare; un nome che non c'è risponde come una
+  password sbagliata; la password temporanea del gestore si sostituisce lì; il rinnovo passa
+  dal nodo (`/v1/field-sign-in/refresh`), col client riservato del nodo
+  (`EM_FIELD_SIGNIN_CLIENT_ID`/`_SECRET`, nel compose `DEV_CLIENT_ID`/`DEV_CLIENT_SECRET`).
+  **Quattro caratteri su ogni nodo da campo**, otto altrove, **dichiarati**: `sign_in` su
+  `GET /v1/node`, una riga nel preflight, `password_min_length` in `/v1/auth-config`, e nella
+  ricevuta del gemellaggio, che l'istituzionale tiene per campo (`field_sign_in`).
+  **Il reset dal telefono**: il pannello «Campo» della console, stretto, sulla rotta di
+  sempre, temporanea. **Il gestore del campo emette un codice dichiarando l'iD**
+  (`POST /v1/admin/field/enrolment-code`): cifra di controllo verificata e mai corretta, il
+  rischio scritto dove si scrive l'iD, la persona «non verificata», chi ha emesso nel
+  registro; stessa forma e vita del codice del centro. La riconciliazione la porta
+  all'istituzionale come proposta (`presented_how: field_code`, chi ha dichiarato, quando),
+  e il clic del 27 dicembre la fa persona del nodo: **ai nodi da campo e alle sole stanze in
+  cui è stata aggiunta, e a niente altro**. `_SECRETS` uguale; il modo collaudo resta spento
+  di fabbrica. 33 prove nuove (`tests/test_entrare_col_telefono.py`).
+
 - **Come si entra in un nodo da campo: il codice d'iscrizione, e il modo collaudo**
   (29 dic 2026, MICRO). Un nodo da campo non può far entrare con ORCID; reimpostare la
   password a mano su ogni nodo non era pensato. Il biglietto di gemellaggio porta ora, per

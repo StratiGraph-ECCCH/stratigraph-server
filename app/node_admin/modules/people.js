@@ -8,7 +8,7 @@
  * when one is refused. A password typed here goes to the node once and is shown
  * nowhere, ever.
  */
-import { api, confirmTyped, escapeHtml, fieldPasswords, register } from "../console.js";
+import { api, confirmTyped, escapeHtml, fieldPasswords, nodeFacts, register } from "../console.js";
 import { PROFILE_WORD, button, chips, drawer, head, profileChip, tag, toast } from "../kit.js";
 import { t } from "../i18n.js";
 
@@ -20,6 +20,8 @@ async function render(root) {
   //: e non le offre (E.D., 19 dic 2026). La regola la dice il nodo, non questa
   //: pagina — vedi `app/node_kind.py:gives_field_passwords`.
   data.field_passwords = await fieldPasswords();
+  //: il minimo lo dichiara il nodo (`sign_in` su `/v1/node`): 4 sul campo, 8 altrove
+  data.password_min = (await nodeFacts())?.sign_in?.min_length || 8;
   const people = data.people || [];
   root.innerHTML = "";
   const add = button(t("people.add"), () => addDialog(data, root), "pri");
@@ -217,7 +219,7 @@ function tabPassword(body, p, data) {
     : "";
   body.innerHTML = `<p class="k-note">${escapeHtml(t("people.password.why"))}</p>
     ${why ? `<p class="k-note bad">${escapeHtml(why)}</p>` : `
-    <div class="k-form"><input id="k-pw1" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("people.password.min"))}">
+    <div class="k-form"><input id="k-pw1" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("people.password.min", { min: data.password_min || 8 }))}">
       <input id="k-pw2" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("people.password.again"))}"></div>
     <p class="k-faint">${escapeHtml(k.password ? t("people.password.exists") : t("people.password.none"))}</p>`}`;
   if (why) return;

@@ -68,6 +68,10 @@ let authConfig = null;
 //: the refresh token and the timer that uses it. In memory, like the access
 //: token: a refresh token in web storage is a credential that outlives the tab.
 let refreshToken = "";
+//: ENTRATI COL NOME (29 dic 2026, `app/field_entry.py`): la sessione l'ha
+//: aperta il nodo col suo client riservato, e il rinnovo passa da lui
+//: (`POST /v1/field-sign-in/refresh`), non dal realm
+let fieldSession = false;
 let refreshTimer = 0;
 let refreshDue = 0;
 const SILENT_KEY = "sg.console.silent-tried";
@@ -211,7 +215,11 @@ export const confirmTyped = _confirm.confirmTyped;
 //: chiunque abbia firmato — le sue stanze, gli strumenti — e gli altri solo
 //: l'operatore. Chi decide chi è operatore resta `/v1/admin/whoami`.
 let isOperator = false;
-const visible = () => MODULES.filter((m) => isOperator || m.everyone);
+//: un modulo `fieldOnly` (il pannello del campo, 29 dic 2026) compare solo
+//: dove il nodo si dichiara da campo: altrove non avrebbe niente da fare
+let NODE_KIND = "";
+const visible = () => MODULES.filter((m) => (isOperator || m.everyone)
+  && (!m.fieldOnly || NODE_KIND === "field"));
 
 function drawNav() {
   nav.innerHTML = "";
@@ -356,7 +364,8 @@ let renewing = null;
 async function renewNow() {
   if (!refreshToken || !authConfig) return false;
   if (!renewing) {
-    renewing = oidc.refresh(authConfig, refreshToken).then((result) => {
+    const renewal = fieldSession ? fieldRefresh(refreshToken) : oidc.refresh(authConfig, refreshToken);
+    renewing = renewal.then((result) => {
       renewing = null;
       if (!result.ok) return false;
       token = result.token;
@@ -391,11 +400,77 @@ function sessionLapsed() {
   again.textContent = t("console.session.again");
   again.addEventListener("click", () => {
     // il ritorno riporta qui, con la stessa query e lo stesso #modulo
-    if (authConfig?.authorization_endpoint) oidc.signIn(authConfig);
-    else window.location.reload();          // nodo senza realm: la porta
+    if (authConfig?.authorization_endpoint && !fieldSession) oidc.signIn(authConfig);
+    else window.location.reload();          // nodo senza realm, o entrati col nome: la porta
   });
   lapsedNote.append(" ", again);
   lapsedNote.scrollIntoView({ block: "nearest" });
+}
+
+/** Il rinnovo di una sessione aperta col nome: dal nodo, nella forma di
+ *  `oidc.refresh` (`{ok, token, refresh_token, expires_in}`). */
+async function fieldRefresh(rt) {
+  try {
+    const answer = await fetch(BASE + "/field-sign-in/refresh", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
+    const got = await answer.json().catch(() => ({}));
+    if (!answer.ok || !got.access_token) return { ok: false };
+    return { ok: true, token: got.access_token, refresh_token: got.refresh_token,
+             expires_in: got.expires_in };
+  } catch { return { ok: false }; }
+}
+
+/** L'INGRESSO COL NOME (E.D., 29 dic 2026). Solo dove il nodo lo offre
+ *  (`field_sign_in` in `/v1/auth-config`: un nodo da campo col client del
+ *  nodo configurato). Si scrive il cognome, o il nome, e la password; il nodo
+ *  trova a chi corrisponde e la prova. Due cognomi uguali si distinguono con
+ *  la password, e nessun iD compare. Se la password era quella temporanea del
+ *  gestore, la pagina chiede di sceglierne una propria, lì. */
+function nameForm() {
+  const form = document.createElement("form");
+  form.className = "porta-name";
+  form.id = "porta-name";
+  const min = authConfig?.password_min_length || 4;
+  form.innerHTML = `<p class="porta-name-why">${escapeHtml(t("porta.name.why"))}</p>
+    <label>${escapeHtml(t("porta.name.who"))}<input name="who" autocomplete="username" autocapitalize="words" required></label>
+    <label>${escapeHtml(t("porta.name.password"))}<input name="password" type="password" autocomplete="current-password" required></label>
+    <label data-new hidden>${escapeHtml(t("porta.name.new", { min }))}<input name="new_password" type="password" autocomplete="new-password" minlength="${min}"></label>
+    <button type="submit" class="porta-main">${escapeHtml(t("porta.name.go"))}</button>
+    <p class="porta-name-said" role="status"></p>`;
+  const said = form.querySelector(".porta-name-said");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    said.textContent = "";
+    const data = Object.fromEntries(new FormData(form));
+    let answer, got;
+    try {
+      answer = await fetch(BASE + "/field-sign-in", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ who: data.who, password: data.password,
+                               new_password: data.new_password || "" }),
+      });
+      got = await answer.json().catch(() => ({}));
+    } catch (error) { said.textContent = error.message; return; }
+    if (answer.status === 409 && got.must_choose) {
+      form.querySelector("[data-new]").hidden = false;
+      form.querySelector("[name=new_password]").required = true;
+      said.textContent = t("porta.name.choose");
+      return;
+    }
+    if (!answer.ok || !got.access_token) {
+      said.textContent = answer.status === 401 ? t("porta.name.notRight")
+        : String(got.detail || answer.status);
+      return;
+    }
+    fieldSession = true;
+    adoptSession({ token: got.access_token, refresh_token: got.refresh_token,
+                   expires_in: got.expires_in });
+    const me = await whoami();
+    if (me) await enter(me);
+  });
+  return form;
 }
 
 /** Take the token from a completed sign-in. */
@@ -421,6 +496,7 @@ async function boot() {
   NODE_NAME = String(told?.name || "");
   NODE_VERSION = String(told?.version || "");
   TRIAL = told?.trial?.on ? told.trial : null;
+  NODE_KIND = String(told?.kind || "");
   if (NODE_NAME || NODE_VERSION || TRIAL) paintStrings();
 
   authConfig = await oidc.loadConfig(BASE).catch(() => null);
@@ -562,6 +638,7 @@ function showSignIn() {
       ways.appendChild(local);
     }
     box.appendChild(ways);
+    if (authConfig.field_sign_in) box.insertBefore(nameForm(), ways);
   } else {
     const line = document.createElement("p");
     line.className = "muted";

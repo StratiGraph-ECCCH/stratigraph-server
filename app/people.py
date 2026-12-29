@@ -125,7 +125,10 @@ class Person:
                  presented_by: Optional[str] = None, presented_at: Optional[str] = None,
                  corrected_to: Optional[str] = None, corrected_at: Optional[str] = None,
                  corrected_by: Optional[str] = None, name_from: Optional[str] = None,
-                 added_at_sign_in: Optional[str] = None) -> None:
+                 added_at_sign_in: Optional[str] = None,
+                 presented_how: Optional[str] = None,
+                 presented_declared_by: Optional[str] = None,
+                 presented_declared_at: Optional[str] = None) -> None:
         self.orcid = normalize(orcid) or ""
         self.name = str(name or "").strip()
         self.profile = profile if profile in PROFILES else "user"
@@ -171,10 +174,19 @@ class Person:
         #: make an iD accredited, nor «on the node» for the rescue of a room.
         #: Cleared as soon as a person (console, package, list) writes it
         self.added_at_sign_in = added_at_sign_in or None
+        #: on the INSTITUTIONAL node, from the field's presentation (E.D., 29 Dec
+        #: 2026): HOW the field added the person (`field_code` — its manager
+        #: issued an enrolment code declaring this iD; `by_hand` — added without
+        #: a network), WHO on the field declared the iD and WHEN. History: the
+        #: human step here (People → create) still decides
+        self.presented_how = presented_how or None
+        self.presented_declared_by = normalize(presented_declared_by)
+        self.presented_declared_at = presented_declared_at or None
 
     _FIELDS = ("verified_by", "verified_at", "orcid_verified_at", "unverified_at",
                "unverified_by", "presented_by", "presented_at", "corrected_to",
-               "corrected_at", "corrected_by", "name_from", "added_at_sign_in")
+               "corrected_at", "corrected_by", "name_from", "added_at_sign_in",
+               "presented_how", "presented_declared_by", "presented_declared_at")
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Person":

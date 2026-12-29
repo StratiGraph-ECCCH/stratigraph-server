@@ -315,3 +315,68 @@ def view(orcid: str) -> Optional[Dict[str, Any]]:
     if not entry:
         return None
     return {k: entry.get(k) for k in ("from", "taken_at", "valid_until", "used_at", "failures")}
+
+
+# ── il codice emesso dal campo (E.D., 29 dic 2026) ───────────────────────────
+#
+# Chi arriva in cantiere senza essere nel biglietto non ha codice. Il gestore
+# del nodo da campo gliene può emettere uno, per una persona sola, da
+# consegnare a voce — dichiarando in quel momento l'iD della persona, di cui
+# risponde (la rotta `POST /v1/admin/field/enrolment-code`). Stessa forma e
+# stessa vita del codice del centro: dieci caratteri, una volta, 72 ore, mai
+# oltre la fine della campagna. Il registro tiene chi l'ha emesso e quando;
+# il codice in chiaro esce una volta sola, nella risposta.
+
+FIELD_ISSUER = "field"
+
+
+def holds_open(orcid: str, *, now: Optional[datetime.datetime] = None) -> Optional[Dict[str, Any]]:
+    """Il codice di `orcid` ancora usabile qui (non usato, non scaduto, non
+    chiuso), senza verifica né sale; None altrimenti."""
+    now = now or _utcnow()
+    entry = _load().get(orcid)
+    if not entry or entry.get("used_at") or int(entry.get("failures") or 0) >= MAX_FAILURES:
+        return None
+    until = _parse(entry.get("valid_until"))
+    if until is None or now >= until:
+        return None
+    return view(orcid)
+
+
+def issue_here(orcid: str, *, by: Optional[str], campaign_ends: Optional[str],
+               now: Optional[datetime.datetime] = None) -> Tuple[str, Dict[str, Any]]:
+    """Un codice emesso dal campo per `orcid`: `(codice in chiaro, riga del
+    registro senza verifica né sale)`. ValueError se ne ha già uno usabile."""
+    now = now or _utcnow()
+    until = now + datetime.timedelta(hours=VALID_HOURS)
+    ends = _end_of(campaign_ends)
+    if ends is not None and ends < until:
+        until = ends
+    code = new_code()
+    salt = secrets.token_bytes(16)
+    with _lock:
+        state = _load()
+        old = state.get(orcid)
+        if old and not old.get("used_at") and int(old.get("failures") or 0) < MAX_FAILURES:
+            still = _parse(old.get("valid_until"))
+            if still is not None and now < still:
+                raise ValueError(
+                    f"{orcid} already holds an enrolment code here, valid until "
+                    f"{old.get('valid_until')} (from «{old.get('from')}»): a second one would leave "
+                    "two ways in. If it was lost, give the person a password by hand instead")
+        state[orcid] = {"salt": base64.b64encode(salt).decode("ascii"),
+                        "digest": base64.b64encode(_digest(code, salt)).decode("ascii"),
+                        "scheme": SCHEME, "from": FIELD_ISSUER, "nonce": "",
+                        "issued_by": by, "taken_at": _iso(now), "valid_until": _iso(until),
+                        "used_at": None, "failures": 0}
+        _save(state)
+    return code, {**(view(orcid) or {}), "issued_by": by}
+
+
+def issued_here(orcid: str) -> Optional[Dict[str, Any]]:
+    """Se il codice di `orcid` l'ha emesso questo campo: chi e quando."""
+    entry = _load().get(orcid)
+    if not entry or entry.get("from") != FIELD_ISSUER:
+        return None
+    return {"issued_by": entry.get("issued_by"), "issued_at": entry.get("taken_at"),
+            "used_at": entry.get("used_at")}

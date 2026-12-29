@@ -220,9 +220,14 @@ function issueCard(root, ctx) {
     <h3 style="margin-top:14px">${escapeHtml(t("sync.fields.title"))}</h3>
     <div class="k-list">${(twin.fields || []).map((f) => `<div class="k-li"><div><b>${escapeHtml(f.field)}</b> ${tag(t(`sync.state.${f.state}`) || f.state, f.state === "seen" ? "ok" : f.state === "expected" ? "warn" : "och")}
       <small>${escapeHtml(t("sync.fields.row", { rooms: (f.rooms || []).join(", "), expires: day(f.expires_at), ends: f.campaign_ends || "—", signs: f.signs_as || "—" }))}</small>
-      ${f.why ? `<small>${escapeHtml(f.why)}</small>` : ""}</div></div>`).join("") || `<div class="k-li"><span class="k-faint">${escapeHtml(t("sync.fields.none"))}</span></div>`}</div>
+      ${f.why ? `<small>${escapeHtml(f.why)}</small>` : ""}
+      ${f.field_sign_in ? `<small>${escapeHtml(t("sync.fields.signIn", { min: f.field_sign_in.min_length, regime: f.field_sign_in.regime }))}</small>` : ""}</div>
+      ${f.enrolment_codes && !["ended", "expired"].includes(f.state) ? `<span data-cards="${escapeHtml(f.field)}"></span>` : ""}</div>`).join("") || `<div class="k-li"><span class="k-faint">${escapeHtml(t("sync.fields.none"))}</span></div>`}</div>
     <div class="k-form" style="margin-top:6px"><label>${escapeHtml(t("sync.receipt.load"))} <input type="file" id="k-s-receipt" accept=".emtwin-receipt,application/json,.json"></label></div>
     <div data-receipt></div>`;
+  card.querySelectorAll("[data-cards]").forEach((slot) => {
+    slot.appendChild(button(t("cards.print"), () => printCards(slot.dataset.cards)));
+  });
   const all = card.querySelector("#k-s-all");
   const sum = card.querySelector("[data-allsum]");
   // the estimate, redrawn when the rooms or the field's name change
@@ -273,6 +278,71 @@ function issueCard(root, ctx) {
     } catch (error) { out.innerHTML = whyHtml(error.message); }
   });
   return card;
+}
+
+// ── LE CARTOLINE COL QR (E.D., 29 dic 2026, MICRO «entrare col telefono») ──
+//
+// Una pagina pronta da tagliare, una cartolina per ogni persona del biglietto
+// che ha un codice: il nome, l'iD, il QR, il codice scritto, e in chiaro
+// quando scade. Il QR porta un indirizzo del NODO DA CAMPO (la sua pagina
+// d'iscrizione) con i dati dopo `#`, che il telefono non manda a nessun
+// server — la forma e il perché in `app/field_entry.py`. L'istituzionale non
+// sa a che indirizzo risponde il campo sulla rete del cantiere: chi stampa lo
+// scrive, ogni volta (il pannello non tiene niente sul dispositivo).
+
+let cardsQr = null;
+function loadCardsQr() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  cardsQr = cardsQr || new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = new URL("../../vendor/qrcode-generator-1.4.4.js", import.meta.url).href;
+    s.onload = () => ok(window.qrcode);
+    s.onerror = () => { cardsQr = null; no(new Error("qr")); };
+    document.head.append(s);
+  });
+  return cardsQr;
+}
+
+async function printCards(field) {
+  // l'indirizzo si chiede ogni volta: questo pannello non tiene niente sul
+  // dispositivo (la regola del guidatore, 28 dic)
+  const url = (window.prompt(t("cards.url", { field }), "") || "").trim();
+  if (!url) return;
+  let got;
+  try {
+    got = await api.get(`/admin/twinning/fields/${encodeURIComponent(field)}/cards?field_url=${encodeURIComponent(url)}`);
+  } catch (error) { toast(error.message, "bad"); return; }
+  let make = null;
+  try { make = await loadCardsQr(); } catch { /* senza QR restano iD e codice */ }
+  const until = String(got.valid_until || "").replace("T", " ").slice(0, 16) + " UTC";
+  const valid = got.valid_until_known ? t("cards.until", { until })
+    : t("cards.atMost", { hours: got.valid_hours, until });
+  const sheet = document.createElement("div");
+  sheet.className = "cards-sheet";
+  sheet.innerHTML = `<p class="cards-head no-cut">${escapeHtml(t("cards.head", { field: got.field, n: got.cards.length }))}
+    <button type="button" data-close>${escapeHtml(t("cards.close"))}</button></p>`;
+  for (const c of got.cards) {
+    const one = document.createElement("article");
+    one.className = "card-cut";
+    let svg = "";
+    if (make) {
+      const qr = make(0, "M"); qr.addData(c.url, "Byte"); qr.make();
+      svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    }
+    one.innerHTML = `<div class="card-qr" aria-label="${escapeHtml(t("cards.qrLabel"))}">${svg}</div>
+      <div class="card-text"><b class="card-name">${escapeHtml(c.name || c.orcid)}</b>
+        <small class="k-mono">${escapeHtml(c.orcid)}</small>
+        <span>${escapeHtml(t("cards.how", { field: got.field }))}</span>
+        <span>${escapeHtml(t("cards.code"))} <code class="card-code">${escapeHtml(c.code)}</code></span>
+        <b class="card-expiry">${escapeHtml(valid)}</b>
+        <small>${escapeHtml(t("cards.keep"))}</small></div>`;
+    sheet.appendChild(one);
+  }
+  const close = () => { sheet.remove(); document.body.classList.remove("printing-cards"); };
+  sheet.querySelector("[data-close]").addEventListener("click", close);
+  document.body.appendChild(sheet);
+  document.body.classList.add("printing-cards");
+  window.setTimeout(() => window.print(), 50);
 }
 
 /** The field side: import the ticket, the fingerprint typed as heard. */
@@ -773,7 +843,15 @@ async function fieldsWaiting(sec, { twin }) {
 /** Where an iD not verified here came from: presented by a field (when, by
  *  whom), added without a network, or arrived «to verify». */
 function origin(p) {
-  if (p.presented_by) return t("sync.people.presentedBy", { node: p.presented_by, at: day(p.presented_at) });
+  if (p.presented_by) {
+    const first = t("sync.people.presentedBy", { node: p.presented_by, at: day(p.presented_at) });
+    // il codice emesso dal campo (29 dic 2026): chi ha dichiarato l'iD, quando,
+    // e che cosa la riconciliazione NON le dà
+    if (p.presented_how === "field_code") {
+      return `${first} · ${t("sync.people.fieldCode", { by: p.presented_declared_by || "—", at: day(p.presented_declared_at) })} ${t("access.only")}`;
+    }
+    return first;
+  }
   if (p.unverified_declared) return t("sync.people.declared", { at: day(p.unverified_at), by: p.unverified_by || "—" });
   return t("sync.people.toVerify");
 }

@@ -318,6 +318,10 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/admin/twinning/accept` | Accept a twinning ticket: trust, address, people, policies (operators) *(node)* | yes |
 | `POST /v1/enrol` | Choose your password on a field node with your one-time enrolment code *(node)* | — |
 | `GET /v1/me/enrolment-codes` | Your one-time enrolment codes for the field nodes this node twinned *(node)* | yes |
+| `POST /v1/field-sign-in` | Sign in to a field node with your name (or iD) and password *(node)* | — |
+| `POST /v1/field-sign-in/refresh` | Renew a session opened by name on a field node *(node)* | — |
+| `POST /v1/admin/field/enrolment-code` | Issue a one-time enrolment code for one person, declaring their iD (field operators) *(node)* | yes |
+| `GET /v1/admin/twinning/fields/{field}/cards` | The enrolment codes of a field's ticket, for printing the cards (operators) *(node)* | yes |
 | `POST /v1/admin/twinning/receipt` | Take a field node's receipt: from expected to seen (operators) *(node)* | yes |
 | `GET /v1/admin/twinning` | The field nodes this node twinned, and the nodes that twinned it (operators) *(node)* | yes |
 | `GET /v1/admin/twinning/fields/{field}/waiting` | What this node keeps for a field node (operators) *(node)* | yes |

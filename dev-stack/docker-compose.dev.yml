@@ -973,6 +973,13 @@ services:
       # la console, il preflight e /v1/node dicono che le password sono deboli
       # per scelta e che sul nodo non vanno dati veri
       EM_NODE_TRIAL: "${EM_NODE_TRIAL:-}"
+      # l'ingresso col nome sul nodo da campo (app/field_entry.py, 29 dic 2026):
+      # il nodo chiede il token a Keycloak col SUO client riservato, em-server,
+      # che sul nodo da campo ha il suo segreto e la concessione diretta gia'
+      # accesa — il realm dei nodi montati non cambia. Serve solo con
+      # EM_NODE_KIND=field; altrove la rotta risponde che non c'e'
+      EM_FIELD_SIGNIN_CLIENT_ID: "${DEV_CLIENT_ID:-em-server}"
+      EM_FIELD_SIGNIN_CLIENT_SECRET: "${DEV_CLIENT_SECRET:-}"
       # --- where the tools' WEB builds live ------------------------------------
       # Set one and the room browser offers "browser" beside "desktop" for that
       # tool: a plain tab at `<web>?server=&room=`, no token, the app signs

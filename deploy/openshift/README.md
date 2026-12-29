@@ -267,6 +267,8 @@ test; `EM_STRATIFIELD_ARC_TOKEN` is its fallback when the server sees it).
 | `EM_NATIVE_CLIENT_ID` | `app/main.py:673` | none |
 | `EM_NODE_NAME` | `app/identity.py:119` | the authority of `EM_PUBLIC_BASE` |
 | `EM_NODE_TRIAL` | `app/trial.py` | off. On (any value but empty, `0`, `false`, `no`, `off`): the node DECLARES trial mode — weak passwords by choice, no real data — with a fixed notice in the console, a line in the preflight and `trial` on `GET /v1/node`. Changes no rule. Never on a node with real data |
+| `EM_FIELD_SIGNIN_CLIENT_ID` | `app/field_entry.py` | none: no sign-in by name. On a field node (`EM_NODE_KIND=field`), the Keycloak client the node asks a token from when a person signs in with their NAME instead of their iD (`POST /v1/field-sign-in`); it needs direct access grants and the `em-server` audience. The dev compose passes `DEV_CLIENT_ID` (`em-server`, already so in the realm) |
+| `EM_FIELD_SIGNIN_CLIENT_SECRET` | `app/field_entry.py` | none (a public client). The secret of that client; the dev compose passes `DEV_CLIENT_SECRET`, which `fcn-field-setup.sh` generates per field node. Read from the environment only, never logged |
 | `EM_CORS_ORIGINS` | `app/main.py:369` | `*` |
 
 **Neighbours and faces** (absent = «not configured» on the node's page)

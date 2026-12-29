@@ -80,6 +80,7 @@ from . import transfer as transfer_module
 from . import twinning as twinning_module
 from . import enrolment as enrolment_module
 from . import trial as trial_module
+from . import field_entry as field_entry_module
 from .access import Acl, Group, Role, may_assign, parse_role
 from .access import describe as acl_describe
 from .corpus import (CORPUS_STORE, RESIDENT, canonical_digest, may_read_whole,
@@ -817,6 +818,13 @@ class AuthConfig(BaseModel):
     #: node refuses is not a way in: a door drawn from the node's kind in the
     #: page would be the policy written twice.
     field_password: bool = True
+    #: 29 Dec 2026 · whether this node lets people in with their NAME instead
+    #: of their iD (`POST /v1/field-sign-in`): a declared field node with the
+    #: sign-in client configured (`app/field_entry.py`)
+    field_sign_in: bool = False
+    #: …and the shortest password it accepts: 4 on a field node, 8 elsewhere —
+    #: the same number `GET /v1/node` declares in `sign_in`
+    password_min_length: int = 8
 
 
 @v1_public.get("/auth-config", summary="How to sign in to this node: realm, client and endpoints", response_model=AuthConfig, tags=["meta"])
@@ -860,6 +868,8 @@ def auth_config() -> AuthConfig:
         native_client_id=(os.environ.get("EM_NATIVE_CLIENT_ID", "").strip()
                           if issuer else ""),
         field_password=node_kind_module.gives_field_passwords(),
+        field_sign_in=field_entry_module.is_field() and field_entry_module.signin().configured(),
+        password_min_length=field_entry_module.min_length(),
     )
 
 
@@ -1121,6 +1131,12 @@ class NodeOffers(BaseModel):
     #: apposta: StratiField e chi guarda da fuori lo devono sapere prima di
     #: entrare, non dopo
     trial: Dict[str, Any] = Field(default_factory=lambda: {"on": False})
+    #: IL REGIME D'ACCESSO (E.D., 29 dic 2026, `app/field_entry.py`):
+    #: `{regime: field|standard|orcid, min_length, by_name, it, en}`. Su un nodo
+    #: da campo le password hanno almeno 4 caratteri e si entra anche col
+    #: nome: il nodo lo DICHIARA, perché una firma vale quanto la porta da cui
+    #: è entrata. Lo stesso blocco viaggia nella ricevuta del gemellaggio
+    sign_in: Dict[str, Any] = Field(default_factory=dict)
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1189,6 +1205,7 @@ def node_offers() -> NodeOffers:
         node_class=_node_class_card(),
         voice=_voice_card(),
         trial=trial_module.card(),
+        sign_in=field_entry_module.declaration(),
     )
 
 
@@ -7327,6 +7344,11 @@ class PersonOut(BaseModel):
     #: when (the panel says both beside the click that reconciles them)
     presented_by: Optional[str] = None
     presented_at: Optional[str] = None
+    #: E.D., 29 Dec 2026 — how the field added them (`field_code` | `by_hand`),
+    #: who on the field declared the iD and when: shown beside the click
+    presented_how: Optional[str] = None
+    presented_declared_by: Optional[str] = None
+    presented_declared_at: Optional[str] = None
     corrected_to: Optional[str] = None
     #: E.D., 28 Dec 2026 — where the name comes from: `orcid` (kept from an
     #: ORCID sign-in, refreshed by the next) · `hand` (written in the console:
@@ -7442,6 +7464,9 @@ def _person_view(orcid: str, person: Optional["people_module.Person"], acls: Dic
         unverified_at=person.unverified_at if person else None,
         presented_by=person.presented_by if person else None,
         presented_at=person.presented_at if person else None,
+        presented_how=person.presented_how if person else None,
+        presented_declared_by=person.presented_declared_by if person else None,
+        presented_declared_at=person.presented_declared_at if person else None,
         corrected_to=person.corrected_to if person else None,
         name_from=person.name_from if person else None,
         added_at_sign_in=person.added_at_sign_in if person else None)
@@ -11049,7 +11074,9 @@ def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
         notes.append(f"the enrolment codes were not taken: {exc}")
     twinning_module.record_accepted(name, payload, key, by=caller)
     me = node_name() or "this-node"
-    receipt = twinning_module.receipt(sender=me, payload=payload)
+    receipt = twinning_module.receipt(sender=me, payload=payload,
+                                      enrolment_valid_until=enrolled["valid_until"],
+                                      sign_in=field_entry_module.declaration())
     people_module.log_event("twinning.accept", by=caller, peer=name,
                             fingerprint=transfer_module.fingerprint(key),
                             rooms=list(payload.get("rooms") or []),
@@ -11179,6 +11206,298 @@ def my_enrolment_codes(request: Request) -> Dict[str, Any]:
             "note": ("each code works once, on that field node, for "
                      f"{enrolment_module.VALID_HOURS} hours from its ticket's import there: with "
                      "it you choose your password on the field. Keep it to yourself")}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ENTERING A FIELD NODE WITH A PHONE (E.D., 29 Dec 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# The reasons are in `app/field_entry.py`: the card with the QR (printed at the
+# institutional node), the sign-in with a name instead of the iD, the shorter
+# password a field node declares, the code its manager issues for one person.
+
+
+class FieldSignInIn(BaseModel):
+    #: your surname, or your name, or both — or your iD, as before
+    who: str
+    #: the password of THIS node. Never logged, never returned
+    password: str
+    #: only when the node answered `must_choose`: the password given by the
+    #: manager is temporary, and this is the one you choose instead
+    new_password: str = ""
+
+
+def _not_right() -> HTTPException:
+    return HTTPException(status_code=401, detail=field_entry_module.NOT_RIGHT)
+
+
+@v1_public.post("/field-sign-in", summary="Sign in to a field node with your name (or iD) and password",
+                tags=["node"],
+                responses={401: {"description": "the name or iD, or the password, is not right"},
+                           409: {"description": "not a field node; the password is temporary "
+                                                "(must_choose); or the same password answers "
+                                                "for two people of that name"},
+                           429: {"description": "too many wrong attempts with those words"}})
+def field_sign_in(body: FieldSignInIn):
+    """No token, on purpose: this is how one gets one on a field node.
+
+    The node looks in its register for the people whose name holds every word
+    written (no case, no accents), and tries the password on each in
+    Keycloak. Two people with the same surname are told apart BY THEIR
+    PASSWORD: the one it is right for gets in, and no list of namesakes or iD
+    is ever shown. A name that matches nobody answers like a wrong password,
+    with the same sentence. Only a declared field node (`EM_NODE_KIND=field`):
+    an institutional node stays ORCID alone."""
+    if not field_entry_module.is_field():
+        raise HTTPException(status_code=409, detail=(
+            "only a field node lets people in by name: here sign in with ORCID, or with your iD "
+            "and password at the realm's page"))
+    si = field_entry_module.signin()
+    if not si.configured():
+        raise HTTPException(status_code=503, detail=si.why_not())
+    who = (body.who or "").strip()
+    throttle = field_entry_module.THROTTLE
+    if throttle.blocked(who):
+        raise HTTPException(status_code=429, detail=(
+            "too many wrong attempts with these words in the last quarter of an hour: wait, or "
+            "ask the manager of this node"))
+    register = people_module.registry().all()
+    found = field_entry_module.candidates(who, register) if len(who) >= 2 else []
+    if len(found) > field_entry_module.MAX_CANDIDATES:
+        found = []
+    hits: List[Tuple[str, Dict[str, Any]]] = []
+    temporary: List[str] = []
+
+    def _try(username: str, password: Optional[str] = None) -> Tuple[int, Dict[str, Any]]:
+        try:
+            status, payload = si.grant(username, body.password if password is None else password)
+        except keycloak_admin.KeycloakError as exc:
+            raise HTTPException(status_code=503, detail=(
+                f"this node cannot check passwords right now: {exc}")) from None
+        if payload.get("error") in ("unauthorized_client", "invalid_client"):
+            raise HTTPException(status_code=503, detail=(
+                "the realm refuses this node's sign-in client "
+                f"({payload.get('error_description') or payload.get('error')}): the manager "
+                "checks EM_FIELD_SIGNIN_CLIENT_ID and its secret, and that the client allows "
+                "direct access grants"))
+        return status, payload
+
+    if not found:
+        # circa lo stesso tempo di una password sbagliata: un nome che non c'è
+        # non si deve riconoscere dalla risposta, né dalla sua lentezza
+        _try("~nobody-by-this-name~")
+    for orcid in found:
+        status, payload = _try(orcid)
+        if status == 200 and payload.get("access_token"):
+            hits.append((orcid, payload))
+        elif field_entry_module.must_choose(payload):
+            temporary.append(orcid)
+    if len(hits) + len(temporary) > 1:
+        raise HTTPException(status_code=409, detail=(
+            "this password is right for more than one person of that name on this node: write "
+            "your first name and surname"))
+    if not hits and not temporary:
+        throttle.fail(who)
+        raise _not_right()
+    throttle.clear(who)
+    if temporary:
+        orcid = temporary[0]
+        if not body.new_password:
+            return JSONResponse(status_code=409, content={
+                "detail": ("the password you typed was given by the manager of this node and is "
+                           "temporary: choose your own (`new_password`), and sign in with it from "
+                           "now on"),
+                "must_choose": True, "min_length": field_entry_module.min_length()})
+        problem = keycloak_admin.password_problem(body.new_password)
+        if problem:
+            raise HTTPException(status_code=400, detail=f"choose {problem}")
+        if body.new_password == body.password:
+            raise HTTPException(status_code=400, detail=(
+                "choose a password different from the temporary one"))
+        kc = keycloak_admin.admin()
+        if not kc.configured():
+            raise HTTPException(status_code=503, detail=(
+                "this node cannot set passwords right now (Keycloak is not reachable from the "
+                "server): tell the manager of this node"))
+        try:
+            user = kc.user(orcid)
+            if user is None:
+                raise _not_right()
+            kc.set_password(user["id"], body.new_password, temporary=False)
+            kc.clear_update_password(user["id"])
+        except keycloak_admin.KeycloakError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from None
+        people_module.log_event("person.password_chosen", by=orcid, orcid=orcid,
+                                via="field-sign-in")
+        status, payload = _try(orcid, body.new_password)
+        if status != 200 or not payload.get("access_token"):
+            raise HTTPException(status_code=502, detail=(
+                "your password is set, and the realm did not let you in with it yet: sign in "
+                "again"))
+        hits = [(orcid, payload)]
+    orcid, payload = hits[0]
+    person = register.get(orcid)
+    people_module.log_event("person.field_sign_in", by=orcid, orcid=orcid,
+                            by_name=bool(field_entry_module._fold(who))
+                            and not people_module.valid_orcid(who))
+    out: Dict[str, Any] = {"orcid": orcid, "name": person.name if person else "",
+                           **field_entry_module.tokens_out(payload),
+                           "refresh_at": "POST /v1/field-sign-in/refresh"}
+    if trial_module.on():
+        out["trial"] = trial_module.card()
+    return out
+
+
+class FieldRefreshIn(BaseModel):
+    refresh_token: str
+
+
+@v1_public.post("/field-sign-in/refresh", summary="Renew a session opened by name on a field node",
+                tags=["node"])
+def field_sign_in_refresh(body: FieldRefreshIn) -> Dict[str, Any]:
+    """The client the node signs in with is its own (confidential), so the
+    renewal passes through the node too. Same answer as the sign-in."""
+    if not field_entry_module.is_field():
+        raise HTTPException(status_code=409, detail="only a field node opens sessions by name")
+    si = field_entry_module.signin()
+    if not si.configured():
+        raise HTTPException(status_code=503, detail=si.why_not())
+    try:
+        status, payload = si.refresh(body.refresh_token or "")
+    except keycloak_admin.KeycloakError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    if status != 200 or not payload.get("access_token"):
+        raise HTTPException(status_code=401, detail="the session ended: sign in again")
+    return field_entry_module.tokens_out(payload)
+
+
+class FieldCodeIn(BaseModel):
+    #: the person's ORCID iD, DECLARED by whoever issues: checked for its
+    #: check digit, never corrected
+    orcid: str
+    #: the person's name, as this node will know them (and as they will type it
+    #: to sign in)
+    name: str = ""
+    #: «I declare this iD, and I answer for it» (E.D., 29 Dec 2026): without it
+    #: nothing is issued
+    i_answer_for_this_id: bool = False
+
+
+@v1.post("/admin/field/enrolment-code", summary="Issue a one-time enrolment code for one person, declaring their iD (field operators)",
+         tags=["node"],
+         responses={400: {"description": "not an iD (shape or check digit), no name, or the iD "
+                                         "not declared"},
+                    409: {"description": "not a field node, or a usable code already exists"}})
+def field_enrolment_code(body: FieldCodeIn, request: Request) -> Dict[str, Any]:
+    """Somebody arrived on the site who is not in the ticket. The manager of
+    the field node issues them a code, to be told aloud, and DECLARES their iD
+    now: the reconciliation starts from here, and whoever issues answers for
+    that iD. An iD whose check digit does not hold is refused at once — never
+    corrected. The person is marked «not verified», like somebody added by hand
+    without a network; the node records who issued, for whom, with which iD,
+    and when. Same shape and life as the institutional node's code: once, 72
+    hours, never past the end of the campaign.
+
+    What the reconciliation does NOT give: the person will have access to the
+    field nodes and to the rooms they were added to, and to nothing else."""
+    caller = _require_operator(request)
+    if not field_entry_module.is_field():
+        raise HTTPException(status_code=409, detail=(
+            "only a field node issues enrolment codes by hand: on an institutional node people "
+            "sign in with ORCID, and the codes come with the twinning ticket"))
+    why = field_entry_module.orcid_problem(body.orcid)
+    if why:
+        raise HTTPException(status_code=400, detail=f"{why}. {field_entry_module.RISK_EN}")
+    key = people_module.valid_orcid(body.orcid)
+    if not key:
+        raise HTTPException(status_code=400, detail=(
+            "test iDs (0000-0000-…) are accepted only on a node with test people "
+            "(EM_ALLOW_TEST_PEOPLE)"))
+    if not body.i_answer_for_this_id:
+        raise HTTPException(status_code=400, detail=(
+            f"{field_entry_module.RISK_EN} Say that you declare this iD and answer for it "
+            "(`i_answer_for_this_id`: true): nothing was issued"))
+    reg = people_module.registry()
+    person = reg.get(key)
+    if person is not None and person.corrected_to:
+        raise HTTPException(status_code=409, detail=(
+            f"{key} was corrected to {person.corrected_to} on this node: issue the code for the "
+            "right iD"))
+    name = (body.name or "").strip() or (person.name if person else "")
+    if not name:
+        raise HTTPException(status_code=400, detail=(
+            "write the person's name: it is how this node will know them, and how they will "
+            "sign in with their phone"))
+    running = [str(e.get("campaign_ends")) for e in twinning_module.accepted().values()
+               if e.get("campaign_ends") and not twinning_module.ended(e.get("campaign_ends"))]
+    try:
+        code, row = enrolment_module.issue_here(key, by=caller,
+                                                campaign_ends=max(running) if running else None)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    trusted = people_module.trusted_node_names()
+    if person is None:
+        person = people_module.Person(key, name, "user", added_by=caller, name_from="hand")
+    elif body.name.strip() and person.name != body.name.strip():
+        person.name, person.name_from = body.name.strip(), "hand"
+    person.test = people_module.is_test_orcid(key)
+    if (people_module.verification(person, trusted=trusted) in ("unverified", "unknown")
+            and not person.unverified_at):
+        person.unverified_at = people_module._now()
+        person.unverified_by = caller
+    reg.put(person)
+    notes: List[str] = []
+    kc = keycloak_admin.admin()
+    if kc.configured():
+        try:
+            kc.ensure_user(key, person.name, test=person.test)
+        except keycloak_admin.KeycloakError as exc:
+            notes.append(f"Keycloak: {exc} — the code works once the account exists")
+    people_module.log_event("person.field_code", by=caller, orcid=key,
+                            valid_until=row.get("valid_until"))
+    state = people_module.verification(person, trusted=trusted)
+    return {"orcid": key, "name": person.name, "code": code,
+            "valid_until": row.get("valid_until"), "valid_hours": enrolment_module.VALID_HOURS,
+            "issued_by": caller, "issued_at": row.get("taken_at"), "verification": state,
+            "risk": {"it": field_entry_module.RISK_IT, "en": field_entry_module.RISK_EN},
+            "access": {"it": field_entry_module.ACCESS_IT, "en": field_entry_module.ACCESS_EN},
+            "next": ("tell the person the code aloud, or let them scan the QR on your screen: on "
+                     "this node, once, they choose their own password with it (POST /v1/enrol). "
+                     "The code is shown here once and never again"),
+            "notes": notes}
+
+
+@v1.get("/admin/twinning/fields/{field}/cards", summary="The enrolment codes of a field's ticket, for printing the cards (operators)",
+        tags=["node"])
+def twinning_cards(field: str, request: Request,
+                   field_url: str = Query(default="", description=(
+                       "the field node's address on the site's network, as a phone there "
+                       "reaches it: the QR opens its enrolment page"))) -> Dict[str, Any]:
+    """One card per person of the ticket who has a code: name, iD, the code,
+    the QR (an address of the FIELD node with the data after `#`, which never
+    leaves the phone), and when it expires. The exact date once the field's
+    receipt brought it; before, the latest possible. Who printed, and when, is
+    written to the node's log; the codes never are."""
+    caller = _require_operator(request)
+    address = peers_module.valid_address(field_url)
+    if not address:
+        raise HTTPException(status_code=422, detail=(
+            "say where the field node answers on the site's network (`field_url`), as a phone "
+            "there reaches it, e.g. https://192.168.8.10:8443/em: the QR opens that address"))
+    try:
+        got = twinning_module.cards(field)
+    except twinning_module.Refused as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    register = people_module.registry().all()
+    out = []
+    for orcid, code in sorted(got.pop("codes").items(),
+                              key=lambda kv: (register[kv[0]].name.lower()
+                                              if kv[0] in register else kv[0])):
+        name = register[orcid].name if orcid in register else ""
+        out.append({"orcid": orcid, "name": name, "code": code,
+                    "url": field_entry_module.card_url(address, orcid, name, code)})
+    people_module.log_event("twinning.cards", by=caller, field=field, cards=len(out))
+    return {**got, "field_url": address, "cards": out}
 
 
 class TwinReceiptIn(BaseModel):
@@ -11502,9 +11821,16 @@ def node_reconcile_people(body: ReconcileIn, request: Request) -> ReconcileOut:
         if person.test:
             skipped_test += 1
             continue
-        rows.append({"orcid": orcid, "name": person.name,
-                     "declared_at": person.unverified_at, "declared_by": person.unverified_by,
-                     "added_at": person.added_at})
+        row = {"orcid": orcid, "name": person.name,
+               "declared_at": person.unverified_at, "declared_by": person.unverified_by,
+               "added_at": person.added_at, "how": "by_hand"}
+        # il codice emesso dal campo (29 dic 2026): chi l'ha emesso dichiarando
+        # l'iD, e quando — arriva all'istituzionale come proposta
+        coded = enrolment_module.issued_here(orcid)
+        if coded:
+            row.update({"how": "field_code", "declared_by": coded.get("issued_by"),
+                        "declared_at": coded.get("issued_at")})
+        rows.append(row)
     if skipped_test:
         out.notes.append(f"{skipped_test} test people not presented: an institutional node "
                          "accepts no test iD")
@@ -11630,19 +11956,30 @@ def sync_people(body: Dict[str, Any]) -> Dict[str, Any]:
             out.append({"orcid": orcid, "verified": True,
                         "verified_at": person.orcid_verified_at if person else None})
             continue
+        how = str(raw.get("how") or "")
+        how = how if how in ("field_code", "by_hand") else None
+        declared = {"presented_how": how,
+                    "presented_declared_by": people_module.normalize(raw.get("declared_by")),
+                    "presented_declared_at": str(raw.get("declared_at") or "") or None}
         if person is None:
             person = people_module.Person(orcid, str(raw.get("name") or ""), "user",
-                                          presented_by=sender, presented_at=people_module._now())
+                                          presented_by=sender, presented_at=people_module._now(),
+                                          **declared)
             reg.put(person)
-            people_module.log_event("person.presented", by=f"node:{sender}", orcid=orcid)
+            people_module.log_event("person.presented", by=f"node:{sender}", orcid=orcid,
+                                    **({"how": how} if how else {}))
         elif not person.presented_by:
             person.presented_by, person.presented_at = sender, people_module._now()
+            for k, v in declared.items():
+                setattr(person, k, v)
             reg.put(person)
-            people_module.log_event("person.presented", by=f"node:{sender}", orcid=orcid)
+            people_module.log_event("person.presented", by=f"node:{sender}", orcid=orcid,
+                                    **({"how": how} if how else {}))
         out.append({"orcid": orcid, "verified": False, "why": (
             f"presented at «{me}», not verified there yet: the person signs in with ORCID at "
             f"«{me}» (its manager adds them in People if they have no account), or a manager "
-            "there corrects the iD; the next reconciliation brings the answer down")})
+            "there corrects the iD; the next reconciliation brings the answer down. "
+            + field_entry_module.ACCESS_EN)})
     return transfer_module.sealed(transfer_module.ATTEST, me, to=sender, people=out)
 
 

@@ -412,12 +412,26 @@ def record_accepted(name: str, payload: Dict[str, Any], key: str, *, by: Optiona
         return state["accepted"][name]
 
 
-def receipt(*, sender: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-    """La ricevuta del campo, firmata con la sua chiave: risale all'istituzionale."""
+def receipt(*, sender: str, payload: Dict[str, Any],
+            enrolment_valid_until: Optional[str] = None,
+            sign_in: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """La ricevuta del campo, firmata con la sua chiave: risale all'istituzionale.
+
+    Dal 29 dic 2026 porta anche, firmati: fin quando valgono i codici
+    d'iscrizione (calcolato dal campo all'accettazione, così la cartolina
+    stampata al centro dice la data vera), e con che regime d'accesso si entra
+    nel campo (`field_entry.declaration`: il minimo della password, l'ingresso
+    col nome) — una firma vale quanto la porta da cui è entrata, e chi al
+    centro riceve un grafo da lì lo deve poter sapere."""
     key = transfer.public_b64()
+    extra: Dict[str, Any] = {}
+    if enrolment_valid_until:
+        extra["enrolment_valid_until"] = enrolment_valid_until
+    if sign_in:
+        extra["sign_in"] = sign_in
     return transfer.sealed(RECEIPT, sender, to=payload.get("from"), field=payload.get("to"),
                            nonce=payload.get("nonce"), node=sender,
-                           fingerprint=transfer.fingerprint(key))
+                           fingerprint=transfer.fingerprint(key), **extra)
 
 
 # ── la ricevuta (lato istituzionale) ─────────────────────────────────────────
@@ -453,6 +467,13 @@ def take_receipt(envelope: Any, *, me: str, by: Optional[str]) -> Dict[str, Any]
         entry.update({"state": "seen", "seen_at": _iso(_utcnow()), "seen_by": by,
                       "signs_as": signs_as, "field_key": key,
                       "field_fingerprint": transfer.fingerprint(key)})
+        # dalla ricevuta firmata (29 dic 2026): la scadenza vera dei codici, e
+        # il regime d'accesso che il campo dichiara
+        if _parse(payload.get("enrolment_valid_until")) is not None:
+            entry["enrolment_valid_until"] = str(payload.get("enrolment_valid_until"))
+        if isinstance(payload.get("sign_in"), dict):
+            entry["field_sign_in"] = {k: payload["sign_in"].get(k)
+                                      for k in ("regime", "min_length", "by_name", "it", "en")}
         state["issued"][field] = entry
         _save(state)
     transfer.trust(signs_as, key, by)
@@ -475,6 +496,39 @@ def my_codes(orcid: str, *, now: Optional[datetime.datetime] = None) -> List[Dic
                     "ticket_expires_at": entry.get("expires_at"),
                     "valid_hours": enrolment.VALID_HOURS, "usable_until_at_most": _iso(until)})
     return out
+
+
+def cards(name: str, *, now: Optional[datetime.datetime] = None) -> Dict[str, Any]:
+    """Lato istituzionale: per la stampa delle cartoline, i codici in chiaro di
+    un campo e fin quando valgono. La data esatta c'è se la ricevuta l'ha
+    portata (il campo la calcola all'accettazione); prima, c'è il più tardi
+    possibile — la scadenza del biglietto più le ore del codice, mai oltre la
+    fine della campagna. `Refused` se non c'è niente da stampare."""
+    now = now or _utcnow()
+    entry = issued().get(name)
+    if not entry:
+        raise Refused(404, f"this node issued no ticket for «{name}»")
+    if ended(entry.get("campaign_ends"), today=now.date()):
+        raise Refused(409, ended_sentence(name, str(entry.get("campaign_ends")), side="central"))
+    codes = dict(entry.get("enrolment_codes") or {})
+    if not codes:
+        raise Refused(404, (f"the ticket for «{name}» carries no enrolment codes: nobody in it "
+                            "was verified by ORCID here when it was issued"))
+    exact = _parse(entry.get("enrolment_valid_until"))
+    ends = enrolment._end_of(entry.get("campaign_ends"))
+    if exact is not None:
+        until, known = exact, True
+    else:
+        until = _parse(entry.get("enrolment_until"))
+        if until is not None and ends is not None and ends < until:
+            until = ends
+        known = False
+    if until is not None and now >= until:
+        raise Refused(409, (f"the enrolment codes for «{name}» expired on {_iso(until)}: a new "
+                            "ticket brings new ones"))
+    return {"field": name, "state": entry.get("state"), "campaign_ends": entry.get("campaign_ends"),
+            "valid_hours": enrolment.VALID_HOURS, "valid_until": _iso(until) if until else None,
+            "valid_until_known": known, "codes": codes}
 
 
 def view_issued(name: str, entry: Dict[str, Any], *, now: Optional[datetime.datetime] = None

@@ -222,6 +222,18 @@ class KeycloakAdmin:
                                 + (f": {why}" if why else " (the realm's password policy may want more)"),
                                 status)
 
+    def clear_update_password(self, user_id: str) -> None:
+        """Toglie l'azione «aggiorna la password» dopo che la persona ne ha
+        scelta una sua (l'ingresso col nome, 29 dic 2026): la password
+        temporanea del gestore è stata sostituita."""
+        status, payload = self._api("GET", f"/users/{user_id}")
+        if status != 200 or not isinstance(payload, dict):
+            raise KeycloakError(f"Keycloak did not return the account (HTTP {status})", status)
+        left = [a for a in (payload.get("requiredActions") or []) if a != "UPDATE_PASSWORD"]
+        status, _ = self._api("PUT", f"/users/{user_id}", {"requiredActions": left})
+        if status != 204:
+            raise KeycloakError(f"Keycloak did not take the change (HTTP {status})", status)
+
     def facts(self, orcid: str) -> Dict[str, Any]:
         """What the console shows beside a person: exists, enabled, linked to
         ORCID, has a password. Never raises — an unreadable fact is None."""
@@ -243,12 +255,17 @@ def admin(environ: Optional[Dict[str, str]] = None) -> KeycloakAdmin:
     return KeycloakAdmin(environ)
 
 
+#: il minimo di sempre; su un nodo che si dichiara da campo è 4 (E.D., 29 dic
+#: 2026, `app/field_entry.py`), e il nodo lo dichiara sulla sua carta
 MIN_PASSWORD = 8
 
 
-def password_problem(password: Optional[str]) -> Optional[str]:
-    if not password or len(password) < MIN_PASSWORD:
-        return f"a password of at least {MIN_PASSWORD} characters"
+def password_problem(password: Optional[str],
+                     environ: Optional[Dict[str, str]] = None) -> Optional[str]:
+    from . import field_entry
+    least = field_entry.min_length(environ)
+    if not password or len(password) < least:
+        return f"a password of at least {least} characters"
     return None
 
 

@@ -2509,6 +2509,34 @@ shows it before the sign-in. The whole story, with the enrolment code that lets 
 person choose their password on a field node (`POST /v1/enrol`), is in
 `docs/NODE-ADMIN-API.md`.
 
+**The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
+`sign_in`: `{"regime": "field" | "standard" | "orcid", "min_length", "by_name",
+"it", "en"}`. On a node that declares itself a field node (`EM_NODE_KIND=field`)
+passwords need at least **4** characters (8 elsewhere) and people may sign in
+with their **name** instead of their iD: the node declares it, because a
+signature is worth the door it came in by. `GET /v1/auth-config` repeats the two
+facts a sign-in page needs (`password_min_length`, `field_sign_in`), and the
+twinning receipt carries the same block to the institutional node, which shows
+it per field in `GET /v1/admin/twinning` (`field_sign_in`).
+
+**Signing in by name on a field node.** `POST /v1/field-sign-in`, no token,
+`{"who": "Rossi", "password": "…"}`: the node finds the people of its register
+whose name holds every word written (no case, no accents, whole words) and
+tries the password on each in Keycloak. Two people with the same surname are
+told apart by their password; no iD is ever shown. Answers: 200 with
+`access_token`, `refresh_token`, `expires_in`, `orcid`, `name`; 401 with the
+same sentence for a wrong password, a name nobody has, and a wrong iD; 409
+`must_choose` when the password was a temporary one given by the manager (send
+it again with `new_password`); 409 when one password is right for two
+namesakes (write first name and surname); 429 after ten wrong attempts with the
+same words in a quarter of an hour. The session is renewed through the node,
+`POST /v1/field-sign-in/refresh` with `{"refresh_token"}`, because the client
+is the node's own (confidential). Only on a declared field node: an
+institutional node stays ORCID alone (409). The rest — the card with the QR,
+the code the field manager issues (`POST /v1/admin/field/enrolment-code`) and
+the cards (`GET /v1/admin/twinning/fields/{field}/cards`) — is in
+`docs/NODE-ADMIN-API.md`.
+
 **The card.** `GET /v1/node` carries `voice`: `class` and `commands` from the
 node's class, and `archive` — `on`, `retention_months` and `retention_days`
 (an approximation: the truth is calendar months and the date on each object),
@@ -2624,6 +2652,10 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/admin/twinning/accept` | Accept a twinning ticket: trust, address, people, policies (operators) *(node)* | yes |
 | `POST /v1/enrol` | Choose your password on a field node with your one-time enrolment code *(node)* | — |
 | `GET /v1/me/enrolment-codes` | Your one-time enrolment codes for the field nodes this node twinned *(node)* | yes |
+| `POST /v1/field-sign-in` | Sign in to a field node with your name (or iD) and password *(node)* | — |
+| `POST /v1/field-sign-in/refresh` | Renew a session opened by name on a field node *(node)* | — |
+| `POST /v1/admin/field/enrolment-code` | Issue a one-time enrolment code for one person, declaring their iD (field operators) *(node)* | yes |
+| `GET /v1/admin/twinning/fields/{field}/cards` | The enrolment codes of a field's ticket, for printing the cards (operators) *(node)* | yes |
 | `POST /v1/admin/twinning/receipt` | Take a field node's receipt: from expected to seen (operators) *(node)* | yes |
 | `GET /v1/admin/twinning` | The field nodes this node twinned, and the nodes that twinned it (operators) *(node)* | yes |
 | `GET /v1/admin/twinning/fields/{field}/waiting` | What this node keeps for a field node (operators) *(node)* | yes |

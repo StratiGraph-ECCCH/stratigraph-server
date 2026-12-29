@@ -17,6 +17,7 @@ import { boot } from "./console.js";
 import "./modules/home.js";
 import "./modules/rooms.js";
 import "./modules/people.js";
+import "./modules/campo.js";
 import "./modules/groups.js";
 import "./modules/permissions.js";
 // «Trasferimenti» is no longer a panel (28 Dec 2026): its gestures live in
