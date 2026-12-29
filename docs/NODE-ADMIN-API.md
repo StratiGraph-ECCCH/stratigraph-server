@@ -477,7 +477,8 @@ this node's key, the root certificate (`ca`, or the file named by
 signed package as `people-transfer/export`), the first policies (the words of
 `PUT /v1/admin/sync/auto`: `enabled`, `every`, `window`), a nonce, **an expiry
 seven days away**, and **the end of the campaign**. **No password, ever**: each
-person chooses theirs at the first sign-in in the field. The answer carries
+person chooses theirs at the first sign-in in the field — with the one-time
+enrolment code whose check the ticket carries (below, 29 Dec 2026). The answer carries
 `fingerprint` and `fingerprint_spoken` (`26 47 b4 5f …`): the two operators
 compare it by voice — the moment trust passes between two people. Issuing again
 for the same field replaces the ticket not yet used. A campaign already over is
@@ -590,6 +591,82 @@ the field's gate applies the same embargo to whoever reads it there — so the
 archaeologist works with all their files. The responsibility is the operator's:
 **a field node that receives material under embargo goes on an encrypted
 disk**, and revoking its trust does not call back the bytes already written.
+
+## How one gets into a field node: the enrolment code (E.D., 29 Dec 2026)
+
+A field node cannot let people in with ORCID, not even with a network: it is
+not registered with ORCID and has neither a fixed address nor a public domain.
+In the field there is always a personal password, and setting it by hand on
+every node for every person was «complicated and not thought through».
+
+```
+POST /v1/enrol                    public — {orcid, code, password}
+GET  /v1/me/enrolment-codes       signed in, on the institutional node
+```
+
+**The code.** When the institutional node issues a ticket, it makes one
+**one-time enrolment code** per person it attests ORCID verified (and per test
+person, where test people are on): ten characters from Crockford's thirty-two,
+in two groups (`K7Q4M-2XWPN`), about 50 bits. The answer of
+`POST /v1/admin/twinning/ticket` shows them once (`enrolment_codes`, for
+whoever hands them out on paper) and says who travels without one and why
+(`without_enrolment_code`: not verified, so the field could not attest them).
+Each person reads their own, signed in with ORCID at the institutional node:
+`GET /v1/me/enrolment-codes` → `{field, code, campaign_ends, ticket_expires_at,
+valid_hours, usable_until_at_most}`. The list of fields for operators
+(`GET /v1/admin/twinning`) says how many codes, never which.
+
+**What the ticket carries is not the code.** It carries `one_time_enrolment`:
+for each person a 16-byte salt and the 32-byte scrypt of the code
+(`scrypt-n16384-r8-p1`), a `valid_hours`, and a `what` that says in words what
+the block is. Whoever finds the ticket file on a stick learns nothing usable;
+the field node, in a trench, holds no code in clear. The ticket's guard is
+unchanged: no key named like `password`, `secret`, `token` or `hash`, at any
+depth — and the enrolment block has a closed shape (only those keys, that
+scheme, those lengths, at most 168 hours), so it cannot become the pocket of a
+real credential. A ticket whose block has another shape is not signed (`422`)
+and not accepted (`400`, nothing written).
+
+**On the field.** Accepting the ticket writes the checks, valid **72 hours from
+the import and never past the end of the campaign** (counted from the import
+because before it there is nowhere to use the code). The answer says how many
+people and until when (`enrolment_codes`, `enrolment_valid_until`). The person
+then sends `POST /v1/enrol` once, with no token — it is the door for whoever
+cannot have one yet:
+
+* right code → the password is set **as chosen, not temporary**; the code is
+  spent, and works nowhere else (`200`, `{enrolled, used_at, way, next}`);
+* the same code again → `409`, with when it was used and «tell the manager» if
+  it was not you;
+* expired → `409`, with how long ago; wrong → `403`, with the attempts left;
+  five wrong codes close it → `423`;
+* no code for this iD here → `404`, «ask the manager of this node»;
+* a password shorter than 8, Keycloak not reachable or refusing, or the
+  password rule of `password_way` not holding → the code is **not spent**.
+
+A person who is not in the ticket, or whose code expired or closed, gets the
+password by hand as before (`POST /v1/admin/people/{orcid}/password`).
+A new ticket from the institutional node brings new codes, used or not.
+
+## Trial mode, declared and visible (E.D., 29 Dec 2026)
+
+During the trial phase the personal passwords are predictable by choice. So
+that this does not survive the trial by distraction, the node declares it:
+`EM_NODE_TRIAL` (empty, `0`, `false`, `no`, `off` → off; anything else → on,
+because a notice too many is seen and corrected, a missing one is seen by
+nobody). On, it shows in three places, with words for a person:
+
+* **the console**: a fixed notice under the bar, on every panel — «Questo nodo
+  è in modo collaudo: le password sono deboli per scelta, non metterci dati
+  veri.» — and the first line of the node's checks (`trial-mode`);
+* **the preflight**: `preflight: declared — TRIAL MODE …`, whether the node
+  starts or not;
+* **the node's card**: `GET /v1/node` → `trial: {on, it, en, set_by}`, so that
+  StratiField and whoever looks from outside know before signing in. Off:
+  `trial: {on: false}`.
+
+It changes no rule: not the minimum length of a password, not a door. A
+successful `POST /v1/enrol` on a node in trial mode repeats the card's `trial`.
 
 ## The panel «Sincronizzazione» (28 Dec 2026)
 

@@ -47,6 +47,18 @@ Il biglietto non porta password, né hash, né token: la password la sceglie la
 persona al primo accesso sul campo (`POST /v1/admin/people/{orcid}/password`,
 che vale per chi è attestato da un nodo fidato). `issue` lo controlla prima di
 firmare, perché un campo chiamato così in un pacchetto futuro non passi zitto.
+
+## IL CODICE D'ISCRIZIONE (E.D., 29 dic 2026)
+
+Il biglietto porta, per ciascuna persona verificata, la VERIFICA di un codice
+d'iscrizione monouso (`one_time_enrolment`, `app/enrolment.py`): un sale e lo
+scrypt di un codice di cinquanta bit che vale una volta, su quel campo, per 72
+ore dall'accettazione. Il codice in chiaro resta all'istituzionale e lo riceve
+la persona; con quel codice sceglie la sua password sul campo, una volta.
+Non è una credenziale, e la guardia qui sotto non è stata toccata: `_SECRETS`
+è lo stesso, il blocco ha un nome che dice che cos'è, e la sua forma è chiusa
+(`enrolment.check_block`) — firmare o accettare un biglietto dove dentro c'è
+altro, o un hash che non ha la forma di quella verifica, si rifiuta.
 """
 
 from __future__ import annotations
@@ -62,7 +74,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from . import transfer
+from . import enrolment, transfer
 
 #: Le due parole delle buste del gemellaggio, ognuna per la sua porta.
 TICKET = "em-twinning-ticket"
@@ -228,13 +240,21 @@ def _no_secrets(value: Any, where: str = "ticket") -> None:
 def issue(*, sender: str, field: str, url: str, ca: str, rooms: List[str],
           people: Dict[str, Any], policies: Dict[str, Any], campaign_ends: str,
           by: Optional[str], now: Optional[datetime.datetime] = None,
-          operators: Optional[List[str]] = None) -> Dict[str, Any]:
+          operators: Optional[List[str]] = None,
+          enrolment_codes: Optional[Tuple[Dict[str, str], Dict[str, Any]]] = None
+          ) -> Dict[str, Any]:
     """Il biglietto, firmato, e la riga «atteso» nel registro. ValueError: niente scritto.
 
     `operators` (E.D., 27 dic 2026, domanda 8): gli iD che gestiranno il campo,
     in chiaro e firmati dentro il biglietto — è il centro a sapere chi gestirà
     quel campo. Il loro profilo proposto (`super`) sta anche nelle righe delle
-    persone; l'accettazione lo applica solo a chi il campo non ha ancora."""
+    persone; l'accettazione lo applica solo a chi il campo non ha ancora.
+
+    `enrolment_codes` (29 dic 2026): `(codici in chiaro, blocco)` da
+    `enrolment.make`. Il blocco entra nel biglietto firmato; i codici in
+    chiaro restano qui, nel registro, per la persona che li chiede entrando
+    con ORCID (`GET /v1/me/enrolment-codes`), e non escono mai nella vista
+    degli operatori (`view_issued`)."""
     now = now or _utcnow()
     ends = read_day(campaign_ends)
     if not ends:
@@ -251,6 +271,13 @@ def issue(*, sender: str, field: str, url: str, ca: str, rooms: List[str],
             "policies": policies, "nonce": secrets.token_hex(16),
             "expires_at": _iso(now + datetime.timedelta(days=TICKET_DAYS)),
             "campaign_ends": ends, "made_by": by}
+    codes: Dict[str, str] = {}
+    if enrolment_codes is not None:
+        codes, block = enrolment_codes
+        why = enrolment.check_block(block)
+        if why:
+            raise ValueError(f"the enrolment block will not be signed: {why}")
+        body[enrolment.BLOCK] = block
     _no_secrets({k: v for k, v in body.items() if k != "people"})
     _no_secrets([{k: v for k, v in p.items()} for p in (people or {}).get("people") or []],
                 "ticket.people")
@@ -266,7 +293,13 @@ def issue(*, sender: str, field: str, url: str, ca: str, rooms: List[str],
             # field said about itself until its next receipt replaces it
             "signs_as": before.get("signs_as"), "field_key": before.get("field_key"),
             "field_fingerprint": before.get("field_fingerprint"),
-            "seen_at": before.get("seen_at"), "previous_state": before.get("state")}
+            "seen_at": before.get("seen_at"), "previous_state": before.get("state"),
+            # i codici d'iscrizione in chiaro, per la persona e per nessun altro;
+            # valgono al più fino alla scadenza del biglietto più le loro ore
+            "enrolment_codes": dict(codes),
+            "enrolment_until": _iso(now + datetime.timedelta(days=TICKET_DAYS)
+                                    + datetime.timedelta(hours=enrolment.VALID_HOURS))
+            if codes else None}
         _save(state)
     return ticket
 
@@ -355,6 +388,15 @@ def check_ticket(ticket: Any, *, fingerprint: str, name: str,
         raise Refused(409, ended_sentence(name, ends, side="field"))
     if not payload.get("url"):
         raise Refused(400, "the ticket says no address to answer at")
+    if payload.get(enrolment.BLOCK) is not None:
+        why = enrolment.check_block(payload.get(enrolment.BLOCK))
+        if why:
+            raise Refused(400, f"the ticket's enrolment codes do not read: {why}. Nothing was "
+                               "written")
+    try:
+        _no_secrets({k: v for k, v in payload.items() if k != "people"})
+    except ValueError as exc:
+        raise Refused(400, f"{exc}. Nothing was written") from None
     return payload, key
 
 
@@ -417,6 +459,24 @@ def take_receipt(envelope: Any, *, me: str, by: Optional[str]) -> Dict[str, Any]
     return {**entry, "field": field, "already": False}
 
 
+def my_codes(orcid: str, *, now: Optional[datetime.datetime] = None) -> List[Dict[str, Any]]:
+    """Lato istituzionale: i codici d'iscrizione di `orcid` ancora utilizzabili,
+    uno per campo. Qui non si sa se il campo l'ha già consumato: lo dice il
+    campo, alla prova."""
+    now = now or _utcnow()
+    out = []
+    for name, entry in sorted(issued().items()):
+        code = (entry.get("enrolment_codes") or {}).get(orcid)
+        until = _parse(entry.get("enrolment_until"))
+        if not code or until is None or now >= until or ended(entry.get("campaign_ends"),
+                                                               today=now.date()):
+            continue
+        out.append({"field": name, "code": code, "campaign_ends": entry.get("campaign_ends"),
+                    "ticket_expires_at": entry.get("expires_at"),
+                    "valid_hours": enrolment.VALID_HOURS, "usable_until_at_most": _iso(until)})
+    return out
+
+
 def view_issued(name: str, entry: Dict[str, Any], *, now: Optional[datetime.datetime] = None
                 ) -> Dict[str, Any]:
     """Un campo, come lo vede un operatore dell'istituzionale."""
@@ -431,6 +491,8 @@ def view_issued(name: str, entry: Dict[str, Any], *, now: Optional[datetime.date
             state = "expired"
             why = (f"the ticket expired {_ago(now - expires)} ago and its receipt never came "
                    "back: issue a new one")
-    out = {k: v for k, v in entry.items() if k not in ("nonce", "field_key")}
+    out = {k: v for k, v in entry.items()
+           if k not in ("nonce", "field_key", "enrolment_codes", "enrolment_until")}
+    out["enrolment_codes"] = len(entry.get("enrolment_codes") or {})
     out.update({"field": name, "state": state, "why": why})
     return out

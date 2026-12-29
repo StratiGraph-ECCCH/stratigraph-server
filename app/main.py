@@ -78,6 +78,8 @@ from . import delivery as delivery_module
 from . import numbers as numbers_module
 from . import transfer as transfer_module
 from . import twinning as twinning_module
+from . import enrolment as enrolment_module
+from . import trial as trial_module
 from .access import Acl, Group, Role, may_assign, parse_role
 from .access import describe as acl_describe
 from .corpus import (CORPUS_STORE, RESIDENT, canonical_digest, may_read_whole,
@@ -1113,6 +1115,12 @@ class NodeOffers(BaseModel):
     #: deposita. I dati sono pseudonimi, non anonimi. Senza `gpu`: se il motore
     #: di ARC gira su una GPU è configurazione di ARC, e il nodo non lo sa
     voice: Dict[str, Any] = Field(default_factory=dict)
+    #: IL MODO COLLAUDO (29 dic 2026, `app/trial.py`): `{"on": false}`, o
+    #: `{"on": true, "it", "en", "set_by"}` — questo nodo è in collaudo, le
+    #: password sono deboli per scelta, non metterci dati veri. Pubblico
+    #: apposta: StratiField e chi guarda da fuori lo devono sapere prima di
+    #: entrare, non dopo
+    trial: Dict[str, Any] = Field(default_factory=lambda: {"on": False})
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1180,6 +1188,7 @@ def node_offers() -> NodeOffers:
         clock={k: v for k, v in _clock_frame().items() if k != "heard"},
         node_class=_node_class_card(),
         voice=_voice_card(),
+        trial=trial_module.card(),
     )
 
 
@@ -10797,6 +10806,15 @@ class TwinTicketOut(BaseModel):
     #: said in clear before the ticket leaves
     operators: List[Dict[str, str]] = Field(default_factory=list)
     state: str = "expected"
+    #: I CODICI D'ISCRIZIONE (29 dic 2026, `app/enrolment.py`): uno per persona
+    #: verificata, `{orcid, name, code}`. Mostrati QUI una volta, per chi li
+    #: consegna su carta; ogni persona li rilegge da sé entrando con ORCID
+    #: (`GET /v1/me/enrolment-codes`). Il biglietto porta solo la loro verifica
+    enrolment_codes: List[Dict[str, str]] = Field(default_factory=list)
+    #: per quante ore dall'accettazione sul campo vale ciascun codice
+    enrolment_valid_hours: int = 0
+    #: chi viaggia senza codice, e perché: `{orcid, name, why}`
+    without_enrolment_code: List[Dict[str, str]] = Field(default_factory=list)
 
 
 def _clean_name(name: str, what: str) -> str:
@@ -10868,25 +10886,47 @@ async def twinning_ticket(body: TwinTicketIn, request: Request) -> TwinTicketOut
             appointed.append(key)
     package = _people_package(list(body.rooms), list(body.people) + appointed, caller,
                               field_profiles={o: "super" for o in appointed})
+    # il codice d'iscrizione (29 dic 2026): a chi il centro attesta verificato
+    # (o a una persona di prova, dove le persone di prova ci sono), perché il
+    # campo dà la password solo a chi è attestato — un codice per chi non lo
+    # è sarebbe un codice che il campo rifiuta
+    with_code: List[str] = []
+    without_code: List[Dict[str, str]] = []
+    for row in package.get("people") or []:
+        orcid = str(row.get("orcid") or "")
+        if row.get("verified") or (row.get("test") and people_module.test_people_allowed()):
+            with_code.append(orcid)
+        else:
+            without_code.append({"orcid": orcid, "name": str(row.get("name") or ""),
+                                 "why": ("not verified by ORCID on this node: the field cannot "
+                                         "attest them, so no enrolment code. They sign in with "
+                                         "ORCID here once, and the next ticket brings one")})
+    codes = enrolment_module.make(with_code) if with_code else None
     try:
         ticket = twinning_module.issue(
             sender=node_name() or "this-node", field=field, url=address, ca=ca.strip(),
             rooms=list(body.rooms), people=package, policies=policies,
-            campaign_ends=body.campaign_ends, by=caller, operators=appointed)
+            campaign_ends=body.campaign_ends, by=caller, operators=appointed,
+            enrolment_codes=codes)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     fp = transfer_module.fingerprint(transfer_module.public_b64())
     people_module.log_event("twinning.ticket", by=caller, field=field, rooms=sorted(body.rooms),
                             people=len(package.get("people") or []),
                             operators=list(ticket.get("operators") or []),
-                            campaign_ends=ticket["campaign_ends"])
+                            campaign_ends=ticket["campaign_ends"],
+                            enrolment_codes=len(with_code))
     names = {p.get("orcid"): str(p.get("name") or "") for p in package.get("people") or []}
     return TwinTicketOut(field=field, ticket=ticket, fingerprint=fp,
                      fingerprint_spoken=twinning_module.spoken(fp),
                      expires_at=ticket["expires_at"], campaign_ends=ticket["campaign_ends"],
                      rooms=list(ticket["rooms"]), people=len(package.get("people") or []),
                      operators=[{"orcid": o, "name": names.get(o, "")}
-                                for o in ticket.get("operators") or []])
+                                for o in ticket.get("operators") or []],
+                     enrolment_codes=[{"orcid": o, "name": names.get(o, ""), "code": c}
+                                      for o, c in sorted((codes[0] if codes else {}).items())],
+                     enrolment_valid_hours=enrolment_module.VALID_HOURS if codes else 0,
+                     without_enrolment_code=without_code)
 
 
 class TwinAcceptIn(BaseModel):
@@ -10912,6 +10952,10 @@ class TwinAcceptOut(BaseModel):
     receipt: Dict[str, Any]
     #: THIS node's fingerprint, for the other side to compare in its turn
     receipt_fingerprint: str
+    #: quante persone possono scegliersi la password qui col codice d'iscrizione
+    enrolment_codes: int = 0
+    #: fin quando (72 ore da adesso, mai oltre la fine della campagna)
+    enrolment_valid_until: Optional[str] = None
     notes: List[str] = Field(default_factory=list)
 
 
@@ -10996,6 +11040,13 @@ def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
         if w and not w.get("on") and w.get("why"):
             notes.append(f"the ticket's window is written but off here: {w['why']}. "
                          "Say it again with PUT /v1/admin/sync/auto")
+    enrolled = {"people": 0, "valid_until": None}
+    try:
+        enrolled = enrolment_module.take(payload.get(enrolment_module.BLOCK), issuer=name,
+                                         nonce=str(payload.get("nonce") or ""),
+                                         campaign_ends=payload.get("campaign_ends"))
+    except ValueError as exc:      # già controllato da check_ticket: non dovrebbe
+        notes.append(f"the enrolment codes were not taken: {exc}")
     twinning_module.record_accepted(name, payload, key, by=caller)
     me = node_name() or "this-node"
     receipt = twinning_module.receipt(sender=me, payload=payload)
@@ -11006,10 +11057,15 @@ def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
     notes.append("carry the receipt back to the institutional node "
                  "(POST /v1/admin/twinning/receipt there): until then it knows this node as "
                  "expected, not seen, and refuses what it sends")
+    if enrolled["people"]:
+        notes.append(f"{enrolled['people']} person(s) can choose their own password here with "
+                     f"their one-time enrolment code (POST /v1/enrol), until "
+                     f"{enrolled['valid_until']}: they read the code at the institutional node, "
+                     "signed in with ORCID")
     if people_out.added or people_out.updated:
-        notes.append("passwords never travel: each person chooses theirs at the first sign-in "
-                     "here (POST /v1/admin/people/{orcid}/password, for whoever the "
-                     "institutional node attests)")
+        notes.append("passwords never travel: each person chooses theirs here — with the "
+                     "enrolment code, or given by hand (POST /v1/admin/people/{orcid}/password, "
+                     "for whoever the institutional node attests)")
     return TwinAcceptOut(peer=name, fingerprint=transfer_module.fingerprint(key),
                      rooms=list(payload.get("rooms") or []),
                      campaign_ends=str(payload.get("campaign_ends") or ""),
@@ -11019,7 +11075,110 @@ def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
                      receipt=receipt,
                      receipt_fingerprint=twinning_module.spoken(
                          transfer_module.fingerprint(transfer_module.public_b64())),
+                     enrolment_codes=int(enrolled["people"] or 0),
+                     enrolment_valid_until=enrolled["valid_until"],
                      notes=notes)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# THE ENROLMENT CODE — how one gets into a field node (E.D., 29 Dec 2026)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# The reasons are in `app/enrolment.py`. The institutional node makes a
+# one-time code per attested person when it issues a ticket; the person reads
+# it there, signed in with ORCID; the ticket carries only its salted scrypt;
+# on the field the person spends it once to choose their own password.
+
+
+class EnrolIn(BaseModel):
+    orcid: str
+    #: the one-time enrolment code read at the institutional node (`K7Q4M-2XWPN`;
+    #: case, spaces and dashes do not matter)
+    code: str
+    #: the password the person chooses for THIS node. Never logged, never returned
+    password: str
+
+
+@v1_public.post("/enrol", summary="Choose your password on a field node with your one-time enrolment code",
+                tags=["node"],
+                responses={403: {"description": "the code is not right"},
+                           404: {"description": "no code for this iD on this node"},
+                           409: {"description": "the code was used, or it expired"},
+                           423: {"description": "the code is closed after too many wrong attempts"}})
+def enrol(body: EnrolIn) -> Dict[str, Any]:
+    """No token, on purpose: this is the door for whoever cannot have one yet.
+
+    The code comes with the twinning ticket (its salted scrypt; the code itself
+    the person reads at the institutional node, signed in with ORCID). It works
+    ONCE, on this node, for 72 hours from the ticket's import and never past
+    the end of the campaign; five wrong codes close it. The password is set as
+    chosen, not temporary: the person just chose it. A refusal leaves the code
+    as it was — only a password actually set spends it."""
+    if not node_kind_module.gives_field_passwords():
+        raise HTTPException(status_code=409, detail=(
+            "this node declares itself institutional: people sign in with ORCID here, and the "
+            "enrolment code belongs to the field node"))
+    key = accredited_module.normalize(body.orcid) or ""
+    if not people_module.valid_orcid(key):
+        raise HTTPException(status_code=400, detail=f"{body.orcid!r} is not an ORCID iD")
+    problem = keycloak_admin.password_problem(body.password)
+    if problem:
+        raise HTTPException(status_code=400, detail=f"choose {problem}")
+    kc = keycloak_admin.admin()
+    if not kc.configured():
+        raise HTTPException(status_code=503, detail=(
+            "this node cannot set passwords right now (Keycloak is not reachable from the "
+            "server): your code is not spent. Tell the manager of this node"))
+
+    def _set() -> str:
+        way, why = people_module.password_way(key)
+        if way is None:
+            raise HTTPException(status_code=409, detail=f"your code is not spent: {why}")
+        person = people_module.registry().get(key)
+        user = kc.user(key)
+        if user is None:
+            kc.ensure_user(key, person.name if person else "",
+                           test=people_module.is_test_orcid(key))
+            user = kc.user(key)
+        if user is None:
+            raise keycloak_admin.KeycloakError(f"no account for {key} could be made here", 502)
+        kc.set_password(user["id"], body.password, temporary=False)
+        return way
+
+    try:
+        done = enrolment_module.spend(key, body.code, _set)
+    except enrolment_module.Refused as exc:
+        people_module.log_event("person.enrol_refused", by=key, orcid=key, status=exc.status)
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    except keycloak_admin.KeycloakError as exc:
+        raise HTTPException(status_code=502, detail=(
+            f"your code is not spent: {exc}")) from None
+    people_module.log_event("person.enrolled", by=key, orcid=key, way=done["result"],
+                            issuer=done["from"])
+    out: Dict[str, Any] = {"orcid": key, "enrolled": True, "used_at": done["used_at"],
+                           "way": done["result"],
+                           "next": ("sign in on this node with your iD and the password you just "
+                                    "chose. The code is spent: it works nowhere else")}
+    if trial_module.on():
+        out["trial"] = trial_module.card()
+    return out
+
+
+@v1.get("/me/enrolment-codes", summary="Your one-time enrolment codes for the field nodes this node twinned",
+        tags=["node"])
+def my_enrolment_codes(request: Request) -> Dict[str, Any]:
+    """On the institutional node, signed in with ORCID: the code for each field
+    node whose ticket carries you, while it can still be used. This node does
+    not know whether the field already spent it — the field says so when you
+    try."""
+    who = _caller(request)
+    if not who:
+        return {"orcid": None, "codes": [],
+                "note": "dev mode has no identities: there is nobody to show codes to"}
+    return {"orcid": who, "codes": twinning_module.my_codes(who),
+            "note": ("each code works once, on that field node, for "
+                     f"{enrolment_module.VALID_HOURS} hours from its ticket's import there: with "
+                     "it you choose your password on the field. Keep it to yourself")}
 
 
 class TwinReceiptIn(BaseModel):

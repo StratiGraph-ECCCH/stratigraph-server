@@ -174,6 +174,16 @@ def problems(environ: Optional[Dict[str, str]] = None) -> List[str]:
     return out
 
 
+def declarations(environ: Optional[Dict[str, str]] = None) -> List[str]:
+    """What the node DECLARES about itself that is not a refusal, said by the
+    preflight in both outcomes. Today one: the trial mode (E.D., 29 Dec 2026,
+    `app/trial.py`) — weak passwords by choice, which nobody may forget."""
+    env = dict(environ if environ is not None else os.environ)
+    from . import trial
+    line = trial.preflight_line(env)
+    return [line] if line else []
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     # the modules it imports log their own start-up warnings («DEV MODE — every
     # route OPEN») as they are built; here they would print, before the verdict,
@@ -181,6 +191,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     import logging
     logging.disable(logging.WARNING)
     found = problems()
+    for line in declarations():
+        print(f"preflight: declared — {line}", file=sys.stderr)
     if found:
         print("preflight: this node will NOT start — "
               f"{len(found)} thing(s) missing from its configuration:",

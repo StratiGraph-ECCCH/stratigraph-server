@@ -2502,6 +2502,13 @@ withdrawn. It is a **draft** (`status: "draft"`, `approved: false`): the final
 wording goes through the project's ethics work and CNR's data protection
 officer.
 
+**Trial mode on the card** (29 Dec 2026). `GET /v1/node` also carries `trial`:
+`{"on": false}`, or `{"on": true, "it", "en", "set_by": "EM_NODE_TRIAL"}` — this node is
+in trial mode, the passwords are weak on purpose, put no real data on it. A client
+shows it before the sign-in. The whole story, with the enrolment code that lets a
+person choose their password on a field node (`POST /v1/enrol`), is in
+`docs/NODE-ADMIN-API.md`.
+
 **The card.** `GET /v1/node` carries `voice`: `class` and `commands` from the
 node's class, and `archive` — `on`, `retention_months` and `retention_days`
 (an approximation: the truth is calendar months and the date on each object),
@@ -2615,6 +2622,8 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/sync/pull` | A twinned field node takes what this node keeps for it *(node)* | — (a signed envelope) |
 | `POST /v1/admin/twinning/ticket` | Issue a twinning ticket for one field node (operators) *(node)* | yes |
 | `POST /v1/admin/twinning/accept` | Accept a twinning ticket: trust, address, people, policies (operators) *(node)* | yes |
+| `POST /v1/enrol` | Choose your password on a field node with your one-time enrolment code *(node)* | — |
+| `GET /v1/me/enrolment-codes` | Your one-time enrolment codes for the field nodes this node twinned *(node)* | yes |
 | `POST /v1/admin/twinning/receipt` | Take a field node's receipt: from expected to seen (operators) *(node)* | yes |
 | `GET /v1/admin/twinning` | The field nodes this node twinned, and the nodes that twinned it (operators) *(node)* | yes |
 | `GET /v1/admin/twinning/fields/{field}/waiting` | What this node keeps for a field node (operators) *(node)* | yes |

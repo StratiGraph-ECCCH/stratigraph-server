@@ -420,7 +420,8 @@ async function boot() {
   const told = await request("GET", "/node").catch(() => null);
   NODE_NAME = String(told?.name || "");
   NODE_VERSION = String(told?.version || "");
-  if (NODE_NAME || NODE_VERSION) paintStrings();
+  TRIAL = told?.trial?.on ? told.trial : null;
+  if (NODE_NAME || NODE_VERSION || TRIAL) paintStrings();
 
   authConfig = await oidc.loadConfig(BASE).catch(() => null);
 
@@ -639,8 +640,27 @@ async function askForToken() {
   await enter(me);
 }
 
+//: IL MODO COLLAUDO (29 dic 2026, `app/trial.py`): un avviso fisso sotto la
+//: barra, su ogni pannello, finché il nodo lo dichiara (`/v1/node` → `trial`).
+//: Le parole sono del nodo, in italiano e in inglese: l'italiano a chi legge in
+//: italiano, l'inglese a tutti gli altri.
+let TRIAL = null;
+function paintTrial() {
+  let note = document.getElementById("trial-mode");
+  if (!TRIAL) { note?.remove(); return; }
+  if (!note) {
+    note = document.createElement("div");
+    note.id = "trial-mode";
+    note.className = "trial-mode";
+    note.setAttribute("role", "status");
+    document.getElementById("node-bar")?.after(note);
+  }
+  note.textContent = (LOCALE === "it" ? TRIAL.it : TRIAL.en) || TRIAL.en || "";
+}
+
 /** The chrome, repainted in the active language. */
 function paintStrings() {
+  paintTrial();
   const set = (id, text) => {
     const n = document.getElementById(id); if (n) n.textContent = text;
   };

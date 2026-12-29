@@ -15,6 +15,23 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Come si entra in un nodo da campo: il codice d'iscrizione, e il modo collaudo**
+  (29 dic 2026, MICRO). Un nodo da campo non può far entrare con ORCID; reimpostare la
+  password a mano su ogni nodo non era pensato. Il biglietto di gemellaggio porta ora, per
+  ciascuna persona attestata, la **verifica** di un codice d'iscrizione monouso
+  (`one_time_enrolment`: sale e scrypt, mai il codice; `app/enrolment.py`). Il codice
+  (`K7Q4M-2XWPN`, ~50 bit) lo legge la persona sull'istituzionale entrando con ORCID
+  (`GET /v1/me/enrolment-codes`), e l'operatore lo vede una volta nella risposta del
+  biglietto. Sul campo vale **72 ore dall'accettazione**, mai oltre la fine della campagna,
+  e si usa una volta: `POST /v1/enrol` (senza token) imposta la password scelta, non
+  temporanea; seconda volta 409, scaduto 409, sbagliato 403, cinque sbagliati 423; un
+  rifiuto di Keycloak o una password corta non lo consumano. La guardia `_no_secrets` non è
+  toccata (`_SECRETS` uguale): il blocco ha un nome che dice che cos'è e una forma chiusa,
+  controllata alla firma e all'accettazione. **Il modo collaudo** (`EM_NODE_TRIAL`, spento di
+  fabbrica, `app/trial.py`): avviso fisso nella console sotto la barra e primo dei controlli
+  del nodo, una riga nel preflight, `trial` sulla carta `GET /v1/node`; non cambia nessuna
+  regola. 29 prove nuove. README, REST-API, NODE-ADMIN-API, deploy README, compose di
+  sviluppo, esempio di `.env.dev`.
 - **La rete in più di StratiField, dichiarata** (29 dic 2026, MICRO, dal nodo di classe C).
   `EM_STRATIFIELD_EXTRA_NETWORK` piena e rete esistente → `fcn-up.sh` aggiunge
   `docker-compose.extra-network.yml`, che dichiara il servizio `stratifield` anche su quella

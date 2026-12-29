@@ -266,6 +266,7 @@ test; `EM_STRATIFIELD_ARC_TOKEN` is its fallback when the server sees it).
 | `EM_CONSOLE_SCOPE` | `app/main.py:667` | `openid profile email` (*absent only*) |
 | `EM_NATIVE_CLIENT_ID` | `app/main.py:673` | none |
 | `EM_NODE_NAME` | `app/identity.py:119` | the authority of `EM_PUBLIC_BASE` |
+| `EM_NODE_TRIAL` | `app/trial.py` | off. On (any value but empty, `0`, `false`, `no`, `off`): the node DECLARES trial mode — weak passwords by choice, no real data — with a fixed notice in the console, a line in the preflight and `trial` on `GET /v1/node`. Changes no rule. Never on a node with real data |
 | `EM_CORS_ORIGINS` | `app/main.py:369` | `*` |
 
 **Neighbours and faces** (absent = «not configured» on the node's page)

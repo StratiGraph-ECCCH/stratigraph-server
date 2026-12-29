@@ -316,6 +316,8 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/sync/pull` | A twinned field node takes what this node keeps for it *(node)* | — (a signed envelope) |
 | `POST /v1/admin/twinning/ticket` | Issue a twinning ticket for one field node (operators) *(node)* | yes |
 | `POST /v1/admin/twinning/accept` | Accept a twinning ticket: trust, address, people, policies (operators) *(node)* | yes |
+| `POST /v1/enrol` | Choose your password on a field node with your one-time enrolment code *(node)* | — |
+| `GET /v1/me/enrolment-codes` | Your one-time enrolment codes for the field nodes this node twinned *(node)* | yes |
 | `POST /v1/admin/twinning/receipt` | Take a field node's receipt: from expected to seen (operators) *(node)* | yes |
 | `GET /v1/admin/twinning` | The field nodes this node twinned, and the nodes that twinned it (operators) *(node)* | yes |
 | `GET /v1/admin/twinning/fields/{field}/waiting` | What this node keeps for a field node (operators) *(node)* | yes |

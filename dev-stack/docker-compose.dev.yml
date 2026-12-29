@@ -969,6 +969,10 @@ services:
       EM_NODE_NAME: "${EM_NODE_NAME:-}"
       # che nodo è (app/node_kind.py): personal | field | institutional
       EM_NODE_KIND: "${EM_NODE_KIND:-field}"
+      # il modo collaudo (app/trial.py, 29 dic 2026): vuoto = spento. Acceso,
+      # la console, il preflight e /v1/node dicono che le password sono deboli
+      # per scelta e che sul nodo non vanno dati veri
+      EM_NODE_TRIAL: "${EM_NODE_TRIAL:-}"
       # --- where the tools' WEB builds live ------------------------------------
       # Set one and the room browser offers "browser" beside "desktop" for that
       # tool: a plain tab at `<web>?server=&room=`, no token, the app signs

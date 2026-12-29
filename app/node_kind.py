@@ -106,6 +106,16 @@ def checks(environ: Optional[Dict[str, str]] = None, *, public_base: str = "",
     needs), `info` (worth knowing)."""
     k = kind(environ)
     out: List[Dict[str, str]] = []
+    # il modo collaudo (29 dic 2026, `app/trial.py`): detto per ogni tipo di
+    # nodo, prima di tutto il resto — è la prima cosa che chi gestisce deve
+    # ricordarsi di togliere
+    from . import trial
+    if trial.on(environ):
+        out.append(_check("warn", "trial-mode",
+                          trial.IT + f" Spegnilo (togli {trial.VAR}) prima che arrivino dati "
+                          "veri o persone esterne al progetto.",
+                          trial.EN + f" Turn it off (remove {trial.VAR}) before real data or "
+                          "people from outside the project arrive."))
     if k == "node":
         out.append(_check("warn", "undeclared",
                           "Il tipo di nodo non è dichiarato. Imposta EM_NODE_KIND a field (nodo da campo) "
