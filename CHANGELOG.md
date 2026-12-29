@@ -37,9 +37,13 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
   frasi che sbagliano, legate ai riscontri del frasario per la frase e mai per la riga, che
   porta l'ORCID. Il testo per chi parla, `GET /v1/voice/disclaimer` in italiano e inglese, è
   una **bozza** dichiarata (`status: draft`, `approved: false`) in attesa della parte etica
-  del progetto e del responsabile della protezione dei dati del CNR; la carta del nodo dice
-  dove leggerlo (`voice_archive`). 30 prove nuove (`tests/test_gli_audio_conservati.py`).
-  REST-API, ARC-SPEECH-MOCK, README
+  del progetto e del responsabile della protezione dei dati del CNR; la carta del nodo lo
+  porta e dice dove leggerlo. La forma è quella del contratto proposto da StratiField (`voice` nella carta,
+  `GET`/`PUT /v1/me/voice-consent` con `consent` e `disclaimer_version`, deposito multipart
+  con `audio` e `meta`, 403 col consenso tolto e 409 con l'archivio spento), con due
+  correzioni: il deposito è `/v1/voice/archive`, senza stanza nel percorso, e gli id delle
+  proposte non si tengono. 32 prove nuove (`tests/test_gli_audio_conservati.py`).
+  REST-API, ARC-SPEECH-MOCK, README, deploy README
 
 - **`--field` accetta WSL come Linux** (29 dic 2026, MICRO, dal nodo di classe C sul desktop
   di casa). `fcn-get.sh` e `fcn-install.sh --field` si fermavano perché `sg_os` risponde
