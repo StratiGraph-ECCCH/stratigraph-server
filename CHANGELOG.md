@@ -15,6 +15,26 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il nodo si guarda la macchina, si collauda e dice che classe è** (29 dic 2026, MICRO,
+  punto 3 delle decisioni di E.D.). `app/node_class.py` legge processore e cuori, memoria
+  della macchina e del container tenute distinte, GPU NVIDIA e la sua memoria, spazio libero,
+  architettura, container, WSL, i modelli del diario; dove un dato non si legge dice «non lo
+  so» e perché. Le soglie stanno in una tabella sola, con la provenienza e la data (la tabella
+  provvisoria della chat del nodo da campo, 29 dic: B e C misurate, A stimata «da misurare»).
+  Sotto 8 GB, 4 cuori o 40 GB liberi la risposta è subito «non arriva alla classe A». **Il
+  collaudo breve** manda tre o quattro file vocali al motore streaming di ARC in `rec` e
+  cronometra dallo Stop; gira in sottofondo un minuto dopo l'accensione, solo se su questa
+  macchina non ce n'è uno, e non la ritarda né la impedisce (`EM_NODE_CLASS_PROBE=0` lo
+  spegne). I numeri si tengono con data e macchina (`<registro>/node_class.json`); senza
+  collaudo la classe poggia sui requisiti e la pagina dice che la prova manca. La classe sta
+  nella carta del nodo (`GET /v1/node`, campo `node_class`) e in `GET /v1/node/class`, con il
+  modo dei comandi per StratiField (`off`, `rec`, `both`); i gestori leggono la macchina
+  intera e rifanno il collaudo (`GET /v1/admin/node-class`, `POST
+  /v1/admin/node-class/probe`). La pagina è la prima scheda di «Salute del nodo»; da «Risorse»
+  un rimando. Nella pila di sviluppo il server riceve `EM_ARC_STREAM_URL` e `EM_ARC_TOKEN`
+  (per difetto quelli di StratiField) e cerca i file in `/srv/em-data/collaudo`. Le voci del
+  kit non sono nel repository, che è pubblico. REST-API, NODE-CONSOLE, README
+
 - **L'orologio del campo è un sistema di riferimento** (28 dic 2026, MICRO; E.D.: «se il
   server sa in che orario sta, e manda e registra quell'orario, poi si riesce a riconciliare
   come si riconcilia un sistema cartografico»). Ogni domanda firmata a un pari (la bussata, e

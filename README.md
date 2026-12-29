@@ -136,6 +136,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 |---|---|---|
 | `GET /v1/auth-config` | How to sign in to this node: realm, client and endpoints *(meta)* | — |
 | `GET /v1/node` | What this node offers: its services and where they live *(meta)* | — |
+| `GET /v1/node/class` | Which class of machine this node runs on, and what to expect *(meta)* | — |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
 | `GET /v1/whoami` | Who this token says you are *(meta)* | yes |
 | `POST /v1/health/reach` | Knock now on every dependency, and refresh the health *(meta)* | yes |
@@ -274,6 +275,8 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/rooms/{room_id}/proposals` | What an assistant would write in this room, waiting for a person *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/proposals/{proposal_id}` | Confirm a proposal, or throw it away *(rooms)* | yes |
 | `PUT /v1/rooms/{room_id}/mcp` | Let an assistant write in this room without a confirmation *(rooms)* | yes |
+| `GET /v1/admin/node-class` | This machine, its class, and the voice test (operators) *(node)* | yes |
+| `POST /v1/admin/node-class/probe` | Run the voice test of this machine again (operators) *(node)* | yes |
 | `GET /v1/admin/node-kind` | What kind of node this is, and what it lacks for that kind (operators) *(node)* | yes |
 | `GET /v1/admin/trusted-nodes` | The nodes whose people packages this node accepts (operators) *(node)* | yes |
 | `PUT /v1/admin/trusted-nodes/{name}` | Trust another node's packages (operators) *(node)* | yes |

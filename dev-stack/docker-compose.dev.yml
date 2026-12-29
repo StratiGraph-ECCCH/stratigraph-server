@@ -1042,6 +1042,19 @@ services:
       # sorelle, e solo una sopravviveva al rinomino, senza una ragione scritta
       # da nessuna parte. Adesso la ragione è scritta, ed è la stessa per le due.
       EM_FIELD_ASSISTANT_URL: "${EM_FIELD_ASSISTANT_URL:-/chat/}"
+      # --- la classe del nodo (29 dic 2026, app/node_class.py) -----------------
+      # Il collaudo vocale breve bussa al motore streaming di ARC in `rec`: lo
+      # stesso indirizzo e lo stesso token di StratiField, se nessuno ne dà
+      # altri. Vuoti = nessun collaudo, e la classe poggia sui requisiti (la
+      # pagina lo dice). I file del collaudo (WAV 16 kHz mono 16 bit, i primi
+      # quattro) stanno nel volume dei dati: `docker cp <cartella>/.
+      # em-dev-server:/srv/em-data/collaudo/`. Le voci del kit non sono nel
+      # repository, che è pubblico.
+      EM_ARC_STREAM_URL: "${EM_ARC_STREAM_URL:-${EM_STRATIFIELD_ARC_STREAM_URL:-}}"
+      EM_ARC_TOKEN: "${EM_ARC_TOKEN:-${EM_STRATIFIELD_ARC_TOKEN:-}}"
+      EM_NODE_CLASS_SAMPLES: "${EM_NODE_CLASS_SAMPLES:-/srv/em-data/collaudo}"
+      EM_NODE_CLASS_LANGUAGE: "${EM_NODE_CLASS_LANGUAGE:-it}"
+      EM_NODE_CLASS_MODELS_DIR: "${EM_NODE_CLASS_MODELS_DIR:-}"
       # --- the photogrammetric engine ----------------------------------------
       # An ENDPOINT, not a host: today the `nodeodm` service beside us, tomorrow
       # a ClusterODM broker in front of a CPU worker and a GPU one — the same

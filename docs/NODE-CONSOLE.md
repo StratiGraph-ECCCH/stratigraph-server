@@ -156,6 +156,30 @@ The page prints **hosts, never URLs**: an S3 endpoint can carry credentials in
 its userinfo, and a health page is a screenshot waiting to happen
 (`test_the_page_never_prints_a_credential`).
 
+### What class of machine, at the top (29 Dec 2026)
+
+The first card of **Node Health** says what class of node this machine is —
+«Questa macchina è un nodo di classe B», or «non arriva alla classe A» — and
+what to expect, in words for an archaeologist who has just switched a computer
+on: the time of spoken commands **measured here** (not the table's), the
+command mode, diary yes or no, local model yes, no or «to be measured»,
+photogrammetry. Below that, the notes: whether the voice test is missing and
+what having it would change, Windows with WSL declared as such, whether the
+diary models (about 3.5 GB) are already downloaded, and the free space with the
+largest file a synchronisation can receive (half of it: the peak is twice the
+largest file). «The machine, as the node reads it» opens on processor, cores,
+memory (the container's beside the machine's), GPU, free space, and what it
+could not read. «Run the voice test again» starts it in the background
+(`POST /v1/admin/node-class/probe`) and the page follows it; it is greyed out
+when no voice engine is declared.
+
+No new menu item: a page was taken out on 28 December so as not to have two
+where one is enough, and whoever asks how this machine is doing comes here.
+**Resources** links to it (`#health`); a link to a panel inside a page now
+opens that panel (`hashchange` in `console.js`). The endpoints, the card's
+shape and the thresholds are in `docs/REST-API.md`, «What class of machine
+this node runs on».
+
 ## Measuring it
 
 ```bash

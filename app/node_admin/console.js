@@ -289,6 +289,14 @@ function asked() {
   return module ? { module, alias: module.id === id ? "" : id } : null;
 }
 
+//: …e un rimando dentro una pagina (`<a href="#health">`, 29 dic 2026) apre
+//: il suo pannello senza ricaricare la console. Solo i nomi dei pannelli:
+//: `#room=…` non passa da `asked()` e resta della casa.
+window.addEventListener("hashchange", () => {
+  const there = asked();
+  if (there && there.module !== active) show(there.module, { alias: there.alias });
+});
+
 function writeAddress(module) {
   try { history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${module.id}`); }
   catch { /* an address that cannot be written is not a reason to stop */ }

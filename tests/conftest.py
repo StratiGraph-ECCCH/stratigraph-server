@@ -55,6 +55,10 @@ os.environ.setdefault("EM_PROBLEMS", "0")
 # …e nemmeno la verifica del deposito (MICRO-LF2): rileggerebbe i byte dello
 # store dell'ambiente. Le sue prove la chiamano a mano.
 os.environ.setdefault("EM_STORE_CHECK", "0")
+# …e nemmeno il collaudo della classe del nodo (29 dic 2026): busserebbe al
+# motore vocale vero della macchina. Le sue prove lo chiamano a mano, con un
+# motore finto (`tests/test_la_classe_del_nodo.py`).
+os.environ.setdefault("EM_NODE_CLASS_PROBE", "0")
 
 
 # ══════════════════════════════════════════════════════════════════════════

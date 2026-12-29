@@ -227,6 +227,14 @@ async def _lifespan(_app: FastAPI):
         from . import asset_homes as _asset_homes
         store_check_task = asyncio.get_running_loop().create_task(_store_check.loop(
             lambda: ASSET_STORE, lambda: _asset_homes.ASSET_HOMES))
+    # LA CLASSE DEL NODO (29 dic 2026): il collaudo vocale breve, in
+    # sottofondo un minuto dopo l'accensione e solo se su questa macchina non
+    # ce n'è uno; non la ritarda e non la impedisce. `EM_NODE_CLASS_PROBE=0`
+    # lo spegne (`app/node_class.py`, `loop`)
+    from . import node_class as _node_class
+    node_class_task = None
+    if _node_class.enabled():
+        node_class_task = asyncio.get_running_loop().create_task(_node_class.loop())
     from . import room_sweep as _room_sweep
     sweep_task = None
     if _room_sweep.enabled():
@@ -244,6 +252,8 @@ async def _lifespan(_app: FastAPI):
                 await asyncio.to_thread(problems_module.REGISTER.stop)
             except Exception:  # noqa: BLE001 — a register never holds the stop
                 pass
+        if node_class_task is not None:
+            node_class_task.cancel()
         if sweep_task is not None:
             sweep_task.cancel()
         if store_check_task is not None:
@@ -1077,6 +1087,12 @@ class NodeOffers(BaseModel):
     #: è potuto misurare e quando, o che non lo si sa. Ridotto: senza le buste
     #: ascoltate dagli altri nodi, che sono loro e si leggono con un token
     clock: Dict[str, Any] = Field(default_factory=dict)
+    #: LA CLASSE DEL NODO (29 dic 2026, `app/node_class.py`): che classe è la
+    #: macchina su cui il nodo gira (`below_a`, `A`, `B`, `C`), su che cosa
+    #: poggia (`probe`, `requirements`, `minimum`) e il modo dei comandi che
+    #: StratiField sceglie da sé (`commands`: `off` | `rec` | `both`). La
+    #: stessa forma di `GET /v1/node/class`; vuoto se la lettura è caduta
+    node_class: Dict[str, Any] = Field(default_factory=dict)
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1142,7 +1158,32 @@ def node_offers() -> NodeOffers:
         ai=_node_ai(),
         phrasebook=NodePhrasebook(**phrasebook_module.describe()),
         clock={k: v for k, v in _clock_frame().items() if k != "heard"},
+        node_class=_node_class_card(),
     )
+
+
+def _node_class_card() -> Dict[str, Any]:
+    """La carta della classe; una lettura caduta non porta giù l'ingresso."""
+    from . import node_class
+    try:
+        return node_class.public()
+    except Exception as exc:   # noqa: BLE001
+        _avvio.warning("node class: the reading failed: %s", exc)
+        return {}
+
+
+@v1_public.get("/node/class", summary="Which class of machine this node runs on, and what to expect",
+               tags=["meta"])
+def node_class_public() -> Dict[str, Any]:
+    """LA CLASSE DEL NODO (29 dic 2026): `below_a` (non arriva alla classe A),
+    `A`, `B` o `C`, su che cosa poggia e che cosa ci si può chiedere — il modo
+    dei comandi (`off`, `rec`, `both`), la didascalia in diretta, il diario.
+    Pubblica e ridotta, come la carta del nodo che la porta uguale
+    (`node_class`): il dettaglio della macchina e del collaudo è dei gestori,
+    `GET /v1/admin/node-class`. Le soglie stanno in un posto solo,
+    `app/node_class.py`."""
+    from . import node_class
+    return node_class.public()
 
 
 def _node_ai() -> NodeAI:
@@ -9872,6 +9913,31 @@ def node_public_key(request: Request) -> NodeKeyOut:
     key = transfer_module.public_b64()
     return NodeKeyOut(node=node_name() or "this-node", public_key=key,
                       fingerprint=transfer_module.fingerprint(key))
+
+
+@v1.get("/admin/node-class", summary="This machine, its class, and the voice test (operators)",
+        tags=["node"])
+def node_class_report(request: Request) -> Dict[str, Any]:
+    """La macchina come il nodo la legge (processore, memoria della macchina e
+    del container, GPU, disco, WSL, i modelli del diario) e quello che non sa,
+    il verdetto con ogni requisito, il collaudo con la data e la macchina su cui
+    è stato preso, le note in italiano e inglese. `card` è la forma pubblica."""
+    _require_operator(request)
+    from . import node_class
+    return node_class.report(force=True)
+
+
+@v1.post("/admin/node-class/probe", summary="Run the voice test of this machine again (operators)",
+         status_code=202, tags=["node"])
+def node_class_probe(request: Request) -> Dict[str, Any]:
+    """Rifà il collaudo breve, in sottofondo: tre o quattro file vocali al
+    motore di ARC in `rec`, cronometrati dallo Stop. Risponde subito; il
+    risultato si legge su `GET /v1/admin/node-class` (`running` finché gira).
+    `started: false` quando ne gira già uno."""
+    _require_operator(request)
+    from . import node_class
+    started = node_class.start_probe()
+    return {"started": started, "running": dict(node_class.RUNNING) or None}
 
 
 @v1.get("/admin/node-kind", summary="What kind of node this is, and what it lacks for that kind (operators)",

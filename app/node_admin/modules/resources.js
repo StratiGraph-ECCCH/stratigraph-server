@@ -94,6 +94,13 @@ async function render(root) {
     p.textContent = t("resources.space", { free: bytes(s.space.free), reserve: bytes(s.space.reserve) });
     root.appendChild(p);
   }
+
+  // LA CLASSE DEL NODO (29 dic 2026): sta in «Salute del nodo», non qui —
+  // una pagina sola per «come sta questa macchina»; da qui un rimando
+  const machine = document.createElement("p");
+  machine.className = "k-faint";
+  machine.innerHTML = `<a href="#health">${escapeHtml(t("resources.machine"))}</a>`;
+  root.appendChild(machine);
 }
 
 register({ id: "resources", title: () => t("resources.title"), render });

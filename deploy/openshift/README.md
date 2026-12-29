@@ -186,7 +186,8 @@ Everything in the Secret, and nothing else: `EM_ASSET_S3_ACCESS_KEY`,
 `EM_ASSET_S3_SECRET_KEY`, `EM_DOCUMENTS_USER`, `EM_DOCUMENTS_PASSWORD`,
 `EM_DOCUMENTS_DSN` (it carries the password), `EM_KC_ADMIN_CLIENT_ID`,
 `EM_KC_ADMIN_CLIENT_SECRET`, `EM_KC_ADMIN_USER`, `EM_KC_ADMIN_PASSWORD`,
-`NODEODM_TOKEN`.
+`NODEODM_TOKEN`, `EM_ARC_TOKEN` (the voice engine's token, for the node class
+test; `EM_STRATIFIELD_ARC_TOKEN` is its fallback when the server sees it).
 
 ### Optional, with a declared default
 
@@ -310,6 +311,10 @@ fail (`import app.main` exits 0 with them empty). `EM_SAVE_AFTER_*` and
 | `EM_REVISION_PROTECT_DAYS` | `app/pinned.py` | `90` (days an automatic revision of a room protects the files it cites from the trash; pinned versions protect theirs always) |
 | `EM_PINS_DIR` | `app/pinned.py` | where pinned versions go when there is no Postgres (`room_pins` with it; default `<EM_SNAPSHOT_DIR>/pins`) |
 | `EM_STORE_CHECK` / `EM_STORE_CHECK_MBPS` / `EM_STORE_CHECK_DAYS` / `EM_STORE_CHECK_EVERY` / `EM_STORE_CHECK_START` | `app/store_check.py` | `1` (the slow round that reads the store's bytes again; `0` = off) / `8` MB a second / each file at most every `30` days / a round every `60` minutes / the first `600` seconds after start-up |
+| `EM_NODE_CLASS_PROBE` / `EM_NODE_CLASS_PROBE_DELAY` / `EM_NODE_CLASS_PROBE_RETRY` / `EM_NODE_CLASS_PROBE_TIMEOUT` | `app/node_class.py` | `1` (the short voice test of the node class runs in the background; `0` = off, the tests' setting) / the first `60` seconds after start-up / again every `1800` s while the engine does not answer / `30` s per file before it «does not finish» |
+| `EM_ARC_STREAM_URL` / `EM_STRATIFIELD_ARC_STREAM_URL` | `app/node_class.py` | none — ARC's streaming engine (`ws://…/ws`) the voice test talks to; StratiField's variable is the fallback. Unset = no test, and the class rests on the requirements |
+| `EM_NODE_CLASS_SAMPLES` / `EM_NODE_CLASS_LANGUAGE` | `app/node_class.py` | none — a folder of 16 kHz mono 16-bit WAV files, the first four by name / `it` |
+| `EM_NODE_CLASS_MODELS_DIR` | `app/node_class.py` | none — the diary models' folder, mounted read-only, so the page can say whether the ~3.5 GB are there; unset = «I do not know» |
 | `EM_STORE_CHECK_DIR` | `app/store_check.py` | where the dates of the store check go without Postgres (`asset_verified` with it; default `<EM_SNAPSHOT_DIR>/store-check`) |
 | `EM_PROBLEMS_CLIENTS` | `app/problems.py` | `1` — `POST /v1/problems/report`, the tools' error reports (only from signed-in people, only with a dated consent; MICRO-DTC9); `0` switches it off (404) |
 | `EM_PROBLEMS_CLIENT_DAYS` | `app/problems.py` | `30` days from the last time before a tool's report goes (said in `/v1/health` → `tool_errors.keep_days`) |

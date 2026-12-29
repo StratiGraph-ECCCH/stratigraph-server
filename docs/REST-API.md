@@ -2322,6 +2322,88 @@ the report says it with the words of the push: `large` (one line per file from
 comes whole, streamed to the field's disk, through `bytes` (resumable: false),
 and `old_peer` says so in a sentence.
 
+## What class of machine this node runs on (29 Dec 2026)
+
+A node looks at the machine it runs on, runs a short voice test, and says what
+class it is: **`C`** (an NVIDIA GPU: near-immediate voice, live captions, the
+dictated diary), **`B`** (a strong CPU or Apple Silicon: comfortable spoken
+commands, no diary), **`A`** (a small CPU-only machine, *estimated*, to be
+measured) or **`below_a`** (the node works, the voice stays off). The
+thresholds live in one place, `app/node_class.py`, copied from the field node
+chat's table of 29 December 2026 with its date; they are provisional.
+
+```
+GET /v1/node/class                      public
+→ {"class": "B", "basis": "probe", "provisional": false, "could_be": null,
+   "commands": "rec", "voice": true, "streaming": false, "diary": false,
+   "local_model": null, "probe_seconds": 3.55,
+   "probe_at": "2026-12-29T11:02:41+00:00", "wsl": false,
+   "thresholds": "2026-12-29-provvisorie"}
+```
+
+The same object is the `node_class` field of the node's card (`GET /v1/node`),
+so a client reads it with the card it already asks for. **It is the shape
+StratiField reads to choose the command mode by itself**:
+
+| field | values | what it means |
+|---|---|---|
+| `class` | `below_a` · `A` · `B` · `C` | the class |
+| `basis` | `probe` · `requirements` · `minimum` | measured here by the voice test; from the requirements only (the test is missing, the page says why); below the minimum requirements (the test would not change it) |
+| `provisional` | bool | true when the test is missing, or the class is A (estimated thresholds) |
+| `could_be` | a class or `null` | without the test, the class the node could be if what it could not read (a GPU inside a container) is there |
+| `commands` | `off` · `rec` · `both` | the command mode: `off` no voice, `rec` the whole audio at Stop, `both` live captions plus the text to confirm (a GPU) |
+| `voice`, `streaming`, `diary` | bool | spoken commands, live captions, dictated offline diary |
+| `local_model` | bool or `null` | a language model on the node; `null` = not yet measured on this class |
+| `probe_seconds`, `probe_at` | number, ISO time, or `null` | the voice test's median time from Stop to text, and when, **on this machine** |
+| `wsl` | bool or `null` | Windows with WSL: the class stands, but after a restart the node comes back only when somebody signs in |
+| `thresholds` | string | which table the class was decided with |
+
+`null` for `wsl` means it could not be read. An empty `node_class` (`{}`) in the
+card means the reading failed: the card stays up, and the client keeps its own
+default.
+
+**How the class is decided.** Below any of the minimum requirements (8 GB of
+memory, 4 cores, 40 GB free) the answer is `below_a` at once. Otherwise, with a
+voice test taken on this machine, the class is the lower of the two: the one
+its time reaches (C within 1 s, B within 4 s, A within 8 s) and the one the
+requirements allow — a requirement the node could not read does not stop it,
+because the test measures exactly what that requirement was for. Without a
+test, the class is the highest whose requirements were all read and met.
+Memory is the memory the node can use: inside a container, its cgroup limit
+when there is one.
+
+**For operators.**
+
+```
+GET  /v1/admin/node-class               the machine, the verdict, the test
+POST /v1/admin/node-class/probe         run the voice test again → 202
+```
+
+The first returns the machine as the node reads it — processor and cores,
+memory of the machine and of the container kept apart, NVIDIA GPU and its
+memory, free space for files, architecture, container, WSL, the diary models —
+with `unknown`, the list of what could not be read and why; every requirement
+of every class with what was found; the test with its files and times, the
+date and the machine it was taken on (`probe_is_here`); `notes` in Italian and
+English; `card`, the public shape. The second starts the test in the
+background and answers at once (`started: false` when one is already
+running); `running` on the first says it is still going.
+
+**The voice test** sends three or four fixed recordings to ARC's streaming
+engine in `rec` mode — the whole audio in one message, as StratiField sends a
+command — and times each answer from the moment the audio leaves. It runs a
+minute after start-up (`EM_NODE_CLASS_PROBE_DELAY`), only when there is no test
+for this machine yet, retries every half hour while the engine does not answer,
+and never delays or prevents start-up (`EM_NODE_CLASS_PROBE=0` switches it off).
+Settings: `EM_ARC_STREAM_URL` and `EM_ARC_TOKEN` (falling back to StratiField's
+`EM_STRATIFIELD_ARC_STREAM_URL` and `EM_STRATIFIELD_ARC_TOKEN` when the server
+sees them), `EM_NODE_CLASS_SAMPLES` (a folder of 16 kHz mono 16-bit WAV files,
+the first four by name), `EM_NODE_CLASS_LANGUAGE` (`it`),
+`EM_NODE_CLASS_MODELS_DIR` (the diary models' folder, mounted read-only, to say
+whether they are there). The recordings are not in this repository, which is
+public. The test measures the engine **the node uses**: whether that engine
+runs on a GPU is ARC's configuration, not the node's.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.
@@ -2335,6 +2417,7 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/auth-config` | How to sign in to this node: realm, client and endpoints *(meta)* | — |
 | `GET /v1/node` | What this node offers: its services and where they live *(meta)* | — |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
+| `GET /v1/node/class` | Which class of machine this node runs on, and what to expect *(meta)* | — |
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |
 | `POST /v1/ask` | Ask the model that covers a role, and count the call *(node)* | yes |
 | `GET /v1/ask/usage` | How much was asked of the models, and of which ones *(node)* | yes |
@@ -2476,6 +2559,8 @@ is the complete one. The node console's own routes are told in
 | `GET, HEAD /v1/admin/assets/{ref}` | Download any asset, through no room (operators) *(node)* | yes |
 | `GET /v1/admin/assets/orphans` | Assets a room's deletion left with no room (operators) *(node)* | yes |
 | `GET /v1/admin/health` | The node's services, and how they are doing (operators) *(node)* | yes |
+| `GET /v1/admin/node-class` | This machine, its class, and the voice test (operators) *(node)* | yes |
+| `POST /v1/admin/node-class/probe` | Run the voice test of this machine again (operators) *(node)* | yes |
 | `POST /v1/admin/rooms/{room_id}/archive` | Archive any room of the node (operators) *(node)* | yes |
 
 ## Where to read more

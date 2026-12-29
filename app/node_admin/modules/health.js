@@ -33,10 +33,14 @@ const STATE = {
 };
 
 async function render(root) {
-  const [report, kind] = await Promise.all([
+  const [report, kind, klass] = await Promise.all([
     api.get("/admin/health"), api.get("/admin/node-kind").catch(() => null),
+    api.get("/admin/node-class").catch(() => null),
   ]);
   root.innerHTML = "";
+  // LA CLASSE DEL NODO (29 dic 2026): in cima, perché chi si chiede come sta
+  // questa macchina viene qui. Una lettura caduta non porta giù la pagina.
+  if (klass) root.appendChild(classCard(klass, () => render(root)));
   if (kind) root.appendChild(kindCard(kind));
 
   const verdict = STATE[report.verdict] ?? STATE.degraded;
@@ -311,6 +315,85 @@ function heldFiles(held, again) {
 /** WHAT KIND OF NODE THIS IS (30 Oct 2026, `app/node_kind.py`): the kind the
  *  node declares, and what it lacks for that kind, in sentences. Advice, except
  *  the one rule the server enforces (no test people on an institutional node). */
+/** LA CLASSE DEL NODO (29 dic 2026, `app/node_class.py`): «questa macchina è
+ *  un nodo di classe B», che cosa aspettarsi, il tempo dei comandi MISURATO
+ *  qui (non quello della tabella), la macchina come il nodo la legge e quello
+ *  che non sa. Le frasi di «che cosa aspettarsi» e delle note vengono dal
+ *  server in italiano e inglese: le soglie e le loro parole stanno in un posto
+ *  solo. Il bottone rifà il collaudo, in sottofondo, e la pagina lo segue. */
+function classCard(r, again) {
+  const box = document.createElement("section");
+  box.className = "k-card";
+  box.style.marginBottom = "18px";
+  const lang = LOCALE === "it" ? "it" : "en";
+  const name = r.class === "below_a" ? t("health.class.below") : t("health.class.is", { c: r.class });
+  const basis = t(`health.class.basis.${r.basis}`);
+  const probe = r.probe_is_here && r.probe ? r.probe : null;
+  const secs = (x) => (x == null ? "—" : Number(x).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " s");
+  const gib = (b) => (b == null ? t("health.class.unknown") : (b / 1073741824).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + " GB");
+  const yes = (v) => (v === true ? t("health.class.yes") : v === false ? t("health.class.no") : t("health.class.tbm"));
+  const e = r.expect || {};
+  const m = r.machine || {};
+  const gpu = m.gpu || {};
+  const gpuText = gpu.state === "seen"
+    ? (gpu.devices || []).map((d) => `${d.name}${d.memory_bytes ? " · " + gib(d.memory_bytes) : ""}`).join(", ")
+    : gpu.state === "none" ? t("health.class.gpu.none") : t("health.class.unknown");
+  const mem = m.memory || {};
+  const memText = mem.limit_bytes
+    ? t("health.class.mem.limit", { limit: gib(mem.limit_bytes), machine: gib(mem.machine_bytes) })
+    : gib(mem.bytes);
+  const disk = m.disk || {};
+  const runs = probe ? (probe.runs || []).map((x) =>
+    `${escapeHtml(x.file)} (${secs(x.audio_s)} → ${secs(x.seconds)})`).join(" · ") : "";
+  box.innerHTML = `<span class="k-k">${escapeHtml(t("health.class.label"))}</span>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <b style="font-size:1.25rem">${escapeHtml(name)}</b>
+      <span class="tag ${r.basis === "probe" ? "good" : "muted"}" style="width:auto">${escapeHtml(basis)}</span>
+      ${r.provisional ? `<span class="tag warn" style="width:auto">${escapeHtml(t("health.class.provisional"))}</span>` : ""}
+    </div>
+    <ul style="margin:8px 0">${((e.expect || {})[lang] || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+    <p class="small">${escapeHtml(t("health.class.commands"))}: <b>${escapeHtml(probe
+      ? t("health.class.measured", { s: secs(probe.seconds), when: String(probe.at || "").slice(0, 10) })
+      : t("health.class.notMeasured"))}</b>
+      · ${escapeHtml(t("health.class.table"))} ${escapeHtml((e.probe_said || {})[lang] || "—")}
+      · ${escapeHtml(t("health.class.mode"))} <span class="mono">${escapeHtml(e.commands || "—")}</span>
+      · ${escapeHtml(t("health.class.diary"))} ${escapeHtml(yes(e.diary))}
+      · ${escapeHtml(t("health.class.localModel"))} ${escapeHtml(yes(e.local_model))}</p>
+    ${runs ? `<p class="muted small">${escapeHtml(t("health.class.runs", { engine: probe.engine || "—" }))} ${runs}</p>` : ""}
+    ${(r.notes || []).map((n) => `<p class="k-note ${n.level === "info" ? "" : "bad"}">${escapeHtml(n[lang] || n.en)}</p>`).join("")}
+    <details class="small" style="margin-top:8px"><summary>${escapeHtml(t("health.class.machine"))}</summary>
+      <p>${escapeHtml(t("health.class.cpu"))}: <b>${escapeHtml((m.cpu || {}).model || t("health.class.unknown"))}</b>
+        · ${escapeHtml(t("health.class.cpus"))}: <b>${escapeHtml((m.cpu || {}).cpus ?? t("health.class.unknown"))}</b>
+        · ${escapeHtml(m.arch || "")} · ${escapeHtml(m.os || "")}${m.container ? " · " + escapeHtml(t("health.class.container")) : ""}${m.wsl ? " · WSL" : ""}</p>
+      <p>${escapeHtml(t("health.class.memory"))}: <b>${escapeHtml(memText)}</b>
+        · GPU: <b>${escapeHtml(gpuText)}</b>
+        · ${escapeHtml(t("health.class.disk"))}: <b>${escapeHtml(disk.known ? human(disk.free) : t("health.class.unknown"))}</b></p>
+      ${(m.unknown || []).map((u) => `<p class="muted">${escapeHtml(u[lang] || u.en)}</p>`).join("")}
+      <p class="muted">${escapeHtml(t("health.class.thresholds", { v: (r.thresholds || {}).version || "" }))}</p>
+    </details>`;
+  const act = document.createElement("button");
+  act.textContent = r.running ? t("health.class.running") : t("health.class.probe");
+  act.disabled = Boolean(r.running) || !(r.engine && r.engine.declared);
+  if (!(r.engine && r.engine.declared)) act.title = t("health.class.noEngine");
+  act.addEventListener("click", async () => {
+    act.disabled = true;
+    act.textContent = t("health.class.running");
+    try {
+      await api.post("/admin/node-class/probe", {});
+      for (let i = 0; i < 60; i += 1) {
+        await new Promise((ok) => setTimeout(ok, 3000));
+        const now = await api.get("/admin/node-class");
+        if (!now.running) break;
+      }
+    } catch (error) {
+      say(error.message, "bad");
+    }
+    again();
+  });
+  box.appendChild(act);
+  return box;
+}
+
 function kindCard(kind) {
   const box = document.createElement("section");
   box.className = "k-card";
