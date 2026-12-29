@@ -598,6 +598,12 @@ async def room_socket(websocket: WebSocket, room_id: str,
                             # legge, o diritti che non si leggono): detto alla
                             # porta, con chi può ripararla. None quando non c'è.
                             "room_fault": _fault_at_the_door(room_id, author, claims),
+                            # LA FORMA DELLA STANZA (allineamento alla dev253):
+                            # se la stanza ha convertito il documento, con quale
+                            # libreria e quando, e il verdetto calcolato quando
+                            # è entrato. Le voci intere sono nell'intestazione
+                            # del documento, `header.room_form`. None se niente.
+                            "room_form": _room_form_at_the_door(room),
                             # P4.3 · the compaction point this room has passed.
                             # A client whose own base is OLDER than this cannot
                             # safely replay its history — what it would re-assert
@@ -1413,12 +1419,94 @@ def may_repair(room_id: str, author: Optional[str], claims: Dict[str, Any]
     return role is not None, bool(role is not None and role.can_manage)
 
 
+def settle_form(room, store) -> Optional[Dict[str, Any]]:
+    """LA STANZA CONVERTE IL DOCUMENTO QUANDO LO APRE (allineamento alla
+    dev253, decisione di E.D. del 29 dic 2026, sera) — e nella stessa passata
+    ne calcola il verdetto. Il perché e il come in `app/room_form.py`.
+
+    Qui perché questo modulo è il solo che applica, registra e tiene una
+    stanza (`test_write_paths`). Chiamata da `RoomRegistry.get` subito dopo
+    aver costruito la copia di lavoro, senza `await` in mezzo: nessuno è
+    ancora dentro, nessuno legge il documento prima che sia convertito, e
+    non c'è niente da annunciare. Le operazioni vanno nel registro come
+    quelle di chiunque: chi torna con una copia vecchia e un `since` riceve
+    la conversione nel replay.
+
+    Non impedisce MAI l'apertura: un errore si scrive nel log e sulla stanza
+    (`room.form`), e la stanza si apre com'era."""
+    from . import room_form
+    try:
+        if not room_form.needs_pass(room.document):
+            return None
+        at = now_iso()
+        outcome = room_form.one_pass(room.document, at=at)
+    except Exception as exc:  # noqa: BLE001 — never a condition of opening
+        log.warning("room %s: the conversion at opening failed, the room opens "
+                    "as it was: %s", room.room_id, exc)
+        room.form = {"error": f"{type(exc).__name__}: {exc}"}
+        return room.form
+    applied = refused = 0
+    for gid, ops in outcome["ops"].items():
+        for op in ops:
+            entry = dict(op)
+            entry.setdefault("ts", at)
+            result = room.apply(entry, gid)
+            if result.get("applied"):
+                room.record(entry, result.get("graph_id") or gid)
+                applied += 1
+            else:
+                refused += 1
+                log.info("room %s: an operation of the conversion was refused "
+                         "(%s %s): %s", room.room_id, entry.get("op"),
+                         entry.get("id") or entry.get("node_id"), result.get("reason"))
+    if outcome.get("conversion"):
+        outcome["conversion"]["applied"] = applied
+        outcome["conversion"]["refused"] = refused
+        if outcome.get("unsaid"):
+            outcome["conversion"]["unsaid"] = outcome["unsaid"][:20]
+    wrote = room_form.write_header(room.document, outcome)
+    if wrote:
+        room.touch()
+    if applied:
+        # UNA CONVERSIONE SI TIENE SUBITO: è la stanza che ha riscritto il
+        # documento di qualcuno, e quello che ha scritto non deve vivere solo
+        # in memoria. Il verdetto da solo invece NO: resta nell'intestazione e
+        # va nello store col prossimo salvataggio della stanza. Scriverlo a
+        # ogni prima apertura sarebbe un salvataggio (e una revisione) che
+        # nessuno ha fatto, e un debito finto se lo si contasse in `unsaved`
+        # (`/health` lo direbbe lavoro a rischio). Il prezzo: una stanza che
+        # nessuno scrive ricalcola il verdetto alla prima apertura dopo un
+        # riavvio, e una sola volta.
+        room.unsaved += 1
+        try:
+            room.snapshot(store, gc=False)
+        except Exception as exc:  # noqa: BLE001 — the keeping net takes it later
+            log.warning("room %s: converted at opening, not kept yet: %s",
+                        room.room_id, exc)
+    room.form = {"ms": outcome.get("ms"), "applied": applied, "refused": refused,
+                 "converted": bool(outcome.get("conversion")),
+                 "verdict": bool(outcome.get("verdict"))}
+    if outcome.get("conversion"):
+        log.info("room %s converted at opening (s3dgraphy %s): %s operations, "
+                 "%s refused, %.0f ms", room.room_id, room_form.library_version(),
+                 applied, refused, outcome.get("ms") or 0)
+    return room.form
+
+
 def unreadable_frame(room_id: str, repairer: bool) -> Dict[str, Any]:
     return envelope("room_unreadable", {
         "room": room_id, "code": "room_unreadable", "detail": UNREADABLE_SENTENCE,
         "may_repair": repairer,
         "repair": f"/v1/rooms/{room_id}/repair" if repairer else None},
         source="em-server")
+
+
+def _room_form_at_the_door(room) -> Optional[Dict[str, Any]]:
+    try:
+        from . import room_form
+        return room_form.said(room.document)
+    except Exception:  # noqa: BLE001 — a courtesy, never a condition of the join
+        return None
 
 
 def _fault_at_the_door(room_id: str, author: Optional[str],

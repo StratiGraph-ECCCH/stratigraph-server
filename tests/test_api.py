@@ -98,7 +98,15 @@ def test_export_ttl_is_byte_identical_to_the_library():
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/turtle")
     graph, _warnings = em.load_emjson(doc)
-    assert response.text == em.project_ttl(graph)
+    # IN TESTA, TRE RIGHE DI COMMENTO (allineamento alla dev253): con quale
+    # s3dgraphy è stato scritto e da quale versione si legge bene, perché una
+    # libreria fino alla dev251 perde tre relazioni e scambia le coordinate
+    # senza dirlo. Le triple restano quelle della libreria, byte per byte.
+    from app.main import ttl_head
+    import s3dgraphy
+    head = ttl_head(s3dgraphy.__version__)
+    assert response.text.startswith(head)
+    assert response.text[len(head):] == em.project_ttl(graph)
 
 
 @pytest.mark.skipif(not _has("rdflib"), reason="rdflib not installed")

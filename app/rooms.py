@@ -329,6 +329,10 @@ class Room:
         #: la riparazione. `None` finché è la stanza; dopo, chi, quando, quale
         #: revisione l'ha sostituita.
         self.retired: Optional[Dict[str, Any]] = None
+        #: LA PASSATA DELL'APERTURA (allineamento alla dev253, `ws.settle_form`):
+        #: quanto è durata, quante operazioni, se ha convertito — o l'errore.
+        #: None quando non è servita. Quello che resta è in `header.room_form`.
+        self.form: Optional[Dict[str, Any]] = None
 
     # ── who may read this study ──────────────────────────────────────────────
 
@@ -1183,6 +1187,9 @@ class RoomRegistry:
         #: riproduzione. Il registro sul disco lo tiene anche lui
         #: (`Journal.mark_compacted`); questo copre lo store in memoria.
         self.repaired_upto: Dict[str, str] = {}
+        #: CHE COSA FARE DI UNA COPIA DI LAVORO APPENA COSTRUITA (allineamento
+        #: alla dev253): None è `ws.settle_form`, la conversione e il verdetto.
+        self.on_open: Optional[Any] = None
         self.faults = RoomFaults(store, title_of=self._title_of,
                                  readable=_gate_reads)
 
@@ -1427,6 +1434,11 @@ class RoomRegistry:
             mark = self.repaired_upto.get(room_id)
             if mark and (not room.compacted_upto or room.compacted_upto < mark):
                 room.compacted_upto = mark
+            # LA STANZA CONVERTE QUANDO APRE (allineamento alla dev253): prima
+            # che chiunque la veda, senza `await` in mezzo. Il lavoro è di
+            # `ws.settle_form`, che applica, registra e tiene: qui si chiede
+            # soltanto. Un errore non impedisce l'apertura (lo dice lei).
+            (self.on_open or _settle_form)(room, self.store)
             self._rooms[room_id] = room
             self.faults.read(room_id, origin="store")
             return room
@@ -1473,6 +1485,12 @@ class RoomRegistry:
 
     def rooms(self) -> List[str]:
         return sorted(self._rooms)
+
+
+def _settle_form(room: Room, store: SnapshotStore) -> None:
+    """`ws.settle_form`, importato quando serve: `ws` importa questo modulo."""
+    from .ws import settle_form
+    settle_form(room, store)
 
 
 def _rect(raw: Any) -> Optional[Dict[str, float]]:

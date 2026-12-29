@@ -2550,6 +2550,87 @@ Settings: `EM_VOICE_ARCHIVE_DIR` (a folder; otherwise the node's bucket with
 the prefix, or `EM_VOICE_ARCHIVE_BUCKET`, or beside the snapshots),
 `EM_VOICE_ARCHIVE_MAX_BYTES` (200 MB).
 
+## A study in its room after s3Dgraphy dev253 (29 Dec 2026)
+
+**The room converts the document when it opens it.** s3Dgraphy 1.6.0.dev253
+moves 44 keys out of `node.data` — author, date, licence, tool, device, note —
+into nodes, edges and declared fields (`s3Dgraphy/docs/data-to-nodes.md`). The
+library converts when it opens a *file*, not when it reads a document already in
+memory, which is what this node does. Left alone, a room could hold the two
+forms at once: a page writing the new one and a page reading the old one see two
+different authors, and nobody is told. So the first time a working copy of a
+room is built (after a start, after a repair, when a document has just entered),
+the node:
+
+1. looks, without reading the graph, for keys the library would move; on a
+   converted document with its verdict this scan is the whole cost of opening
+   (about 1 ms for 2,500 nodes);
+2. if there are some, reads each graph **once**, converts it with
+   `s3dgraphy.data_to_nodes.migrate` and applies the difference as ordinary
+   operations (`add_node`, `add_edge`, `update_field` with `remove`): they go
+   into the room's log, so a client coming back with an older copy and a
+   `since` receives the conversion in its replay, as it receives anybody's work;
+3. in the same reading computes the verdict of `api.validate` — the
+   contradictions in time of dev252 included — and never blocks anything: a
+   contradictory document enters, opens and is worked on.
+
+What it did is written in the document's header and told at the door:
+
+```
+header.room_form = {
+  "conversions": [{"what": "data_to_nodes", "library": "s3dgraphy 1.6.0.dev253",
+                   "at": "2026-12-29T20:00:00Z", "applied": 742, "refused": 0,
+                   "graphs": {"<graph>": {"moved": 388, "noted": 0, "operations": 742,
+                                          "keys": ["document.author", "document.date", …]}}}],
+  "verdict": {"library": "s3dgraphy 1.6.0.dev253", "at": "…", "ok": false,
+              "graphs": {"<graph>": {"ok": false, "issues": 1, "warnings": 0,
+                                     "records_total": 1,
+                                     "records": [{"code": "time.order_cycle", "level": "error",
+                                                  "nodes": ["US.1", "US.2"],
+                                                  "message": "…", "message_en": "…"}],
+                                     "issues_text": ["…"]}}}}
+
+host_info.room_form = {"converted": true,
+                       "last_conversion": {"what": "data_to_nodes", "library": "…", "at": "…"},
+                       "conversions": 1,
+                       "verdict": {"ok": false, "issues": 1, "time_records": 1,
+                                   "graphs_not_ok": ["<graph>"], "library": "…", "at": "…"}}
+```
+
+`host_info.room_form` is `null` when the room has nothing to say (an empty
+room). A conversion is saved at once — the room rewrote somebody's document, and
+that must not live only in memory —; a verdict alone is not (it would be a save
+and a revision nobody made), and reaches the store with the room's next save. A
+room nobody writes in computes it again once after each restart. The verdict is the one of the document **as it entered** (or as it was
+converted), with the date and the library beside it; it is not computed again at
+every opening, because on a small node it costs. `POST /v1/validate` gives the
+verdict of now. Opening again converts nothing on a converted document; a page
+that still writes `data.author` puts the old form back, and the next opening of
+the working copy moves it again (two authors, both said).
+
+**`POST /v1/validate`** answers `report.records` (dev252): the contradictions in
+time with their code (`time.contemporary_and_ordered`, `time.order_cycle`,
+`time.date_outside_first_epoch`), nodes, sentence in Italian and English and the
+cures. `report.ok` is false on a study with a stratigraphic cycle, which until
+dev251 passed. The response is 200 as always.
+
+**`POST /v1/export-ttl`** writes three comment lines before the triples:
+
+```
+# Written by s3dgraphy 1.6.0.dev253 through StratiGraph Server 1.6.0.dev183 (POST /v1/export-ttl).
+# Read it with s3dgraphy 1.6.0.dev252 or later: a reader up to 1.6.0.dev251 loses is_after,
+# has_same_time and changed_from and swaps the coordinates, without saying so.
+```
+
+and the header `X-S3dgraphy-Version`. **Whoever reads this Turtle must be at
+s3dgraphy 1.6.0.dev252 or later**: since dev252 the sequence is said between the
+geneses of the units, `changed_from` is an E93 and the coordinates of a WKT
+follow the EPSG register, and an older reader loses the first three and swaps
+the second without a warning. Since dev253 a documentary unit (USD) has the type
+`crmarchaeo:A8_Stratigraphic_Unit` beside `em:DocumentaryVirtualSU`, and no
+longer `em:VirtualSU`: a query on `em:VirtualSU` does not find it. After the
+comment lines the body is `api.project_ttl`, byte for byte.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.

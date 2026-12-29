@@ -104,7 +104,12 @@ def test_con_i_punti_di_controllo_il_modello_e_un_rm_dello_stato_attuale(engine,
     assert epoch["node_type"] == "EpochNode" and epoch["name"] == "Stato attuale"
     edges = _edges(room)
     assert (r["document_id"], "has_representation_model", r["rm_id"]) in edges
-    assert ("US12", "has_representation_model", r["rm_id"]) in edges
+    # L'US NON PUNTA PIÙ ALL'RM (s3Dgraphy dev248, MICRO-COL3, E.D. 27 dic 2026):
+    # «build_photogrammetry_delta … no longer write unit -has_representation_model->
+    # RM»; l'RM è di un'epoca e l'US è visibile in un modello, per la via del
+    # documento. Fino alla dev247 questa prova chiedeva l'arco vecchio.
+    assert ("US12", "has_representation_model", r["rm_id"]) not in edges
+    assert ("US12", "has_documentation", r["document_id"]) in edges
     assert (r["epoch_id"], "has_representation_model", r["rm_id"]) in edges
     assert (r["rm_id"], "has_linked_resource", r["model_id"]) in edges
     assert (r["model_id"], "has_registration_transform", r["transform_id"]) in edges
@@ -137,7 +142,15 @@ def test_senza_date_sulle_foto_vale_la_data_della_serie_e_il_lavoro_lo_dice(engi
     r = done["result"]
     assert r["acquired_from"] == "series"
     assert r["acquired"] == {"start": "2026-12-23T13:53:11Z", "end": "2026-12-23T13:53:11Z"}
-    assert _by_id(room)[r["document_id"]]["data"]["absolute_time_start"] == "2026-12-23"
+    # LA DATA DEL DOCUMENTO È UNA PROPRIETÀ (s3Dgraphy dev253, MICRO-PYA8:
+    # «DocumentNode · date, year, absolute_time_start → has_property
+    # absolute_time_start»), non più `data.absolute_time_start`
+    nodes = _by_id(room)
+    assert "absolute_time_start" not in (nodes[r["document_id"]].get("data") or {})
+    dates = [nodes[t] for s, k, t in _edges(room)
+             if s == r["document_id"] and k == "has_property"
+             and (nodes[t].get("data") or {}).get("property_type") == "absolute_time_start"]
+    assert [d["data"]["value"] for d in dates] == ["2026-12-23"]
     assert any("closed" in w for w in r["warnings"])
 
 

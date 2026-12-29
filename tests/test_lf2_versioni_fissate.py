@@ -127,7 +127,11 @@ def test_lo_stesso_contenuto_e_la_stessa_versione(client, stanza, be):
 def test_si_apre_in_sola_lettura_con_i_suoi_byte(client, stanza, be):
     be(CARLA)
     pin = _pin(client).json()
-    before = json.loads(json.dumps(stanza["store"].get("scavo")))
+    # LA VERSIONE FISSA LA COPIA VIVA, e da quando la stanza dà il verdetto
+    # all'apertura (allineamento alla dev253) la copia viva ha nell'intestazione
+    # `room_form`, che va nello store solo col prossimo salvataggio: si
+    # confronta con lei, non con lo store
+    before = json.loads(json.dumps(ws_module.ROOMS.peek("scavo").document))
     be(BRUNO)
     opened = client.get(f"/v1/rooms/scavo/versions/{pin['id']}/document", headers=HEAD)
     assert opened.status_code == 200

@@ -4,6 +4,19 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ## Unreleased
 
+### Da sapere prima di aggiornare a 1.6.0.dev183
+
+- La libreria è `s3dgraphy 1.6.0.dev253` (dalla dev247, saltando la dev252: valgono le note
+  di tutte e due).
+- **Alla prima apertura dopo l'aggiornamento ogni stanza con dei nodi si legge una volta**:
+  si converte se ha dati in forma vecchia e ne si calcola il verdetto, che si scrive
+  nell'intestazione del documento (`header.room_form`). Una conversione si salva subito; il
+  verdetto da solo va nello store col prossimo salvataggio della stanza, e una stanza che
+  nessuno scrive lo ricalcola una volta dopo ogni riavvio. Misurato sul Mac: 2.562
+  nodi con 388 chiavi da spostare, 0,9 s; un documento già convertito col suo verdetto, 1 ms.
+- **Il Turtle di `/v1/export-ttl` va letto con s3dgraphy 1.6.0.dev252 o successiva**, e lo
+  dice in testa.
+
 ### Da sapere prima di aggiornare a 1.6.0.dev181
 
 - **Fare un backup prima** (Postgres e la cartella dei dati delle stanze). Al primo avvio
@@ -14,6 +27,45 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 - La libreria è `s3dgraphy 1.6.0.dev247`.
 
 ### Cambiato
+
+- **Allineamento a s3dgraphy 1.6.0.dev253** (29 dic 2026, MICRO; decisione di E.D. della
+  sera: la stanza converte). **La stanza converte il documento quando lo apre**
+  (`app/room_form.py`, `ws.settle_form`, chiamata da `RoomRegistry.get` sulla copia di
+  lavoro appena costruita): la dev253 toglie da `node.data` 44 chiavi (autore, data, licenza,
+  strumento, nota…) e le fa nodi e archi, ma solo aprendo un file; il server legge i documenti
+  in memoria e non convertiva mai. Misurato prima di cambiare: con un documento in forma
+  vecchia e una pagina che scrive la nuova, chi legge `data.author` e chi legge `author_name`
+  vedono due autori, e al contrario lo stesso; nessuno lo dice. Ora un controllo che non legge
+  il grafo cerca le chiavi che `data_to_nodes.migrate` sposta; se ce ne sono, una passata sola
+  per grafo converte con `migrate` e applica la differenza come operazioni (`add_node`,
+  `add_edge`, `update_field` con `remove`), nel registro come quelle di chiunque, così il
+  replay le porta a chi torna con una copia vecchia; nella stessa lettura si calcola il verdetto
+  di `api.validate`. Tutto è scritto in `header.room_form` (`conversions` con libreria, ora,
+  chiavi, operazioni; `verdict` con i record del tempo) e detto alla porta in
+  `host_info.room_form`; la conversione si salva subito, il verdetto da solo no (sarebbe un
+  salvataggio e una revisione che nessuno ha fatto) e va nello store col prossimo salvataggio. Non blocca niente: un file contraddittorio entra e si lavora. Un
+  documento già convertito non si tocca; uno a cui una pagina vecchia ha rimesso `data.author`
+  si riconverte alla prossima apertura. Un errore della passata non impedisce di aprire.
+  Parità misurata con `load_container_file` su TempluMare_v11 (2.562 nodi): stessi tipi, stessi
+  archi, stessi valori. **`POST /v1/validate`** porta `report.records` (dev252), con una prova.
+  **Il Turtle di `POST /v1/export-ttl`** comincia con tre righe di commento — quale s3dgraphy
+  l'ha scritto e che si legge bene solo dalla dev252 in su, perché una libreria fino alla dev251
+  perde `is_after`, `has_same_time` e `changed_from` e scambia le coordinate senza dirlo — e
+  porta `X-S3dgraphy-Version`; dopo il commento le triple sono quelle della libreria, byte per
+  byte (`test_api` lo misura da lì). Misurato: la USD ha ora il tipo
+  `crmarchaeo:A8_Stratigraphic_Unit` accanto a `em:DocumentaryVirtualSU` e non più
+  `em:VirtualSU`; nessuna prova nostra si aspettava il vecchio. **`layout.groups`**: il server
+  riscrive il layout solo in `Room.apply_layout`, sul posto, e una voce che non conosce resta
+  (prova). **`remove_undeclared`**: il server non la chiama in nessun punto, e una prova lo
+  tiene. **La descrizione accanto a un valore** arriva da un capo all'altro di una stanza
+  (prova). Due prove di `test_il_modello_della_serie.py` seguono la libreria: l'US non punta più
+  all'RM (dev248, MICRO-COL3) e la data del documento è una proprietà `absolute_time_start`
+  (dev253, MICRO-PYA8); quella di `test_la_collocazione_promuove_a_rm.py` scrive il documento
+  nella forma della dev253, e `test_lf2_versioni_fissate.py` confronta la versione fissata con
+  la copia viva, che ha il verdetto prima dello store. 16 prove nuove
+  (`tests/test_allineamento_dev253.py`); batteria 2683 verdi, 6 saltate, 4 rosse note (le tre
+  della scorta, il pin nella batteria intera). REST-API («A study in its room after s3Dgraphy
+  dev253»), README.
 
 - **Entrare in un nodo da campo col telefono** (29 dic 2026, MICRO, cinque decisioni di
   E.D.; `app/field_entry.py`). **La cartolina col QR**: l'istituzionale stampa, da

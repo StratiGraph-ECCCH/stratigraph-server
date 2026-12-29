@@ -609,7 +609,10 @@ the suite is meaningful in both builds.
 Beyond the endpoints, two properties are pinned: that `/export-ttl` returns
 **byte-for-byte** what `api.project_ttl` returns (the moment a service reshapes a
 result, "the same API over HTTP" stops being true), and that the app imports nothing
-from s3Dgraphy but `api`.
+from s3Dgraphy but `api`. Since 29 December 2026 the Turtle starts with three comment
+lines — which s3dgraphy wrote it, and that it is read well only from 1.6.0.dev252 on
+(see `docs/REST-API.md`, «A study in its room after s3Dgraphy dev253») —, and the
+byte-for-byte comparison is of what follows them.
 
 **Checked in a real container** built from this Dockerfile, with **nothing mounted**
 — PyPI dev12 only:

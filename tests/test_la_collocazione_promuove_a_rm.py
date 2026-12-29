@@ -79,9 +79,15 @@ def podere(georeferenced: bool = False) -> dict:
         {"id": "geo_g", "node_type": "geo_position", "name": "geo_position",
          "data": geo},
         {"id": "US42", "node_type": "US", "name": "US 42", "data": {}},
+        # LA DATA DEL DOCUMENTO È UNA PROPRIETÀ (s3Dgraphy dev253, MICRO-PYA8),
+        # non più `data.absolute_time_start`: con la forma vecchia la stanza la
+        # converte quando si apre (allineamento alla dev253), e la prova «non
+        # scrive» vedrebbe la conversione
         {"id": DOC, "node_type": "document", "name": "Serie US 42",
-         "data": {"acquired": "2026-12-23T13:53:11Z",
-                  "absolute_time_start": "2026-12-23"}},
+         "data": {"acquired": "2026-12-23T13:53:11Z"}},
+        {"id": "DOC.date", "node_type": "property", "name": "absolute_time_start",
+         "description": "2026-12-23",
+         "data": {"property_type": "absolute_time_start", "value": "2026-12-23"}},
         {"id": GLB, "node_type": "resource", "name": "model.glb",
          "data": {"resource_type": "3d_model", "url": "asset/sha256:4902d64e"}},
         {"id": "survey", "node_type": "resource", "name": "Rilievo 2025",
@@ -92,6 +98,8 @@ def podere(georeferenced: bool = False) -> dict:
          "edge_type": "has_linked_resource"},
         {"id": "e2", "source": "US42", "target": DOC,
          "edge_type": "has_documentation"},
+        {"id": "e.date", "source": DOC, "target": "DOC.date",
+         "edge_type": "has_property"},
     ]
     return room_document({"graph_id": ROOM, "name": ROOM, "nodes": nodes,
                           "edges": edges}, ROOM)

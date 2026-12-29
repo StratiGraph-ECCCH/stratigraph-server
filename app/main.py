@@ -4924,6 +4924,11 @@ def export_ttl(doc: Dict[str, Any] = Body(..., description="an em.json document"
 
     Same media type and same `Content-Disposition` as em-bridge, so a browser that
     downloads from the sidecar downloads identically from here. 501 without rdflib.
+
+    The file says in its first lines which s3dgraphy wrote it, and that it must
+    be read with 1.6.0.dev252 or later (`ttl_head`); `X-S3dgraphy-Version` says
+    the same to a program. After those comment lines the triples are the
+    library's, byte for byte.
     """
     graph, _warnings = _load(doc)
     try:
@@ -4935,11 +4940,39 @@ def export_ttl(doc: Dict[str, Any] = Body(..., description="an em.json document"
                             detail=f"TTL export failed: {exc}") from exc
     graph_id = (doc.get("graph") or {}).get("graph_id") or "graph"
     filename = f"{graph_id}.ttl".replace("/", "_")
+    written_by = _s3dgraphy_version()
     return Response(
-        content=ttl,
+        content=ttl_head(written_by) + ttl,
         media_type="text/turtle",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                 "X-S3dgraphy-Version": written_by},
     )
+
+
+#: DA QUALE VERSIONE SI LEGGE BENE IL TURTLE DI QUESTO NODO (allineamento alla
+#: dev253). La dev252 cambia l'RDF: `is_after` e `has_same_time` fra le genesi
+#: (MICRO-CID5), `changed_from` come E93 (CID6), le coordinate nell'ordine del
+#: registro EPSG (CRS2). Una libreria fino alla dev251 legge il file NUOVO e
+#: perde quelle tre relazioni e scambia le coordinate SENZA DIRLO — e una
+#: perdita silenziosa è il difetto peggiore che ci sia. La libreria non scrive
+#: nel Turtle con quale versione è stato scritto; il file lo dice qui, in testa,
+#: come commento (le triple sono quelle della libreria, byte per byte).
+TTL_READ_FROM = "1.6.0.dev252"
+
+
+def _s3dgraphy_version() -> str:
+    import s3dgraphy
+    return str(getattr(s3dgraphy, "__version__", "") or "unknown")
+
+
+def ttl_head(written_by: str) -> str:
+    """Le righe di commento in testa al Turtle di `/v1/export-ttl`."""
+    return (f"# Written by s3dgraphy {written_by} through StratiGraph Server "
+            f"{__version__} (POST /v1/export-ttl).\n"
+            f"# Read it with s3dgraphy {TTL_READ_FROM} or later: a reader up to "
+            f"1.6.0.dev251 loses is_after,\n"
+            f"# has_same_time and changed_from and swaps the coordinates, "
+            f"without saying so.\n")
 
 
 # ── coordinate reprojection ───────────────────────────────────────────────────
