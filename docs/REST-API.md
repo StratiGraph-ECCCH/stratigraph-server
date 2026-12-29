@@ -2631,6 +2631,130 @@ the second without a warning. Since dev253 a documentary unit (USD) has the type
 longer `em:VirtualSU`: a query on `em:VirtualSU` does not find it. After the
 comment lines the body is `api.project_ttl`, byte for byte.
 
+## Layout groups in a room: the `layout` frame (29 Dec 2026)
+
+Places on the canvas do not travel as operations: a position states nothing
+about the study. They travel on the socket in their own frame, `layout`, the
+room keeps them in the document (`graphs.<id>.layout`, the place an em.json keeps
+them) and the last one to arrive wins. Whoever joins later finds them in the
+snapshot; the REST read of the document carries them too. This section is the
+whole frame, because a client writes against it.
+
+**A layout group** (BLOCKS, SHAFTS) keeps some nodes together on the screen and
+states nothing: it lives in `layout.groups`, never in the graph (s3Dgraphy,
+`spec/em-json/SPEC-1.2-ED.md` §2.6). Since today the frame carries it. A room
+says so at the door, `host_info.layout_groups: true`, and `GET /v1/health` in
+`capabilities.room_layout_groups`; a client that does not see the word keeps
+layout groups out of a room.
+
+### The frame a client sends
+
+```json
+{"v": 1, "type": "layout", "source": "emstudio", "graph_id": "<graph>",
+ "payload": {
+   "space": "",
+   "positions": {"<node or layout group id>": {"x": 10, "y": 20, "w": 300, "h": 200},
+                 "<id>": null},
+   "folded":    {"<group or layout group id>": true},
+   "groups": [
+     {"id": "lg-blocks", "name": "BLOCKS", "members": ["SF.1", "SF.2"]},
+     {"id": "lg-broken", "name": "Broken blocks", "members": ["SF.3"],
+      "parent": "lg-blocks", "description": "…"},
+     {"id": "lg-old", "dissolve": true}
+   ],
+   "whole": false, "swimlanes": [], "canvas": {}
+ }}
+```
+
+- `space`: `""` is the Matrix (`layout.positions`); the id of a group — a node
+  group of the graph **or a layout group** — is the inside of that group
+  (`layout.group_spaces[<id>]`). May be left out in a frame that only carries
+  `groups`.
+- `positions`: a box `{x, y, w, h}` (finite numbers) or `null` to take the place
+  away. A key is the id of a node, an instance inside a group
+  (`<node>##<group>`), **or the id of a layout group** (its box). Any other id is
+  dropped and said. May be left out when `folded` or `groups` are there.
+- `folded`: `{id: true | false}`, closed or open, for everybody. A layout group
+  goes in `layout.folded_groups` like a node group.
+- `whole: true` is «Recompute layout»: it replaces the space (and with the Matrix
+  may carry `swimlanes` and `canvas`). **It does not touch `layout.groups`**:
+  layout groups cannot be computed.
+- `groups` (optional) — **group by group**. Each record says *this group is
+  made like this*, whole: `{id, name, members, parent?, description?}`, the form
+  of the specification. The room touches only the groups the frame names and
+  leaves the others where they are. A record for an id the graph does not have
+  as a group makes it; for one it has, replaces it: a `parent` or a
+  `description` that is not in the record is not there any more, `members` is
+  the whole list. **Dissolving is said**: `{"id": …, "dissolve": true}`. The
+  nodes stay; what was inside goes to the group that held it, as in yEd.
+  Dissolving a group that is already gone is no error and changes nothing.
+
+A frame without `groups` leaves every layout group as it is — a client that does
+not know them cannot delete them, `whole` included. Silence never means a group
+is gone.
+
+**The rules are s3Dgraphy's** (`s3dgraphy.layout_groups`, from 1.6.0.dev252):
+a name; members that are live nodes of the graph; an id that is not a node's; a
+`parent` that is another layout group and does not put a group inside itself; a
+node in one layout group at most. A node the frame puts in a group while it is
+in another **moves** — the last to arrive wins, as for a place — and the group
+it left is said in the answer and to the others. Within a frame, dissolutions
+come first, then the groups, then the parents: a frame can make a group inside
+another that it makes too.
+
+**A `groups` that does not hold refuses the whole frame**: nothing of it is
+written, positions included, and nobody else receives anything.
+
+```json
+{"type": "layout_result", "payload": {"applied": false, "code": "layout_group_refused",
+  "reason": "no node 'US.99' in this graph", "group": "lg-blocks", "graph_id": "<graph>"}}
+```
+
+`layout_group_refused` carries the library's own sentence; `layout_malformed`
+is the shape of the frame (`groups` not a list, a record without an `id`,
+`members` not a list of strings, an id named twice in one frame).
+
+### What comes back
+
+To the sender, when the frame carried `groups` — a layout group is rare, and the
+sender must know how the room wrote it:
+
+```json
+{"type": "layout_result", "payload": {"applied": true, "space": "",
+  "groups": [{"id": "lg-blocks", "name": "BLOCKS", "members": ["SF.2"]},
+             {"id": "lg-shafts", "name": "SHAFTS", "members": ["SF.1"]},
+             {"id": "lg-old", "dissolve": true}],
+  "dropped": [], "graph_id": "<graph>"}}
+```
+
+To everybody else in the room, the `layout` frame as the room applied it, with
+who did it:
+
+```json
+{"type": "layout", "source": "em-server", "graph_id": "<graph>",
+ "payload": {"space": "", "positions": {…}, "folded": {…},
+             "groups": [ …the same records… ],
+             "connection_id": "…", "author": "<ORCID iD>"}}
+```
+
+`groups` there is **every group that changed**, whole, also one the frame did not
+name (a node left it to enter a named one; a group inside a dissolved one went
+up a floor), and `{id, dissolve: true}` for each one that is no more. A
+receiver applies each record as it is: replace the group with that id, or take
+it away. A frame that changed no group has no `groups`. A position-only frame
+still gets no answer when all goes well, as before.
+
+**Two people at once.** Two people grouping in the same minute do not delete
+each other's work: each frame names only its own groups. Two people changing
+*the same* group at the same moment: the last frame to arrive wins, and one
+change is lost — never a whole group. Who may make, change and dissolve a
+layout group is who may move nodes (the `layout` verb: editor and above; a
+viewer gets `denied`).
+
+The box of a dissolved group stays in `positions`, `folded_groups` and
+`group_spaces` under its id, as the place of a removed node does: a reader
+ignores an id that is neither a node nor a layout group.
+
 ## Every route
 
 Grouped as `/docs` groups them; `token` says whether a bearer token is needed.

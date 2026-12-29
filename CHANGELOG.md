@@ -28,6 +28,29 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **I gruppi di layout arrivano a tutti quelli che stanno nella stanza** (29 dic 2026, MICRO,
+  richiesta della chat «EMStudio · sviluppo» approvata da E.D. alle 13:25). Il frame `layout`
+  porta una voce facoltativa `groups`, nella forma della specifica (s3Dgraphy SPEC-1.2-ED §2.6):
+  `{id, name, members, parent?, description?}`, oppure `{id, dissolve: true}`. **Gruppo per
+  gruppo** (decisione di E.D.): un record dice «questo gruppo è fatto così», intero, e la
+  stanza tocca solo i gruppi nominati; **sciogliere va detto**, perché il silenzio non vuol più
+  dire che il gruppo non c'è. Le regole sono di `s3dgraphy.layout_groups` (un nodo in un gruppo
+  solo, un genitore che c'è e non chiude un cerchio, un nome, un id che non è di un nodo),
+  chiamate attraverso `api` su un grafo finto che ha solo quello che quelle funzioni leggono
+  (`app.rooms.apply_layout_groups`): nessuna copia delle regole nel server. Un nodo messo in un
+  gruppo mentre sta in un altro si sposta (vince l'ultimo); il gruppo che l'ha perso è detto.
+  Una voce che non regge rifiuta il frame intero con la frase della libreria
+  (`layout_group_refused`, con `group`) o della forma (`layout_malformed`); niente è scritto.
+  Gli id dei gruppi di layout valgono come quelli dei nodi in `positions`, in `folded` e come
+  `space`, anche nello stesso frame che crea il gruppo. Un frame senza `groups`, `whole`
+  compreso, lascia i gruppi dove sono (misurato). Chi manda `groups` riceve un `layout_result`
+  con i gruppi come la stanza li ha scritti; gli altri il frame `layout` con `groups` (ogni
+  gruppo cambiato, intero, e gli sciolti) e `author`. Detto alla porta in
+  `host_info.layout_groups` e in `/v1/health` come `capabilities.room_layout_groups`. Stesso
+  permesso del layout. La forma intera del frame `layout`, che fino a oggi era solo qui, è in
+  `docs/REST-API.md` («Layout groups in a room»). 24 prove nuove
+  (`tests/test_i_gruppi_di_layout_nella_stanza.py`).
+
 - **Allineamento a s3dgraphy 1.6.0.dev253** (29 dic 2026, MICRO; decisione di E.D. della
   sera: la stanza converte). **La stanza converte il documento quando lo apre**
   (`app/room_form.py`, `ws.settle_form`, chiamata da `RoomRegistry.get` sulla copia di

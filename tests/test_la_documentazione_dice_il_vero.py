@@ -116,6 +116,7 @@ def test_le_capacita_annunciate_corrispondono_a_rotte_che_esistono(spec):
     #: `layout`): legate alla rotta websocket, che deve esserci
     del_socket = {"room_layout": "/v1/rooms/{room_id}/ws",
                   "room_layout_folded": "/v1/rooms/{room_id}/ws",
+                  "room_layout_groups": "/v1/rooms/{room_id}/ws",
                   # chi tiene un .blend (31 ott 2026): il verbo `hold`
                   "room_holds": "/v1/rooms/{room_id}/ws"}
     capacita = TestClient(main.app).get("/v1/health").json()["capabilities"]

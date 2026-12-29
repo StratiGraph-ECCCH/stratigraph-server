@@ -662,7 +662,8 @@ class Room:
     def apply_layout(self, graph_id: Optional[str], space: str,
                      positions: Dict[str, Any], *, whole: bool = False,
                      swimlanes: Any = None, canvas: Any = None,
-                     folded: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                     folded: Optional[Dict[str, Any]] = None,
+                     groups: Any = None) -> Dict[str, Any]:
         """Scrivere le posizioni di UNO spazio nel layout di un grafo.
 
         `space` vuoto (`MATRIX_SPACE`) è la Matrix, `layout.positions`; un id di
@@ -685,6 +686,15 @@ class Room:
         `layout.open_implicit`, la lista degli aperti. Un id che il grafo non
         ha è scartato e detto, come per le posizioni. Aprire un gruppo lo apre
         a tutti: la stanza tiene l'ultimo che arriva.
+
+        **I gruppi di layout** (29 dic 2026): `groups`, se c'è, è una lista di
+        gruppi `{id, name, members, parent?, description?}` o `{id, dissolve:
+        true}`, applicata GRUPPO PER GRUPPO da `apply_layout_groups` (le regole
+        sono di s3Dgraphy). Si applica per prima: un id di gruppo di layout,
+        anche nato in questo frame, vale come quello di un nodo in `positions`,
+        in `folded` e come `space`. Un frame senza `groups` — `whole` compreso —
+        lascia i gruppi dove sono. Una voce che non regge rifiuta il frame
+        intero, e niente è scritto.
         """
         target = self._section_id(graph_id)
         if graph_id and target is None:
@@ -695,6 +705,23 @@ class Room:
             return {"applied": False, "reason": "no such graph in this room"}
         nodes = {str(n.get("id")) for n in section.get("nodes") or []
                  if isinstance(n, dict)}
+        groups_after: Optional[List[Dict[str, Any]]] = None
+        groups_changed: List[Dict[str, Any]] = []
+        if groups is not None:
+            try:
+                groups_after, groups_changed = apply_layout_groups(section, groups)
+            except LayoutGroupsRefused as refused:
+                out = {"applied": False, "code": refused.code, "reason": refused.reason,
+                       "graph_id": str(section.get("graph_id") or target)}
+                if refused.group:
+                    out["group"] = refused.group
+                return out
+            known_groups = {r["id"] for r in groups_after}
+        else:
+            known_groups = {str(r.get("id")) for r in
+                            ((section.get("layout") or {}).get("groups") or [])
+                            if isinstance(section.get("layout"), dict) and isinstance(r, dict)}
+        nodes = nodes | known_groups
         if space and space not in nodes:
             return {"applied": False, "code": "unknown_space", "space": space,
                     "reason": f"the group {space!r} is not in this graph",
@@ -725,6 +752,11 @@ class Room:
         layout = section.setdefault("layout", {})
         if not isinstance(layout, dict):
             layout = section["layout"] = {}
+        if groups_changed:
+            if groups_after:
+                layout["groups"] = groups_after
+            else:
+                layout.pop("groups", None)
         if folds:
             # DA DOVE SONO PARTITI i gruppi (`folded_from`), come `moved_from`
             # per le posizioni: ogni schermo calcola la vista della Matrix alla
@@ -750,7 +782,11 @@ class Room:
             else:
                 layout.pop("open_implicit", None)
         if not accepted and not whole and not folds:
-            return {"applied": False, "positions": {}, "folded": {}, "dropped": dropped,
+            if groups_changed:
+                self.unsaved += 1
+                self.touch()
+            return {"applied": bool(groups_changed), "positions": {}, "folded": {},
+                    "groups": groups_changed, "dropped": dropped,
                     "graph_id": str(section.get("graph_id") or target)}
         if space:
             spaces = layout.setdefault("group_spaces", {})
@@ -789,14 +825,15 @@ class Room:
                 layout["swimlanes"] = swimlanes
             if whole and isinstance(canvas, dict):
                 layout["canvas"] = canvas
-        if accepted or whole or folds:
+        if accepted or whole or folds or groups_changed:
             # LAVORO NON TENUTO, come un'operazione: la rete dei salvataggi
             # (`keeping.py`) guarda questo numero, e una posizione che nessuno
             # salva sparisce al riavvio come una scheda.
             self.unsaved += 1
             self.touch()
-        return {"applied": bool(accepted or whole or folds), "positions": accepted,
-                "folded": folds, "dropped": dropped,
+        return {"applied": bool(accepted or whole or folds or groups_changed),
+                "positions": accepted, "folded": folds, "groups": groups_changed,
+                "dropped": dropped,
                 "graph_id": str(section.get("graph_id") or target)}
 
     def _section_id(self, graph_id: Optional[str]) -> Optional[str]:
@@ -1491,6 +1528,168 @@ def _settle_form(room: Room, store: SnapshotStore) -> None:
     """`ws.settle_form`, importato quando serve: `ws` importa questo modulo."""
     from .ws import settle_form
     settle_form(room, store)
+
+
+# ── i gruppi di layout nella stanza (29 dic 2026) ───────────────────────────
+#
+# Un gruppo di layout (BLOCCHI, FUSTI) tiene insieme dei nodi sullo schermo e
+# non afferma niente: vive in `graphs.<id>.layout.groups`, non nel grafo
+# (s3Dgraphy, SPEC-1.2-ED §2.6). Le regole — un nodo in un gruppo solo, un
+# genitore che c'è e non chiude un cerchio, un nome, un id che non è di un nodo
+# — sono di `s3dgraphy.layout_groups`, e QUI NON SE NE SCRIVE UNA COPIA: la
+# stanza tiene il documento come dizionario, e alla libreria si dà un grafo
+# finto che ha solo quello che le sue funzioni leggono (i nodi con il loro id e
+# il predicato delle tombe, `graph.layout_groups`). Costruire un `Graph` vero
+# per un raggruppamento costerebbe quanto aprire il file.
+#
+# GRUPPO PER GRUPPO (E.D., 29 dic 2026): la voce `groups` di un frame non è
+# «tutti i gruppi di questa Matrix» ma «questi gruppi sono fatti così». Si
+# toccano solo i gruppi nominati; sciogliere va detto (`{"id", "dissolve":
+# true}`), perché il silenzio non vuol dire che il gruppo non c'è più.
+
+class _LayoutNode(dict):
+    """Un nodo del documento come lo leggono le funzioni dei gruppi di layout:
+    il payload (per il predicato delle tombe) con `node_id` e `name`."""
+
+    def __init__(self, payload: Dict[str, Any]):
+        super().__init__(payload)
+        self.node_id = str(payload.get("id"))
+        self.name = payload.get("name")
+
+
+class _LayoutGraph:
+    """Quello che `s3dgraphy.layout_groups` legge di un grafo, e niente altro."""
+
+    def __init__(self, section: Dict[str, Any]):
+        self.nodes = [_LayoutNode(n) for n in section.get("nodes") or []
+                      if isinstance(n, dict) and n.get("id") is not None]
+        self._by_id = {n.node_id: n for n in self.nodes}
+        self.layout_groups: Optional[List[Dict[str, Any]]] = None
+
+    def find_node_by_id(self, node_id: str) -> Optional[_LayoutNode]:
+        return self._by_id.get(node_id)
+
+
+class LayoutGroupsRefused(ValueError):
+    """La voce `groups` di un frame non si applica: niente del frame è scritto.
+    `code` è `layout_malformed` (la forma del messaggio) o
+    `layout_group_refused` (una regola della libreria); `group` l'id in causa."""
+
+    def __init__(self, code: str, reason: str, group: Optional[str] = None):
+        super().__init__(reason)
+        self.code, self.reason, self.group = code, reason, group
+
+
+def apply_layout_groups(section: Dict[str, Any], frame_groups: Any
+                        ) -> tuple:
+    """La voce `groups` di un frame applicata ai gruppi di `section`, su copie.
+
+    → `(dopo, cambiati)`: `dopo` la lista intera dei gruppi come la scrive la
+    libreria, `cambiati` quello che è da dire agli altri — il record intero di
+    ogni gruppo nuovo o cambiato (anche uno che il frame non nomina, perché un
+    nodo ne è uscito per entrare in un gruppo nominato) e `{"id", "dissolve":
+    true}` per ogni gruppo che non c'è più. Il documento NON è toccato: lo
+    scrive chi chiama, solo se tutto regge. Rifiuta con `LayoutGroupsRefused`.
+
+    Ordine: prima gli scioglimenti, poi i gruppi (nuovi o cambiati) senza
+    genitore, poi i genitori — così un frame può creare un gruppo dentro un
+    altro che crea nello stesso frame. Un record è il gruppo INTERO: un
+    `parent` o una `description` che mancano non ci sono più. Un nodo che sta
+    in un altro gruppo SI SPOSTA (`move=True`): vince l'ultimo che arriva,
+    come per le posizioni, e il gruppo che l'ha perso è fra i `cambiati`.
+    """
+    from s3dgraphy import layout_groups as lg
+
+    if not isinstance(frame_groups, list):
+        raise LayoutGroupsRefused(
+            "layout_malformed", "groups is a list of layout groups, "
+            "{id, name, members, parent?, description?} or {id, dissolve: true}")
+    for rec in frame_groups:
+        if not isinstance(rec, dict) or not isinstance(rec.get("id"), str) \
+                or not rec["id"]:
+            raise LayoutGroupsRefused(
+                "layout_malformed", "every layout group in groups has an id, a "
+                "non-empty string")
+        if rec.get("dissolve") is True:
+            continue
+        members = rec.get("members", [])
+        if not isinstance(members, list) or not all(isinstance(m, str) for m in members):
+            raise LayoutGroupsRefused(
+                "layout_malformed", f"the members of the layout group {rec['id']!r} "
+                f"are a list of node ids", rec["id"])
+        for key in ("name", "description"):
+            if key in rec and rec[key] is not None and not isinstance(rec[key], str):
+                raise LayoutGroupsRefused(
+                    "layout_malformed", f"the {key} of the layout group "
+                    f"{rec['id']!r} is a string", rec["id"])
+        if rec.get("parent") is not None and not isinstance(rec["parent"], str):
+            raise LayoutGroupsRefused(
+                "layout_malformed", f"the parent of the layout group {rec['id']!r} "
+                f"is the id of another layout group", rec["id"])
+    ids = [r["id"] for r in frame_groups]
+    if len(ids) != len(set(ids)):
+        twice = next(i for i in ids if ids.count(i) > 1)
+        raise LayoutGroupsRefused(
+            "layout_malformed", f"the layout group {twice!r} is named twice in "
+            f"the same frame", twice)
+
+    graph = _LayoutGraph(section)
+    layout = section.get("layout") if isinstance(section.get("layout"), dict) else {}
+    warnings = lg.read(graph, layout)
+    if layout.get(lg.GROUPS_KEY) is not None and graph.layout_groups is None:
+        raise LayoutGroupsRefused(
+            "layout_group_refused", "; ".join(warnings) or
+            "the layout groups of this graph have a shape this version does not know")
+    before = {r["id"]: r for r in lg.groups(graph)}
+    current = None
+    try:
+        for rec in frame_groups:
+            current = rec["id"]
+            # sciogliere un gruppo che non c'è più non è un errore: due persone
+            # che lo sciolgono insieme vogliono la stessa cosa
+            if rec.get("dissolve") is True and any(
+                    r["id"] == current for r in lg.groups(graph)):
+                em.dissolve_layout_group(graph, current)
+        for rec in frame_groups:
+            current = rec["id"]
+            if rec.get("dissolve") is True:
+                continue
+            members = list(dict.fromkeys(rec.get("members") or []))
+            now = {r["id"]: r for r in lg.groups(graph)}
+            if current not in now:
+                em.create_layout_group(graph, rec.get("name") or "", members,
+                                       group_id=current, move=True)
+            else:
+                em.rename_layout_group(graph, current, rec.get("name") or "")
+                old = now[current]["members"]
+                gone = [m for m in old if m not in members]
+                if gone:
+                    em.remove_from_layout_group(graph, current, gone)
+                came = [m for m in members if m not in old]
+                if came:
+                    em.add_to_layout_group(graph, current, came, move=True)
+            # la descrizione la libreria la tiene e non la cambia: si scrive
+            # nel record, che `groups()` poi rilegge con le sue regole
+            raw = [dict(r) for r in graph.layout_groups or []]
+            for r in raw:
+                if r["id"] == current:
+                    if isinstance(rec.get("description"), str) and rec["description"]:
+                        r["description"] = rec["description"]
+                    else:
+                        r.pop("description", None)
+            graph.layout_groups = raw
+        for rec in frame_groups:
+            current = rec["id"]
+            if rec.get("dissolve") is True:
+                continue
+            em.set_layout_group_parent(graph, current, rec.get("parent") or None)
+    except lg.LayoutGroupError as exc:
+        raise LayoutGroupsRefused("layout_group_refused", str(exc), current) from exc
+    after = lg.groups(graph)
+    changed: List[Dict[str, Any]] = [r for r in after if before.get(r["id"]) != r]
+    still = {r["id"] for r in after}
+    changed += [{"id": gid, "dissolve": True} for gid in before if gid not in still]
+    return after, changed
 
 
 def _rect(raw: Any) -> Optional[Dict[str, float]]:

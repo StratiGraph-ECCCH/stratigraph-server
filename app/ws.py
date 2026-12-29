@@ -637,6 +637,9 @@ async def room_socket(websocket: WebSocket, room_id: str,
                             # …e con le posizioni lo stato aperto/chiuso dei
                             # gruppi (`folded` nel frame `layout`)
                             "layout_folded": True,
+                            # …e i gruppi di layout (`groups` nel frame
+                            # `layout`, 29 dic 2026), gruppo per gruppo
+                            "layout_groups": True,
                             "layout_limits": _layout_limits(),
                             # CHI TIENE UN `.blend` (31 ott 2026): questa
                             # stanza conosce il verbo `hold`, e quanto dura
@@ -934,6 +937,7 @@ async def _handle(room, member, websocket: WebSocket, message: Dict[str, Any],
             "connection_id": member.connection_id,
             "layout": True,
             "layout_folded": True,
+            "layout_groups": True,
             "holds": True,
             "holds_ttl_seconds": holds_module.TTL_SECONDS,
             "numbers": True,
@@ -1108,14 +1112,19 @@ async def _layout(room, member, websocket: WebSocket, message: Dict[str, Any],
     space = payload.get("space")
     positions = payload.get("positions")
     folded = payload.get("folded")
-    # a frame that only opens or closes groups may come without positions
-    if positions is None and isinstance(folded, dict):
+    groups = payload.get("groups")
+    # a frame that only opens or closes groups, or only makes layout groups,
+    # may come without positions
+    if positions is None and (isinstance(folded, dict) or groups is not None):
         positions = {}
+    if space is None and groups is not None:
+        space = ""
     if not isinstance(space, str) or not isinstance(positions, dict) \
             or (folded is not None and not isinstance(folded, dict)):
         await _layout_refused(websocket, "layout_malformed",
                               "a layout frame is {space: string, positions: "
-                              "{id: {x, y, w, h} | null}, folded?: {id: bool}}")
+                              "{id: {x, y, w, h} | null}, folded?: {id: bool}, "
+                              "groups?: [layout group]}")
         return
     whole = bool(payload.get("whole"))
     graph_id = message.get("graph_id")
@@ -1123,10 +1132,10 @@ async def _layout(room, member, websocket: WebSocket, message: Dict[str, Any],
         result = room.apply_layout(graph_id, space, positions, whole=whole,
                                    swimlanes=payload.get("swimlanes"),
                                    canvas=payload.get("canvas"),
-                                   folded=folded)
+                                   folded=folded, groups=groups)
     if result.get("code"):
         await _layout_refused(websocket, result["code"], result.get("reason", ""),
-                              **{k: result[k] for k in ("graph_id", "space")
+                              **{k: result[k] for k in ("graph_id", "space", "group")
                                  if result.get(k)})
         return
     if result.get("applied"):
@@ -1135,6 +1144,11 @@ async def _layout(room, member, websocket: WebSocket, message: Dict[str, Any],
                                 "author": author}
         if result.get("folded"):
             body["folded"] = result["folded"]
+        if result.get("groups"):
+            # i gruppi COME LI HA SCRITTI la stanza, interi, anche quelli che
+            # il frame non nominava (un nodo ne è uscito); chi ha sciolto lo
+            # dice `author`, come per le posizioni
+            body["groups"] = result["groups"]
         if whole:
             body["whole"] = True
             for key in ("swimlanes", "canvas"):
@@ -1143,7 +1157,16 @@ async def _layout(room, member, websocket: WebSocket, message: Dict[str, Any],
         await _fanout(room, envelope("layout", body, source="em-server",
                                      graph_id=result.get("graph_id")),
                       skip=member.connection_id)
-    if result.get("dropped"):
+    if groups is not None:
+        # I GRUPPI HANNO UNA RISPOSTA, al contrario di un trascinamento: sono
+        # rari, e chi li manda deve sapere come la stanza li ha scritti — un
+        # nodo che è uscito da un altro gruppo, un sotto-gruppo salito di un
+        # piano perché il suo è stato sciolto
+        await _send(websocket, envelope("layout_result", {
+            "applied": bool(result.get("applied")), "space": space,
+            "groups": result.get("groups") or [], "dropped": result.get("dropped") or [],
+            "graph_id": result.get("graph_id")}, source="em-server"))
+    elif result.get("dropped"):
         await _send(websocket, envelope("layout_result", {
             "applied": bool(result.get("applied")), "space": space,
             "dropped": result["dropped"], "graph_id": result.get("graph_id"),
