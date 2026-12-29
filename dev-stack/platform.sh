@@ -518,3 +518,49 @@ sg_twinning_url() {
     printf '%s\n' "${2%/}"
   fi
 }
+
+#: UNA RETE IN PIÙ PER STRATIFIELD (E.D., 29 dicembre 2026, dal nodo di classe C).
+#: Il backend del diario di ARC ascolta solo su `127.0.0.1:5011` dell'host, e
+#: lì `host.docker.internal` non arriva: `em-dev-stratifield` lo raggiunge
+#: entrando nella rete del progetto compose di ARC (`stratigraph-diario_default`)
+#: e chiamandolo per nome, `http://stratigraph-diario-backend-1:5000`. Un
+#: `docker network connect` dato a mano sparisce a ogni ricreazione del
+#: contenitore; questa funzione lo ridà a ogni `fcn-up.sh`.
+#:
+#:   sg_connect_extra_network CONTENITORE [RETE]
+#:
+#: RETE, se manca, è `EM_STRATIFIELD_EXTRA_NETWORK` dall'ambiente o dall'ultima
+#: riga di `.env.dev`. Vuota → non fa niente e non dice niente: è la pila di
+#: prima. Rete che non c'è (ARC spento o mai installato) → lo dice e risponde
+#: 0, perché il resto del nodo è acceso e sta bene. Contenitore già collegato →
+#: lo dice e non tocca niente. Risponde 1 solo se il `connect` stesso fallisce.
+#: Va chiamata da `dev-stack/`.
+sg_connect_extra_network() {
+  local box="${1:-}" net="${2:-}"
+  if [ -z "$net" ]; then
+    net="${EM_STRATIFIELD_EXTRA_NETWORK:-$( [ -f .env.dev ] && grep -E '^EM_STRATIFIELD_EXTRA_NETWORK=' .env.dev | tail -1 | cut -d= -f2- || true )}"
+  fi
+  net="$(printf '%s' "$net" | sed 's/[[:space:]]*#.*$//' | tr -d "\"' ")"
+  [ -n "$net" ] && [ -n "$box" ] || return 0
+  if ! docker network inspect "$net" >/dev/null 2>&1; then
+    echo "· $box: la rete $net non c'è (il progetto compose che la crea è spento?)." >&2
+    echo "    Quando c'è:  docker network connect $net $box" >&2
+    return 0
+  fi
+  if ! docker container inspect "$box" >/dev/null 2>&1; then
+    echo "· $box non c'è: non lo collego alla rete $net." >&2
+    return 0
+  fi
+  if docker container inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$box" 2>/dev/null \
+       | tr ' ' '\n' | grep -qx "$net"; then
+    echo "· $box è già sulla rete $net"
+    return 0
+  fi
+  if docker network connect "$net" "$box" >/dev/null 2>&1; then
+    echo "· $box collegato alla rete $net (EM_STRATIFIELD_EXTRA_NETWORK)"
+    return 0
+  fi
+  echo "⚠ non ho potuto collegare $box alla rete $net. A mano:" >&2
+  echo "    docker network connect $net $box" >&2
+  return 1
+}

@@ -588,6 +588,17 @@ if docker ps --format '{{.Names}}' | grep -qx em-dev-caddy; then
   fi
 fi
 
+# ── 3-quater · STRATIFIELD SULLA RETE DEL DIARIO, SE LO SI CHIEDE ──────────
+#
+# `EM_STRATIFIELD_EXTRA_NETWORK` in `.env.dev` (29 dicembre 2026, nodo di
+# classe C): il contenitore entra in quella rete dopo ogni accensione, perché
+# un `docker network connect` dato a mano sparisce quando compose lo ricrea.
+# Qui e non nel compose: una rete esterna dichiarata là fa fallire l'`up`
+# INTERO dove la rete non c'è (ARC spento, o un nodo senza ARC), e compose non
+# sa dichiarare una rete solo se una variabile è piena. Vuota, non succede
+# niente. Vedi `sg_connect_extra_network` in `platform.sh`.
+sg_connect_extra_network em-dev-stratifield || true
+
 # Un servizio rinominato lascia indietro il contenitore col nome vecchio:
 # compose lo chiama «orphan» in una riga di avviso inglese in mezzo all'output,
 # e intanto quello resta acceso e può rispondere al posto del nuovo.

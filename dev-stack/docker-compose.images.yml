@@ -53,10 +53,19 @@
 #   stratigraph-stratifield 1.6.0-dev.13  →  s3Dgraphy 1.6.0.dev243
 #   stratigraph-catalog     1.6.0-dev.3   →  s3Dgraphy 1.6.0.dev83
 #
-# Di StratiField esiste pubblicata anche una `1.6.0-dev.14` (27 dicembre, con
-# s3Dgraphy 1.6.0.dev247, misurata insieme alle altre): la riga qui sotto resta
-# alla dev.13 perché alzarla è una decisione della chat di StratiField, non di
-# chi rilascia il server.
+# StratiField è salito alla `1.6.0-dev.18` il 29 dicembre 2026 (E.D., dal nodo
+# di classe C): la dev.13 aveva già il cliente di ARC ma non conosceva
+# `EM_STRATIFIELD_ARC_TOKEN` né `EM_STRATIFIELD_ARC_COMMAND_MODE`, e la voce
+# vera su quel nodo reggeva solo con un override fuori dal repository, che
+# `fcn-up.sh` non include. Misurata nello stesso modo quel giorno, manifesti
+# amd64 e arm64 (pubblicati alle 09:32 e 09:36 UTC):
+#
+#   stratigraph-stratifield 1.6.0-dev.18  →  s3Dgraphy 1.6.0.dev247
+#
+# Le variabili della voce (`EM_STRATIFIELD_ARC_*`, i due `*_MOCK`) e
+# l'`extra_hosts` di `EM_STRATIFIELD_HOST_ALIAS` NON si ripetono qui: questo
+# file sta SOPRA quello di sviluppo, e compose fonde `environment` ed
+# `extra_hosts` servizio per servizio. Verificato con `config` sulle due strade.
 #
 # Lo scarto è di chi pubblica, non di questo file: il server esce quasi ogni
 # giorno, il catalogo è fermo da settimane (e il suo dev.3 è davvero l'ultima
@@ -86,7 +95,7 @@ services:
       - ./accredited.yaml:/srv/em-node/accredited.yaml:ro
 
   stratifield:
-    image: ghcr.io/stratigraph-eccch/stratigraph-stratifield:1.6.0-dev.13
+    image: ghcr.io/stratigraph-eccch/stratigraph-stratifield:1.6.0-dev.18
     build: !reset null
     environment:
       # le schede sono quelle VENDORATE e compilate nell'immagine

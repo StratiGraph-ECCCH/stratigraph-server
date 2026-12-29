@@ -15,6 +15,19 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **La voce vera sul nodo regge un riavvio** (29 dic 2026, MICRO, dal nodo di classe C).
+  La strada delle immagini porta StratiField alla `1.6.0-dev.18` (era la dev.13, che non
+  conosceva `EM_STRATIFIELD_ARC_TOKEN` né `EM_STRATIFIELD_ARC_COMMAND_MODE`; misurata sul
+  registro: amd64 e arm64, s3Dgraphy 1.6.0.dev247). Le variabili della voce e l'`extra_hosts`
+  di `EM_STRATIFIELD_HOST_ALIAS` non si ripetono nel compose delle immagini: compose le fonde
+  da quello di sviluppo, verificato con `config` sulle due strade, senza e con le variabili.
+  Nuova `EM_STRATIFIELD_EXTRA_NETWORK` facoltativa in `.env.dev`: `fcn-up.sh` collega
+  `em-dev-stratifield` a quella rete dopo ogni accensione (`sg_connect_extra_network` in
+  `platform.sh`), così il diario di ARC che ascolta solo su `127.0.0.1:5011` dell'host si
+  raggiunge per nome (`http://stratigraph-diario-backend-1:5000`, rete
+  `stratigraph-diario_default`). Nello script e non nel compose: una rete esterna che manca
+  fa fallire l'`up` intero, e compose non sa dichiararla solo a variabile piena. Rete assente
+  → una riga col comando, e il nodo si accende. `ARC-SPEECH-MOCK`, esempio di `.env.dev`.
 - **Gli audio si conservano, anche quelli dei comandi, e con quale permesso** (29 dic 2026,
   MICRO, punto 1 delle decisioni di E.D.). Cambia la regola del 28 dicembre dei comandi come
   copie volanti: per la fase del progetto europeo il nodo tiene l'audio di comandi e diario in

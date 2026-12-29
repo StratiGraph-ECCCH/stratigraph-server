@@ -114,8 +114,43 @@ and `EM_STRATIFIELD_ARC_OFFLINE_MOCK=1`. The two switches are separate
 (`ws://host.docker.internal:8020/ws`, `http://host.docker.internal:5011`).
 Leave it unset under colima. The real diary on 5011 is reached that way only
 if ARC's offline service listens towards Docker's bridge too, not just on
-`127.0.0.1`; otherwise the other road is `docker network connect` to put the
-two containers on one network. That is ARC's compose to change, not this one.
+`127.0.0.1`; otherwise the other road is to put StratiField on ARC's network
+and call the backend by name.
+
+**The real diary by name (class C, 29 December 2026).** On the class-C node
+ARC's diary backend listens only on the host's `127.0.0.1:5011`, so
+`host.docker.internal` does not reach it. StratiField joins the network of
+ARC's compose project and calls the backend by container name, on the
+container's port:
+
+```bash
+EM_STRATIFIELD_EXTRA_NETWORK=stratigraph-diario_default
+EM_STRATIFIELD_ARC_OFFLINE_URL=http://stratigraph-diario-backend-1:5000
+```
+
+`./fcn-up.sh` runs `docker network connect` after every start
+(`sg_connect_extra_network` in `platform.sh`): done by hand it vanished each
+time compose recreated `em-dev-stratifield`. Empty, nothing happens. A network
+that does not exist (ARC is off, or not installed) is reported and the node
+starts anyway. A `docker compose up -d stratifield` run by hand recreates the
+container *without* the network: run `./fcn-up.sh` again, or the
+`docker network connect` it prints.
+
+Why the script and not an external network in the compose: compose cannot
+declare a network only when a variable is set, and an external network that
+is missing makes the **whole** `up` fail, so a node without ARC, or with ARC
+still starting, would not come up at all. The script degrades to a line of
+warning. Making ARC's backend listen beyond `127.0.0.1` would remove the need
+for either; that is ARC's compose to change, not this one.
+
+**The version that knows these variables.** `EM_STRATIFIELD_ARC_TOKEN` and
+`EM_STRATIFIELD_ARC_COMMAND_MODE` arrive with StratiField `1.6.0-dev.18`; the
+dev.13 had the ARC client without them. The images road
+(`docker-compose.images.yml`) is pinned to dev.18 since 29 December 2026, and
+it needs no line of its own for the voice: it sits on top of the dev compose,
+which merges `environment` and `extra_hosts` service by service, so the
+`EM_STRATIFIELD_ARC_*` variables, the two `*_MOCK` switches and
+`EM_STRATIFIELD_HOST_ALIAS` reach StratiField on both roads.
 
 **The fake stays.** It is what the tests and the smoke runs talk to, on a
 machine without ARC's engine and without its token. The real engine does not
