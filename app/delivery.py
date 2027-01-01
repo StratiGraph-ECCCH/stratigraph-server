@@ -148,6 +148,42 @@ fidata sotto il nome del pari CHIAMATO (`transfer.opened_from`): portano il
 grafo e i diritti che il campo scriverà, e la radice TLS protegge il canale ma
 non dice chi ha scritto il contenuto. I byte no: si verificano col digest.
 
+## LA CORSIA DEGLI ACCESSI: PARTE PER PRIMA
+
+E.D., 1 gennaio 2027 («son delle cose che francamente potrebbero viaggiare con
+una certa priorità»). Fino a quel giorno le persone di una stanza viaggiavano
+soltanto dentro la busta della stanza, l'ultimo gradino: misurato, un byte che
+non passava fermava anche l'accesso (la stanza non parte), e la porta della
+stanza rifiuta con 409 se qualcuno è dentro. Su una campagna con otto giga di
+fotogrammetria, un ruolo tolto la mattina arrivava dopo ore.
+
+Adesso gli accessi hanno una porta loro, `POST /v1/sync/access` (la parola
+`ACCESS`): soltanto l'elenco delle persone di una o più stanze — proprietario,
+membri col ruolo, tolti — e niente altro. Il guidatore la manda **all'inizio
+di ogni giro, prima della domanda sui byte**, in ogni modo compreso «solo il
+grafo», e il giro automatico la manda anche fuori dalla finestra, quando il
+resto non parte: un cambio d'accesso è minuscolo e riguarda la sicurezza, i
+byte sono giganteschi e riguardano la comodità.
+
+Tre vincoli, tenuti dalla porta: **non rifiuta se qualcuno è nella stanza**
+(un ruolo tolto deve valere soprattutto mentre la persona lavora: ogni
+scrittura rilegge il ruolo, `ws._role_now`, e la sessione di «Apri con
+EMStudio» si rinnova solo con un ruolo, `ws._renew_session`); **non crea
+stanze** (una stanza che di là non c'è si dice, `missing`, e la porta la
+consegna vera); **una regola sola** — la stessa firma, la stessa lista di
+fiducia, lo stesso `_twinning_door` e la stessa `_merge_people` della porta
+della stanza, che continua a portare l'elenco anche lei: la fusione è
+idempotente, e un pari più vecchio (404 sulla porta nuova) riceve le persone
+come prima, con la stanza.
+
+Nel ritiro è il passo `access` di `POST /v1/sync/pull`, il primo, prima del
+piano; nel giro con `sink` le due metà degli accessi (spinta e ritiro) passano
+prima di qualunque byte, in tutti e due i versi.
+
+Un guasto della corsia **non ferma il resto**: la stanza porta comunque le
+persone, e il giro dopo ci riprova. Senza registro, come tutto qui: l'elenco
+si manda intero a ogni giro, e costa qualche centinaio di byte.
+
 ## LA PORTA È LA FIRMA
 
 Le tre porte di consegna stanno su `v1_public` accanto a `/v1/sync/ask`, per
@@ -193,6 +229,14 @@ LARGE = 64 * 1024 * 1024
 BYTES = "stratigraph-sync-bytes"
 CORPUS = "stratigraph-sync-corpus"
 ROOM = "stratigraph-sync-room"
+
+#: La corsia degli accessi (E.D., 1 gen 2027): le persone di una o più stanze,
+#: e niente altro. Una parola sua, perché la porta non apra una stanza.
+ACCESS = "stratigraph-sync-access"
+
+#: Quante stanze in una busta della corsia. Un elenco di persone pesa poco;
+#: il tetto è perché una busta sbagliata non diventi un lavoro senza fine.
+ACCESS_ROOMS_MAX = 500
 
 #: Il ritiro (E.D., 27 dic 2026): la domanda del campo e la risposta firmata
 #: dell'istituzionale. Due parole, perché la risposta non apra la domanda.
@@ -550,14 +594,96 @@ def drive(source: Any, transport: Any, *, room_id: str, mode: str = "all",
     per questo nodo arriva in `report["pull"]`, con il suo esito. `source`
     None: la stanza qui non c'è ancora, e c'è solo da prendere.
     """
+    # ── la corsia degli accessi, prima di tutto (1 gen 2027) ─────────────────
+    access = send_access(source, transport, room_id=room_id, clock=clock)
+    taken = take_access(sink, transport, room_id=room_id, clock=clock) \
+        if sink is not None else None
     report = _push(source, transport, room_id=room_id, mode=mode, clock=clock)
+    if access is not None:
+        report["access"] = access
     if sink is not None:
         if report.get("peer_reached") or source is None:
             report["pull"] = pull(sink, transport, room_id=room_id, mode=mode, clock=clock)
         else:
             report["pull"] = {"reached": False, "done": False,
                               "why": "not tried: the peer did not answer the push"}
+        if taken is not None:
+            report["pull"]["access"] = taken
     return report
+
+
+def send_access(source: Any, transport: Any, *, room_id: str,
+                clock: Callable[[], float] = time.monotonic) -> Optional[Dict[str, Any]]:
+    """La corsia degli accessi, nel verso della spinta: l'elenco delle persone
+    di questa stanza, al pari, prima dei byte. → il resoconto `access`, o None
+    quando fonte o trasporto non la conoscono (una fonte di prima, uno script).
+
+    `{sent, done, why, room: {taken, missing?, people?}, seconds}`. Un pari più
+    vecchio (404) non è un guasto: `old_peer`, e le persone viaggiano con la
+    stanza come prima."""
+    record_of = getattr(source, "access_record", None)
+    door = getattr(transport, "send_access", None)
+    if source is None or record_of is None or door is None:
+        return None
+    t0 = clock()
+    out: Dict[str, Any] = {"sent": False, "done": False, "why": "", "room": {}}
+    try:
+        acl = record_of()
+    except Exception as exc:  # noqa: BLE001 — un elenco che non si legge non ferma il giro
+        out["why"] = f"the access list here will not read: {exc}"
+        out["seconds"] = round(clock() - t0, 3)
+        return out
+    answer, why = door([{"room": room_id, "acl": acl}])
+    out["seconds"] = round(clock() - t0, 3)
+    out["sent"] = True
+    if why:
+        out["why"] = why
+        if _not_found(why):
+            out["old_peer"] = ("the peer does not know the access lane (it is older than "
+                               "1 Jan 2027): the people travel with the room, after the bytes")
+        return out
+    rows = [r for r in (answer or {}).get("rooms") or [] if isinstance(r, dict)]
+    mine = next((r for r in rows if r.get("room") == room_id), {})
+    out["room"] = mine
+    out["done"] = bool(mine.get("taken"))
+    if not out["done"]:
+        out["why"] = str(mine.get("why") or "the peer did not say it took the list")
+    return out
+
+
+def take_access(sink: Any, transport: Any, *, room_id: str,
+                clock: Callable[[], float] = time.monotonic) -> Optional[Dict[str, Any]]:
+    """La corsia degli accessi, nel verso del ritiro: il passo `access` della
+    porta `POST /v1/sync/pull`, prima del piano. Stesso resoconto di
+    `send_access`, con `room` che dice che cosa è cambiato QUI."""
+    taking = getattr(sink, "take_access", None)
+    if taking is None or getattr(transport, "pull", None) is None:
+        return None
+    t0 = clock()
+    out: Dict[str, Any] = {"sent": True, "done": False, "why": "", "room": {}}
+    got, why = transport.pull("access", room_id)
+    if why:
+        out["why"] = why
+        if "a pull step is one of" in why:
+            out["old_peer"] = ("the peer does not give the access lane (it is older than "
+                               "1 Jan 2027): the people come with the room, after the bytes")
+        out["seconds"] = round(clock() - t0, 3)
+        return out
+    if got.get("missing"):
+        out["room"] = {"taken": False, "missing": True,
+                       "why": str(got.get("why") or "the room is not on the peer")}
+        out["why"] = out["room"]["why"]
+    else:
+        out["room"] = taking(got.get("acl") or {}) or {}
+        out["done"] = bool(out["room"].get("taken"))
+        if not out["done"]:
+            out["why"] = str(out["room"].get("why") or "")
+    out["seconds"] = round(clock() - t0, 3)
+    return out
+
+
+def _not_found(why: str) -> bool:
+    return "answered 404" in str(why)
 
 
 def _push(source: Any, transport: Any, *, room_id: str, mode: str,

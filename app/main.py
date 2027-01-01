@@ -7267,6 +7267,11 @@ async def join_by_link(body: JoinIn, request: Request) -> JoinOut:
     already = held is not None and held.rank >= offered.rank
     if not already:
         acl.members[orcid] = offered
+        # a role given HERE, by an invitation of this node: it stops following
+        # the node it arrived from, and the person is no longer absent (1 Jan
+        # 2027 — measured: the provenance stayed, and the next delivery would
+        # have put the role back to what the sender said)
+        acl.granted_here(orcid)
         save_acl(invite.room_id, acl)
     invites().record_use(invite, orcid)
     descriptor = rooms().descriptor(invite.room_id)
@@ -8989,6 +8994,51 @@ async def sync_corpus(body: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+@v1_public.post("/sync/access", summary="A trusted node delivers the people of its rooms, first",
+                tags=["node"],
+                responses={403: {"description": "not signed by a node on the trust list, or "
+                                                "the campaign ended"},
+                           413: {"description": "too many rooms in one envelope"}})
+def sync_access(body: Dict[str, Any]) -> Dict[str, Any]:
+    """La corsia degli accessi (E.D., 1 gen 2027): le persone di una o più stanze
+    — proprietario, membri col ruolo, tolti — e niente altro.
+
+    Parte per prima: il guidatore la manda all'inizio di ogni giro, prima dei
+    byte, in ogni modo, e il giro automatico anche fuori dalla finestra. Un
+    cambio d'accesso è minuscolo e riguarda la sicurezza; i byte sono
+    giganteschi e riguardano la comodità.
+
+    **Non rifiuta se qualcuno è nella stanza** (il contrario della porta del
+    grafo): un ruolo tolto deve valere soprattutto mentre la persona lavora.
+    **Non crea stanze**: una stanza che qui non c'è torna `missing` con la
+    frase, e la porta la consegna vera. **Una regola sola**: la firma, la lista
+    di fiducia e la fine della campagna delle altre porte, e la stessa
+    `_merge_people` della porta della stanza — i ruoli arrivati da chi manda e
+    non toccati qui lo seguono, quelli dati qui restano e si dicono.
+
+    Risposta: `{rooms: [{room, taken, changed, people} | {room, taken: false,
+    missing: true, why}]}`, una riga per stanza, nello stesso ordine."""
+    good, why, payload = transfer_module.opened(body, delivery_module.ACCESS)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
+    sender = str(payload.get("from") or "")
+    told = [r for r in (payload.get("rooms") or []) if isinstance(r, dict)]
+    if len(told) > delivery_module.ACCESS_ROOMS_MAX:
+        raise HTTPException(status_code=413, detail=(
+            f"{len(told)} rooms in one envelope: at most {delivery_module.ACCESS_ROOMS_MAX}"))
+    out: List[Dict[str, Any]] = []
+    for item in told:
+        try:
+            room_id = _one_segment(item.get("room"))
+        except HTTPException as exc:
+            out.append({"room": str(item.get("room") or ""), "taken": False,
+                        "why": str(exc.detail)})
+            continue
+        out.append(_take_access(room_id, item.get("acl"), sender=sender))
+    return {"rooms": out}
+
+
 @v1_public.post("/sync/room", summary="A trusted node delivers a room's graph, after its bytes",
                 tags=["node"],
                 responses={403: {"description": "not signed by a node on the trust list"},
@@ -9004,10 +9054,13 @@ async def sync_room(body: Dict[str, Any]) -> Dict[str, Any]:
 
     Una stanza che qui non c'è nasce col titolo e i contenitori di là, e il
     documento si scrive com'è. Una che c'è si fonde nodo per nodo
-    (`delivery.merge_document`). Le persone: il proprietario e i membri
-    arrivano **solo a riempire** — un ACL che qui ha già un proprietario non
-    cambia proprietario, e un ruolo dato qui non si tocca, perché chi decide
-    chi entra in una stanza di questo nodo è chi la gestisce qui. I gruppi non
+    (`delivery.merge_document`). Le persone (`_merge_people`): il proprietario
+    e i membri che qui mancano arrivano a riempire — un ACL che qui ha già un
+    proprietario non cambia proprietario, e un ruolo dato qui non si tocca,
+    perché chi decide chi entra in una stanza di questo nodo è chi la gestisce
+    qui; un ruolo ARRIVATO da chi manda e non toccato qui lo segue, in salita e
+    in discesa, e così le sue assenze (1 gen 2027). Le stesse persone, prima
+    dei byte e senza 409, viaggiano anche da sole: `POST /v1/sync/access`. I gruppi non
     viaggiano: un gruppo è di un nodo, e i pacchetti di persone (`transfer.py`)
     sono la strada per portarlo.
 
@@ -9062,11 +9115,7 @@ async def _receive_room(payload: Dict[str, Any], *, sender: str,
     acl_changed, people_report = _merge_people(acl, told, sender=sender)
     if acl_changed:
         save_acl(room_id, acl)
-    if people_report["taken_out"] or people_report["kept"] or people_report["not_readded"]:
-        _sync_log.info("room %s from %s: people taken out %s, kept %s, not re-added %s",
-                       room_id, sender, people_report["taken_out"],
-                       [k["orcid"] for k in people_report["kept"]],
-                       people_report["not_readded"])
+    _log_people(room_id, sender, people_report)
 
     primary = descriptor.primary_ref
     live = registry.peek(room_id)
@@ -9095,14 +9144,35 @@ async def _receive_room(payload: Dict[str, Any], *, sender: str,
             "report": report}
 
 
+def _log_people(room_id: str, sender: str, report: Dict[str, Any]) -> None:
+    if (report["role_changed"] or report["taken_out"] or report["kept"]
+            or report["not_readded"]):
+        _sync_log.info("room %s from %s: roles changed %s, people taken out %s, kept %s, "
+                       "not re-added %s", room_id, sender,
+                       [(c["orcid"], c["before"], c["after"]) for c in report["role_changed"]],
+                       report["taken_out"], [k["orcid"] for k in report["kept"]],
+                       report["not_readded"])
+
+
 def _merge_people(acl: Acl, told: Dict[str, Any], *, sender: str
                   ) -> Tuple[bool, Dict[str, Any]]:
     """The people of a room that arrived, merged into this node's access list.
     → `(changed, report)`; the report goes back to the sender as `people`.
 
-    **Presences only fill** (as before): an owner arrives when this node has
-    none, a member when this node gives them no role — and the grant is marked
-    as come from `sender` (`acl.arrived`).
+    **Presences fill**: an owner arrives when this node has none, a member when
+    this node gives them no role — and the grant is marked as come from
+    `sender` (`acl.arrived`).
+
+    **Roles follow** (E.D., 1 Jan 2027: «aggiornare i ruoli sull'istituzionale
+    se sul campo vengono modificati»). A member whose role here ARRIVED from
+    `sender` and that nobody here touched since takes the role the sender
+    declares now — up or down, reported in `role_changed` as `{orcid, before,
+    after}`. Measured before: a role changed on the field stayed as it was on
+    the institutional node, in silence, in both directions. The rule of
+    provenance is the one of the absences: a role given HERE, or of before
+    1 Jan 2027, is not touched and goes into `kept` with the reason and both
+    roles (`role_here`, `role_there`) — better a role to fix by hand than a
+    fusion that demotes the wrong person. The owner never changes.
 
     **Absences travel** (E.D., 1 Jan 2027). The sender names who it took out
     (`acl.removed`). A person taken out there is taken out HERE when, and only
@@ -9119,7 +9189,8 @@ def _merge_people(acl: Acl, told: Dict[str, Any], *, sender: str
     manages the room on this node decides who enters it here. Reported in
     `not_readded`; a manager here gives the role again if it is wanted."""
     changed = False
-    report: Dict[str, Any] = {"added": [], "taken_out": [], "kept": [], "not_readded": []}
+    report: Dict[str, Any] = {"added": [], "role_changed": [], "taken_out": [], "kept": [],
+                              "not_readded": []}
     if not acl.owner and told.get("owner"):
         acl.owner = str(told["owner"])
         acl.members.pop(acl.owner, None)
@@ -9128,10 +9199,33 @@ def _merge_people(acl: Acl, told: Dict[str, Any], *, sender: str
     gone = told.get("removed") if isinstance(told.get("removed"), dict) else {}
     for orcid, role in (told.get("members") or {}).items():
         key = str(orcid)
-        if not key or key == acl.owner or key in acl.members or key in gone:
+        if not key or key == acl.owner or key in gone:
             continue
         parsed = parse_role(str(role))
         if parsed is None or parsed is Role.OWNER:      # a role this node does not know
+            continue
+        if key in acl.members:
+            held = acl.members[key]
+            if held == parsed:
+                continue
+            came_from = acl.arrived.get(key)
+            if sender and came_from == sender:
+                # ROLES FOLLOW (1 Jan 2027): it came from there, nobody here
+                # touched it — the sender's word on it is still the word
+                acl.members[key] = parsed
+                report["role_changed"].append({"orcid": key, "before": held.value,
+                                               "after": parsed.value})
+                changed = True
+            else:
+                report["kept"].append({
+                    "orcid": key, "role_here": held.value, "role_there": parsed.value,
+                    "why": (f"{parsed.value} at «{sender or 'the sender'}», {held.value} kept "
+                            f"here: their role here was given on this node or arrived from "
+                            f"«{came_from}»" if came_from else
+                            f"{parsed.value} at «{sender or 'the sender'}», {held.value} kept "
+                            "here: this node does not know where their role came from (given "
+                            "here, or arrived before 1 Jan 2027). A manager of the room here "
+                            "changes it by hand if it must follow")})
             continue
         if key in acl.removed and not acl.removed[key].get("via"):
             report["not_readded"].append(key)
@@ -9281,18 +9375,55 @@ class _LocalSource:
 
     def room_record(self) -> Dict[str, Any]:
         descriptor = rooms().descriptor(self.room_id)
-        acl = load_acl(self.room_id)
         return {"room": self.room_id, "title": descriptor.title,
                 "container_refs": list(descriptor.container_refs),
                 "created_by": descriptor.created_by,
-                "acl": {"owner": acl.owner,
-                        "members": {k: v.value for k, v in acl.members.items()},
-                        # LE ASSENZE (1 gen 2027): chi è stato tolto qui, perché
-                        # chi riceve lo tolga anche lì — mai chi è dentro
-                        "removed": {k: {f: v.get(f) for f in ("at", "by") if v.get(f)}
-                                    for k, v in acl.removed.items()
-                                    if k not in acl.members and k != acl.owner}},
+                "acl": _acl_record(self.room_id),
                 "document": self.document}
+
+    def access_record(self) -> Dict[str, Any]:
+        """The people of the room, alone: what the access lane carries (1 Jan
+        2027) — the same list the room's envelope carries, from one function."""
+        return _acl_record(self.room_id)
+
+
+def _acl_record(room_id: str) -> Dict[str, Any]:
+    """The people of a room as they travel: owner, members with their role, and
+    the absences — who was taken out here, so that the receiver takes them out
+    there too (1 Jan 2027); never somebody who is in."""
+    acl = load_acl(room_id)
+    return {"owner": acl.owner,
+            "members": {k: v.value for k, v in acl.members.items()},
+            "removed": {k: {f: v.get(f) for f in ("at", "by") if v.get(f)}
+                        for k, v in acl.removed.items()
+                        if k not in acl.members and k != acl.owner}}
+
+
+def _take_access(room_id: str, told: Any, *, sender: str) -> Dict[str, Any]:
+    """An access list that came in, merged into this node's — the work of the
+    access lane (`POST /v1/sync/access`, and the pull's step `access`).
+
+    The same `_merge_people` as the room's door: one rule, one answer. What is
+    different is what is NOT here: no bytes checked, no graph, **no refusal
+    when somebody is in the room** (a role taken away must count above all
+    while the person is working: every write re-reads the role, and the session
+    of «Open with EMStudio» renews only with one) and **no room created**: a
+    list of people without its room is a name, not an access — the room and its
+    people arrive with the room's delivery."""
+    registry = rooms()
+    if not registry.exists(room_id):
+        descriptor = registry.descriptor(room_id)
+        return {"room": room_id, "taken": False, "missing": True, "why": (
+            "in this node's trash: restore it here first, and its people follow"
+            if descriptor.trashed_at else
+            "not on this node: the access lane does not create rooms — the room, and its "
+            "people with it, arrive with the delivery of the room")}
+    acl = load_acl(room_id)
+    changed, report = _merge_people(acl, told if isinstance(told, dict) else {}, sender=sender)
+    if changed:
+        save_acl(room_id, acl)
+    _log_people(room_id, sender, report)
+    return {"room": room_id, "taken": True, "changed": changed, "people": report}
 
 
 class _LocalSink:
@@ -9354,6 +9485,11 @@ class _LocalSink:
         links = stamp_index.dissolve_links(section, ASSET_STORE, asset_homes.ASSET_HOMES,
                                            via=f"sync:{self.peer}")
         return {"report": report, "version": version, "links": links}
+
+    def take_access(self, told: Dict[str, Any]) -> Dict[str, Any]:
+        """The access lane of the pull (1 Jan 2027): the people of the room as
+        the peer keeps them, merged here before any byte is taken."""
+        return _take_access(self.room_id, told, sender=self.peer)
 
     def take_room(self, record: Dict[str, Any], excused: List[str],
                   travelling: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
@@ -9547,14 +9683,22 @@ async def sync_pull(body: Dict[str, Any]):
             f"the room {room_id!r} is not on the ticket of «{field}»: a field sees only the "
             "rooms of its ticket"))
     step = str(payload.get("step") or "")
-    room = await rooms().find(room_id)
-    if room is None:
-        raise HTTPException(status_code=404, detail=f"no room {room_id!r} on this node")
     me = node_name() or "this-node"
 
     def answer(**fields: Any) -> Dict[str, Any]:
         return transfer_module.sealed(delivery_module.PULLED, me, to=sender, step=step,
                                       room=room_id, **fields)
+
+    if step == "access":
+        # THE ACCESS LANE of the pull (1 Jan 2027): the people alone, first,
+        # and without opening the room — a room that is not here is said, not 404
+        if not rooms().exists(room_id):
+            return answer(missing=True, why=f"no room {room_id!r} on this node")
+        _sync_log.info("pull by %s: the people of %s", field, room_id)
+        return answer(acl=_acl_record(room_id))
+    room = await rooms().find(room_id)
+    if room is None:
+        raise HTTPException(status_code=404, detail=f"no room {room_id!r} on this node")
 
     async def verdicts(refs: Iterable[str]) -> Dict[str, Tuple[str, str]]:
         cited = set(_digests_in(room.document))
@@ -9657,7 +9801,8 @@ async def sync_pull(body: Dict[str, Any]):
         _sync_log.info("pull by %s: room %s", field, room_id)
         return answer(record=record)
     raise HTTPException(status_code=400, detail=(
-        f"a pull step is one of plan, stamps, bytes, piece, corpus, room — not {step!r}"))
+        f"a pull step is one of access, plan, stamps, bytes, piece, corpus, room — "
+        f"not {step!r}"))
 
 
 class SyncRunOut(BaseModel):
@@ -9705,6 +9850,11 @@ class SyncRunOut(BaseModel):
     #: clock is not known or too far off: `{set_aside: true, why}` — the round
     #: sent everything, and says so
     window: Optional[Dict[str, Any]] = None
+    #: THE ACCESS LANE (1 Jan 2027): the people of the room, sent before the
+    #: bytes through `POST /v1/sync/access` — `{sent, done, why, room: {taken,
+    #: changed, people | missing, why}, seconds, old_peer?}`. Absent when the
+    #: source does not give an access list. The pull's own is `pull.access`
+    access: Optional[Dict[str, Any]] = None
 
 
 @v1.post("/rooms/{room_id}/sync", summary="Deliver this room to a peer now: bytes, corpus, graph",
@@ -10024,7 +10174,9 @@ async def _auto_sync_round(now: Optional[Any] = None) -> List[Dict[str, Any]]:
     window = policy.get("window") or {}
     aside = delivery_module.window_yields(frame) if window.get("on") else ""
     if mode == "nothing":
-        return []
+        # outside the window nothing heavy leaves — but the access lane does
+        # (1 Jan 2027): a role taken away is tiny and is about safety
+        return await _access_round(policy["rooms"], policy["peer"])
     out = []
     for room_id in policy["rooms"]:
         try:
@@ -10039,6 +10191,41 @@ async def _auto_sync_round(now: Optional[Any] = None) -> List[Dict[str, Any]]:
         _sync_failed(report, policy["peer"], how="automatic")
         if not report.get("peer_reached", True) and report.get("why"):
             break                         # il pari non risponde: il resto aspetta il giro dopo
+    return out
+
+
+async def _access_round(room_ids: List[str], peer: str) -> List[Dict[str, Any]]:
+    """The access lane alone, for every room of the round (1 Jan 2027): what
+    the automatic round does when the window says nothing leaves. Pushes the
+    people of the rooms this node has, and takes the people of the rooms it
+    takes from that peer. → one report per room, `{room_id, mode: "access",
+    access, pull?}`."""
+    from starlette.concurrency import run_in_threadpool
+    transport = peers_module.Transport(peer, sender=node_name())
+    out: List[Dict[str, Any]] = []
+    for room_id in room_ids:
+        report: Dict[str, Any] = {"room_id": room_id, "mode": "access", "done": False}
+        try:
+            source = _LocalSource(room_id, {}) if rooms().exists(room_id) else None
+            if source is not None:
+                report["access"] = await run_in_threadpool(
+                    lambda: delivery_module.send_access(source, transport, room_id=room_id))
+            if _pulls_from(peer, room_id):
+                sink = _LocalSink(peer, room_id)
+                report["pull"] = {"access": await run_in_threadpool(
+                    lambda: delivery_module.take_access(sink, transport, room_id=room_id))}
+        except Exception as exc:          # noqa: BLE001 — un giro non abbatte il nodo
+            report["why"] = f"{type(exc).__name__}: {exc}"
+        lanes = [report.get("access")] + [(report.get("pull") or {}).get("access")]
+        lanes = [x for x in lanes if x]
+        if not lanes and not report.get("why"):
+            continue                      # niente di qui e niente da prendere: nessuna riga
+        report["done"] = bool(lanes) and all(x.get("done") for x in lanes)
+        if lanes and not report.get("why"):
+            report["why"] = "; ".join(x["why"] for x in lanes if x.get("why"))
+        out.append(report)
+        if any("did not answer" in str(x.get("why") or "") for x in lanes):
+            break                         # il pari non risponde: il resto al giro dopo
     return out
 
 

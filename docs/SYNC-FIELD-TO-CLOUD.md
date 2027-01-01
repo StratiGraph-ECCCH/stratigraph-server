@@ -301,6 +301,28 @@ automatic round (policy 1) switched by an operator with
 `PUT /v1/admin/sync/auto`. No register of transfers: the driver asks, sends
 the difference, and asks again.
 
+**Since 1 January 2027 the people go first, on a lane of their own.** Until
+then the access list of a room travelled only inside the room's envelope, the
+last step of bytes → corpus → room: measured, a byte that did not pass stopped
+the room and the people with it, and the room's door refuses (409) while
+somebody is connected. On a campaign with eight gigabytes of photogrammetry a
+role taken away in the morning reached the institutional node hours later.
+Now `POST /v1/sync/access` carries the people of one or more rooms — owner,
+members with their role, those taken out — and nothing else; the driver sends
+it **before the bytes** in every mode, the pull takes it as its first step
+(`step: access`), and the automatic round sends it even outside the window,
+when nothing else leaves. E.D.'s words: a change of access is tiny and is
+about safety, the bytes are huge and are about comfort. The lane is **not
+refused with somebody in the room** (every write re-reads the role; the
+session of «Open with EMStudio» renews only with one), **creates no room**
+(a list of people without its room is a name, not an access), and merges with
+**the same rule** as the room's door. That rule since the same day also lets
+**roles follow**: a member whose role arrived from the sender and was not
+touched here takes the role the sender declares, up or down; a role given here,
+or of before 1 Jan 2027, stays and is reported with both roles. A lane that
+fails does not stop the round — the room still carries the people, and the
+merge is idempotent. Details in `docs/REST-API.md`.
+
 **Since 28 December 2026 a big file travels in pieces and resumes inside
 itself.** A 6.58 GB `.3tz` in one POST was the whole file in the sender's
 memory and a cut line that started from zero. Now the sender asks

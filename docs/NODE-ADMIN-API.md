@@ -550,11 +550,28 @@ pull»). A room not yet here is only taken (`push_skipped`). Each room's report
 has the push's outcome (`done`, `sent`, …) and the pull's (`pull.done`,
 `pull.taken`, `pull.bytes_taken`, `pull.seconds`), separate.
 
+**The people go first** (1 Jan 2027). Before any byte, each round sends the
+room's people to the institutional node (`POST /v1/sync/access`) and takes
+theirs (`step: access`), in every mode and even outside the window — the
+report says it in `access` (the push) and `pull.access` (the pull):
+`{sent, done, why, room: {taken, changed, people} | {taken: false, missing:
+true, why}}`. `people` is the merge's answer: `added`, `role_changed`
+(`[{orcid, before, after}]`), `taken_out`, `kept` (`[{orcid, why, role_here?,
+role_there?}]`), `not_readded`. A role follows the other node only while it is
+that node's: **once a manager of the room changes it here** — `PUT
+/v1/rooms/{id}/members/{orcid}`, a transfer of ownership, or an invitation of
+this node (`POST /v1/join`) — it is this node's, and a delivery will not move
+it; it shows up in `kept` with both roles, for a person to decide. A room the
+lane names and this node does not have is not created (`missing`): it comes
+with the room's delivery. The lane is not refused while somebody is working in
+the room — a role taken away reaches the person at their next write, and the
+session of «Open with EMStudio» is not renewed past its ten minutes.
+
 **The end of the campaign** — on the day after `campaign_ends` (UTC) the twinning
 stops **and says so**: at the field, the plan (`GET …/sync-plan`), the delivery,
 the reconciliation and the pull answer «the twinning with «cnr» ended on
 2027-03-31 …»; `GET /v1/admin/peers` shows `twinning: {"ended": true, "why":
-…}`; at the institutional node every signed door (`/v1/sync/ask`, `bytes`,
+…}`; at the institutional node every signed door (`/v1/sync/ask`, `access`, `bytes`,
 `corpus`, `room`, `people`, `pull`) refuses that field with `403` and the same
 kind of sentence, and the field's state is `ended`. What is on the field stays
 there. A new campaign is a new ticket. A node trusted by hand, without a

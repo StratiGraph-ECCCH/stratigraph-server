@@ -967,6 +967,14 @@ class Transport:
         from . import delivery
         return self._json("/v1/sync/room", delivery.ROOM, 120, **record)
 
+    def send_access(self, rooms: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
+        """La corsia degli accessi (E.D., 1 gen 2027): le persone di una o più
+        stanze, e niente altro. Trenta secondi e non centoventi: è una busta di
+        qualche centinaio di byte, e su una linea morta il giro non deve
+        aspettare due minuti in più per saperlo."""
+        from . import delivery
+        return self._json("/v1/sync/access", delivery.ACCESS, 30, rooms=rooms)
+
     # ── i timbri (MICRO-DTC5): la stessa domanda, la porta del corpus ────────
 
     def ask_stamps(self, pairs: List[List[str]], digests: List[str]

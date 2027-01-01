@@ -2269,6 +2269,40 @@ The peer receives on three doors signed like `/v1/sync/ask`:
   "why"}], "not_readded": [orcid]}`. A sender older than this sends no
   `removed`, and then nobody is taken out: nobody knows.
 
+  **The roles follow** (1 Jan 2027, E.D.: «aggiornare i ruoli
+  sull'istituzionale se sul campo vengono modificati»). Measured before: a
+  role changed on the sending node (editor → viewer, or the other way) stayed
+  as it was here, and `people` said nothing. Now a member whose role here
+  arrived from that same node, and that nobody here touched since, takes the
+  role the sender declares — up or down — and `people.role_changed` lists it:
+  `[{"orcid", "before", "after"}]`. The rule of provenance is the one of the
+  absences: a role given here (by a manager of the room, or by an invitation
+  of this node, `POST /v1/join`) or of before 1 Jan 2027 is not touched, and
+  goes into `kept` with `role_here` and `role_there` beside `why`. The owner
+  never changes; a person taken out here does not come back through a role
+  change (`not_readded`).
+
+* `POST /v1/sync/access` (1 Jan 2027) — **the access lane**: the people of
+  one or more rooms and nothing else, `{"rooms": [{"room", "acl": {"owner",
+  "members", "removed"}}]}` (the same `acl` as the room's envelope; at most
+  500 rooms, else **413**), signed with the word `stratigraph-sync-access`.
+  **It goes first**: the driver sends it at the start of every round, before
+  the question about the bytes, in every mode including `graph`, and the
+  automatic round sends it even outside the window, when nothing else leaves
+  (its rows then say `mode: "access"`). Three things set it apart from the
+  room's door: it is **not refused when somebody is in the room** (a role
+  taken away must count above all while the person works: every write
+  re-reads the role, and the session of «Open with EMStudio» is renewed only
+  while the person still has one); it **creates no room** — a room that is not
+  here answers `{"room", "taken": false, "missing": true, "why"}`, and arrives
+  with its people through the room's delivery; and it merges with **the same
+  rule** (`_merge_people`), so the answer per room is `{"room", "taken": true,
+  "changed", "people"}` with the `people` above. The same signature, trust
+  list and end of campaign as the other doors. The room's envelope keeps
+  carrying the people too: the merge is idempotent, and a peer older than the
+  lane (404) receives them that way — the driver's report says so in
+  `access.old_peer`. A lane that does not pass does not stop the round.
+
 `GET`/`PUT /v1/admin/sync/auto` (operators) is policy 1: `{"enabled": true,
 "peer": "cnr", "rooms": ["scavo-2026"], "every": 300}` knocks every `every`
 seconds (never fewer than 30) and delivers when the peer answers; `"enabled": false` switches it off
@@ -2417,6 +2451,13 @@ field node») runs, for each room of its ticket, the push as before and then the
 pull from `POST /v1/sync/pull` on the institutional node, a signed envelope
 (`stratigraph-sync-pull`) with a `step`:
 
+* `access` (1 Jan 2027) — **the first step**, before the plan: the room's
+  people alone, `{"acl": {"owner", "members", "removed"}}`, or `{"missing":
+  true, "why"}` when the room is not on the institutional node (never a 404,
+  and the room is not opened). The field merges it with the same rule as a
+  delivery and reports it in `pull.access`; a room not yet on the field is
+  said there (`missing`) and not created — it comes with the pull. A node
+  older than this answers 400, and the people come with the room as before;
 * `plan` — every file the room cites, with `size`, `media_type`, `home` and a
   `state`: `open` (the field may take it), `withheld` with `why`, `missing`
   (not on the institutional node either) or `unread`;
@@ -3045,6 +3086,7 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/sync/bytes/offset` | How much of one asset a trusted node has already delivered *(node)* | — (a signed envelope) |
 | `PATCH /v1/sync/bytes` | A trusted node delivers the next piece of one asset *(node)* | — (a signed envelope) |
 | `POST /v1/sync/corpus` | A trusted node delivers the corpus section of its assets *(node)* | — (a signed envelope) |
+| `POST /v1/sync/access` | A trusted node delivers the people of its rooms, first *(node)* | — (a signed envelope) |
 | `POST /v1/sync/room` | A trusted node delivers a room's graph, after its bytes *(node)* | — (a signed envelope) |
 | `POST /v1/sync/pull` | A twinned field node takes what this node keeps for it *(node)* | — (a signed envelope) |
 | `POST /v1/admin/twinning/ticket` | Issue a twinning ticket for one field node (operators) *(node)* | yes |
