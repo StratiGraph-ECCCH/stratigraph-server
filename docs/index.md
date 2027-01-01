@@ -39,8 +39,12 @@ reference pages below show requests that were really run against a node, with
 what came back;
 the clickable reference of every route is `/docs` on any node.
 
-**Running a node.** Start from the map of the pieces, then from how a node is
-switched on — on your computer, or the whole system on a host. For the day a
+**Running a node.** If you are the person who keeps one node going — the Pi
+of a trial, a campaign's field node, a partner's institutional node — start
+from [looking after a node](NODE-MAINTAINER.md): the job in the order a season
+meets it, and the few faults that really happen, with a link to the page that
+has the details. Otherwise start from the map of the pieces, then from how a
+node is switched on — on your computer, or the whole system on a host. For the day a
 new node opens — who the first operator is, who may create rooms, what an
 invited colleague sees before they have one — read
 [the first day of an institutional node](FIRST-DAY.md). The console is where a
@@ -59,6 +63,7 @@ reading routes.
 :maxdepth: 1
 :caption: Building and running a node
 
+NODE-MAINTAINER
 ARCHITECTURE-SYSTEM
 DEPLOYMENT
 URL-TOPOLOGY
