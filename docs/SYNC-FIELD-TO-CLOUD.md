@@ -439,6 +439,17 @@ person (not workable for a batch), or the receiving node must be able to accept 
 *verified* author from a peer it trusts — which is a trust decision, not an
 implementation detail, and it is listed in §3.
 
+**The name is not the identity, but on a field node it is a key** (1 Jan
+2027). The author stays the ORCID iD; the *name* beside it is per node (the
+register of people), and on a field node it is also what a person types at the
+log-in by name. So the name does not synchronise like the rest: the name
+ORCID gives on the institutional node travels down in the people lines
+(`orcid_name`, `app/travelling.py` §5) as a **proposal** that the field's
+manager accepts or leaves, with the words that will open the door shown before
+(`docs/NODE-ADMIN-API.md`). A proposal left stays silent (the node remembers it
+on the person, `name_left`) until the name changes again. Nothing of what
+anybody signed changes with a name: signatures are by iD.
+
 ---
 
 ## 3 · Decisions that remain open

@@ -111,6 +111,52 @@ node's process only; the register keeps `lang`, `lang_at`, `picture_at` and
 `person.picture_set`, `person.picture_removed` (by the person or by you),
 `person.password_changed` — never a password, never the picture.
 
+**The name from ORCID arrives as a proposal** (1 Jan 2027, E.D. 18:11,
+`app/travelling.py` §5). When the institutional node knows a person by a
+different name written by ORCID, the field receives it **beside** the name in
+use, never in its place: on a field node the surname is the key of the log-in
+by name, and a name that changed by itself would change the door. `GET
+/v1/admin/people` shows, per person, `name_proposal`:
+
+```json
+{"name": "Carla Bianchi", "current": "Carla Rossi", "source": "orcid",
+ "from": "central.example", "at": "…", "arrived_at": "…", "waiting": true,
+ "door": {"name": "Carla Bianchi", "new_words": ["Bianchi"], "lost_words": ["Rossi"],
+          "it": "Se accetti, da quel momento questa persona entra con il nome «Carla Bianchi»: …",
+          "en": "If you accept, from then on this person logs in with the name «Carla Bianchi»: …"},
+ "same_name": {"reason": "same_name", "people": [{"orcid": "…", "name": "Mario Bianchi"}],
+               "it": "…", "en": "…"}}
+```
+
+`door` is computed with the rule of the entrance itself (every word written
+must be, whole, in the name; no case, no accents), so the words it names are
+the words that will open the door and the ones that stop: read them **before**
+you accept. `same_name` (the code of the log-in by name) is there when the new
+words are in the name of another person of the node: at the door the two are
+told apart by their password, and the node asks for first name and surname if
+the password is the same. The gesture:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"decision": "accept", "name": "Carla Bianchi"}' \
+  "$EM/v1/admin/people/0000-0002-9079-593X/name-proposal"
+```
+
+`name` is the proposed name **as you read it**, and must be the one waiting (409
+`name_not_as_proposed` otherwise: the proposal changed while you were reading);
+with a namesake, accepting needs `"same_name": true` too (409 `same_name`
+otherwise, with `people` and `door`). Accepted, the name is ORCID's (`name_from:
+orcid`, no third source) and Keycloak's display name follows; from that moment
+the person logs in with the new words, and whoever is already in stays in (the
+token and its renewal belong to the iD). `{"decision": "leave"}` keeps the name
+and remembers the one left (`name_left: {name, at, by}` on the person): the
+same proposal does not come back at any round, only a different name does. No
+proposal waiting: 404 `no_proposal`. Writing the proposed name by hand in
+People closes the proposal too. In the console: People → the person → Profile,
+with the door sentence, the namesakes and a tick «I have read it». The log:
+`person.name_proposed`, `person.name_proposal_accepted`,
+`person.name_proposal_left`.
+
 **The picture and the language travel** (1 Jan 2027, MICRO-angolo-5,
 `app/travelling.py`): with the package and at every reconciliation and
 synchronisation round (below, «A package of people» and «Verified, not
@@ -441,7 +487,11 @@ the others arrive at the first synchronisation). **No password, no token, no
 e-mail.** It is signed with the node's key; the version stays `1`, and a node
 of before imports it ignoring the new fields (tried with v1.6.0-dev.182). The
 import answers `travel` with the counts (`lang`, `picture`, `removed`,
-`waiting`, `unknown_clock`).
+`waiting`, `unknown_clock`, `names`). Since 1 Jan 2027 the line of a person
+whose name was written by ORCID carries `orcid_name: {value, at, from}`; the
+preview says `name_here` (the name on this node), and the import leaves a
+different name as a **proposal** (above, «The name from ORCID arrives as a
+proposal»), never in place of the one in use.
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -610,6 +660,13 @@ with the same exchange; outside the window only the short lines go, the
 pictures wait for a full round. By hand: `POST /v1/admin/people/travel` with
 `{"peer": "<institutional>"}`; `GET /v1/admin/people/travel` shows the last
 exchange with each peer (in this process's memory).
+
+The name from ORCID rides in the same lines (`orcid_name`) and **goes down,
+not up**: the field takes it from the institutional node's answer as a
+proposal (`arrived.names`, with a note); the institutional door ignores the
+field's, because there ORCID writes the name itself at every log-in. A node of
+before ignores `orcid_name` as it ignored language and picture (tried with
+v1.6.0-dev.182 and with the code of just before).
 
 **Correcting an iD** — `POST /v1/admin/people/{orcid}/correct` with
 `{"to": "<right iD>"}`, on either node. The roles in the rooms, the ownerships
@@ -1689,6 +1746,7 @@ they are listed here so the console's whole API is on one page.
 | `GET, PUT /v1/admin/node-card` | Who manages this node (one free line, public on `GET /v1/node` as `managed_by`) and whose child it is (`parent`, `parents`, from the accepted twinnings) |
 | `DELETE /v1/admin/people/{orcid}/picture` | Take a person's picture away (1 Jan 2027): the manager removes, never puts; a person taken off the node loses it too |
 | `POST, GET /v1/admin/people/travel` | The travelling person (1 Jan 2027): exchange languages and pictures with a trusted node now; the last exchange per peer |
+| `POST /v1/admin/people/{orcid}/name-proposal` | The name from ORCID, proposed by another node (1 Jan 2027): `accept` with the name read back (and `same_name: true` with a namesake), or `leave` — the same proposal does not come back |
 | `GET, PUT /v1/admin/access-requests` · `POST /v1/admin/access-requests/{orcid}/accept` · `POST /v1/admin/access-requests/{orcid}/close` | The access requests to an institutional node (1 Jan 2027): the switch (off by default), the list (waiting first), accept with a profile (the same act as adding the person in People), close with an optional line; deleted after 90 days waiting, 30 after the outcome |
 | `GET, PUT /v1/admin/ai-feedback` · `GET /v1/admin/ai-feedback/summary` · `GET /v1/admin/ai-feedback/entries` | The feedback on the AI tools (1 Jan 2027): the switch and the mechanisms collected, the picture per mechanism and per version, the feedback one by one — pseudonymous speakers, never an ORCID (`docs/AI-FEEDBACK.md`) |
 | `DELETE /v1/admin/ai-feedback/people/{orcid}` | Every feedback of a person, deleted on their request |

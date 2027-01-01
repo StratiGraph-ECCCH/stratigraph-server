@@ -7537,6 +7537,15 @@ class PersonOut(BaseModel):
     #: il minimo della password di QUESTA persona: quello del nodo, o quello
     #: del campo per un utente di collaudo (`field_entry.min_length_for`)
     password_min_length: int = 8
+    #: IL NOME CHE VIAGGIA COME PROPOSTA (1 gen 2027, `app/travelling.py` §5):
+    #: il nome che ORCID dà a questa persona su un altro nodo, in attesa del
+    #: gesto del gestore — `{name, current, source: "orcid", from, at,
+    #: arrived_at, waiting, door: {name, new_words, lost_words, it, en},
+    #: same_name: null | {reason: "same_name", people, it, en}}`. null: nessuna
+    name_proposal: Optional[Dict[str, Any]] = None
+    #: la proposta che il gestore ha lasciato, e che non torna finché il nome
+    #: non cambia ancora: `{name, at, by}`
+    name_left: Optional[Dict[str, Any]] = None
     keycloak: Optional[KeycloakFacts] = None
     notes: List[str] = Field(default_factory=list)
 
@@ -7655,7 +7664,17 @@ def _person_view(orcid: str, person: Optional["people_module.Person"], acls: Dic
         trial=_trial_view(person),
         password_min_length=(field_entry_module.FIELD_MIN_LENGTH
                              if people_module.is_trial_user(person)
-                             else field_entry_module.min_length()))
+                             else field_entry_module.min_length()),
+        name_proposal=_name_proposal_view(person),
+        name_left=({"name": person.name_left, "at": person.name_left_at, "by": person.name_left_by}
+                   if person is not None and person.name_left else None))
+
+
+def _name_proposal_view(person: Optional["people_module.Person"]) -> Optional[Dict[str, Any]]:
+    if person is None or not person.name_proposal:
+        return None
+    from . import travelling as travelling_module
+    return travelling_module.proposal_view(person)
 
 
 def _trial_view(person: Optional["people_module.Person"]) -> Optional[Dict[str, Any]]:
@@ -7834,6 +7853,9 @@ def node_put_person(orcid: str, body: PersonIn, request: Request) -> PersonOut:
         # a name written here is a CORRECTION: no ORCID sign-in overwrites it
         person.name = body.name.strip()
         person.name_from = "hand"
+        # il gestore ha scritto proprio il nome proposto: la proposta è fatta
+        from . import travelling as travelling_module
+        travelling_module.settle(person)
     if person.added_at_sign_in:
         # somebody who looks after the node wrote this entry: from now on it is
         # one of theirs, not only the trace of a sign-in
@@ -10569,6 +10591,10 @@ class TransferPersonView(BaseModel):
     groups: List[str] = Field(default_factory=list)
     #: why this iD cannot come in here, when it cannot (a test iD where test people are off…)
     refused: Optional[str] = None
+    #: il nome di questa persona QUI, quando il nodo la conosce già (1 gen 2027):
+    #: se è diverso da `name` e il pacchetto porta il nome di ORCID, l'import lo
+    #: lascia accanto come proposta, e il nome in uso non cambia
+    name_here: Optional[str] = None
 
 
 class PreviewOut(BaseModel):
@@ -11442,7 +11468,8 @@ def _people_package(room_ids: List[str], named: List[str], caller: Optional[str]
                      "groups": sorted(g.id for g in group_map.values() if g.has(orcid))})
         # la persona che viaggia (1 gen 2027): la lingua e l'immagine che ha
         # scelto, con data e nodo d'origine (`app/travelling.py`)
-        chosen = travelling_module.row_of(person) if person and not person.corrected_to else None
+        chosen = (travelling_module.row_of(person, node_name() or None)
+                  if person and not person.corrected_to else None)
         if chosen:
             rows[-1].update({k: v for k, v in chosen.items() if k != "orcid"})
     teams = [group_map[g].as_dict() for g in sorted(team_ids) if g in group_map]
@@ -11474,7 +11501,8 @@ def _transfer_view(package: Dict[str, Any], *, trusted_as: Optional[str] = None)
             orcid=orcid, name=str(p.get("name") or ""), proposed=str(p.get("profile") or "user"),
             current=(_deployment_profile(orcid) or (here.profile if here else None)),
             verified=bool(p.get("verified")), test=bool(p.get("test")),
-            groups=list(p.get("groups") or []), refused=refused))
+            groups=list(p.get("groups") or []), refused=refused,
+            name_here=(here.name if here else None)))
     here_groups = groups().all()
     teams = [{"id": g.get("id"), "name": g.get("name"), "members": len(g.get("members") or []),
               "here": g.get("id") in here_groups} for g in payload.get("groups") or []]
@@ -11567,9 +11595,12 @@ def _import_people(body: ImportIn, caller: Optional[str], *,
     travel = travelling_module.take_rows(
         [p for p in (body.package.get("people") or []) if isinstance(p, dict)],
         sender=view.sender, pictures=body.package.get("pictures") or {}, only=taken,
-        by=caller)
+        by=caller, names=True)
     out.travel = travelling_module.summary(travel)
     out.notes.extend(travel["notes"])
+    if travel["names"]:
+        out.notes.append(f"{len(travel['names'])} names from ORCID arrived as proposals: the "
+                         "names in use do not change until you accept them in People")
     if travel["waiting"]:
         out.notes.append(f"{len(travel['waiting'])} pictures announced and not in the package: "
                          "they arrive at the first synchronisation with the sending node")
@@ -12882,7 +12913,7 @@ def _travel_fields(register: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from . import travelling as travelling_module
     register = register if register is not None else people_module.registry().all()
     alive = [p for _, p in sorted(register.items()) if not p.corrected_to]
-    return {"travel": travelling_module.rows_of(alive),
+    return {"travel": travelling_module.rows_of(alive, node_name() or None),
             "travel_ids": [p.orcid for p in alive][:travelling_module.MAX_ROWS]}
 
 
@@ -12897,9 +12928,14 @@ def _travel_after(payload: Dict[str, Any], peer: str, *, received: Any,
         _TRAVEL_LAST[peer] = report
         return report
     skew = travelling_module.skew_of(payload.get("made_at"), received)
-    done = travelling_module.take_rows(payload.get("travel") or [], sender=peer, skew=skew)
+    done = travelling_module.take_rows(payload.get("travel") or [], sender=peer, skew=skew,
+                                       names=True)
     report.update(reached=True, skew_seconds=skew, arrived=travelling_module.summary(done),
                   sent_there=dict(payload.get("travel_done") or {}), notes=done["notes"])
+    if done["names"]:
+        report["notes"].append(
+            f"{len(done['names'])} names from ORCID arrived from «{peer}» as proposals: the "
+            "names in use do not change until the manager accepts them in People")
     if done["unknown_clock"]:
         report["notes"].append(
             f"{len(done['unknown_clock'])} changes written before «{peer}» restarted: their hour "
@@ -13006,6 +13042,98 @@ def node_people_travel_last(request: Request) -> Dict[str, Any]:
     return {"peers": dict(_TRAVEL_LAST)}
 
 
+# ── il nome che viaggia come proposta (1 gen 2027, E.D. 18:11, `app/travelling.py` §5) ──
+
+
+class NameProposalIn(BaseModel):
+    #: `accept` — il nome proposto diventa quello in uso · `leave` — il nome
+    #: resta, e la stessa proposta non torna
+    decision: str
+    #: il nome proposto, come il gestore l'ha letto: deve essere quello in
+    #: attesa. Obbligatorio per accettare; per lasciare, se c'è, controllato
+    name: Optional[str] = None
+    #: le parole nuove stanno nel nome di un'altra persona del nodo (`same_name`)
+    #: e il gestore lo sa: senza, l'accettazione risponde 409 `same_name`
+    same_name: bool = False
+
+
+def _proposal_refused(status: int, reason: str, it: str, en: str, **extra: Any) -> JSONResponse:
+    return JSONResponse(status_code=status,
+                        content={"reason": reason, "it": it, "en": en, "detail": en, **extra})
+
+
+@v1.post("/admin/people/{orcid}/name-proposal",
+         summary="Accept or leave the name ORCID gives this person on another node (operators)",
+         tags=["node"],
+         responses={404: {"description": "`reason`: no_proposal"},
+                    409: {"description": "`reason`: name_not_as_proposed · same_name"}})
+def node_name_proposal(orcid: str, request: Request, body: NameProposalIn = Body(...)):
+    """The name ORCID gives this person on another node arrives as a PROPOSAL
+    (in the answer of the reconciliation and of every round, or in a package):
+    the name in use does not change until this gesture. On a field node the
+    name is the key of the log-in by name, so `GET /v1/admin/people` shows the
+    proposal with the words that will open the door and the ones that stop
+    (`name_proposal.door`), and the people of the node whose name holds the new
+    words (`name_proposal.same_name`).
+
+    `{"decision": "accept", "name": "<the proposed name, as read>"}` — the name
+    sent back must be the one waiting (409 `name_not_as_proposed`); with a
+    namesake, accepting needs `"same_name": true` (409 `same_name` otherwise).
+    Accepted, the name is ORCID's (`name_from: orcid`): it is corrected on
+    orcid.org. Open sessions stay open. `{"decision": "leave"}` — the name
+    stays, and the node remembers the name left: the same proposal does not come
+    back at any round, only a different name does."""
+    caller = _require_operator(request)
+    from . import travelling as travelling_module
+    key = accredited_module.normalize(orcid) or ""
+    reg = people_module.registry()
+    person = reg.get(key)
+    if body.decision not in ("accept", "leave"):
+        raise HTTPException(status_code=422, detail="decision is accept or leave")
+    if person is None or not person.name_proposal:
+        return _proposal_refused(
+            404, "no_proposal",
+            "Per questa persona non c'è un nome proposto in attesa.",
+            "There is no proposed name waiting for this person.")
+    proposed = person.name_proposal
+    if (body.decision == "accept" or body.name is not None) and \
+            not travelling_module.same(body.name, proposed):
+        return _proposal_refused(
+            409, "name_not_as_proposed",
+            f"Il nome proposto è «{proposed}»: rileggilo e rimandalo così com'è.",
+            f"The proposed name is «{proposed}»: read it again and send it back as it is.",
+            proposed=proposed)
+    if body.decision == "leave":
+        done = travelling_module.leave(person, by=caller)
+        reg.put(person)
+        return {"orcid": key, "decision": "leave", "name": person.name, "left": done["left"],
+                "it": (f"Il nome resta «{person.name}». La proposta «{done['left']}» non torna, "
+                       "a meno che il nome di ORCID non cambi ancora."),
+                "en": (f"The name stays «{person.name}». The proposal «{done['left']}» does not "
+                       "come back, unless the name from ORCID changes again.")}
+    view = travelling_module.proposal_view(person)
+    same_name = view.get("same_name") if view else None
+    if same_name and not body.same_name:
+        return _proposal_refused(409, "same_name", same_name["it"], same_name["en"],
+                                 people=same_name["people"], door=view["door"])
+    now_door = travelling_module.door(person.name, proposed, done=True)
+    done = travelling_module.accept(person, by=caller)
+    reg.put(person)
+    notes: List[str] = []
+    kc = keycloak_admin.admin()
+    if kc.configured():
+        try:
+            kc.ensure_user(key, person.name, test=person.test)
+        except keycloak_admin.KeycloakError as exc:
+            notes.append(f"Keycloak: {exc}")
+    return {"orcid": key, "decision": "accept", "name": person.name, "before": done["before"],
+            "name_from": person.name_from, "door": view["door"],
+            "same_name": same_name,
+            "it": now_door["it"] + " Chi è già dentro resta dentro: le sessioni aperte non cambiano.",
+            "en": now_door["en"] + " Whoever is already in stays in: open sessions do not change.",
+            "notes": notes}
+
+
 @v1_public.post("/sync/people", summary="A trusted field node presents the people it could not verify",
                 tags=["node"], responses={403: {"description": "not signed by a node on the trust list"}})
 def sync_people(body: Dict[str, Any]) -> Dict[str, Any]:
@@ -13100,7 +13228,7 @@ def sync_people(body: Dict[str, Any]) -> Dict[str, Any]:
     want = [{"orcid": p.orcid, "sha": p.picture_wait_sha} for p in here
             if p.picture_wait_sha and offered.get(p.orcid) == p.picture_wait_sha]
     return transfer_module.sealed(transfer_module.ATTEST, me, to=sender, people=out,
-                                  travel=travelling_module.rows_of(here), want=want,
+                                  travel=travelling_module.rows_of(here, me), want=want,
                                   travel_done=travelling_module.summary(done))
 
 
@@ -15319,6 +15447,10 @@ def _me_view(principal: Dict[str, Any], orcid: str,
         #: il nome qui non si cambia: lo dice da dove viene e chi lo cambia
         "name_editable": False,
         "name_words": my_account_module.name_words(name_from, managed_by),
+        #: IL NOME CHE VIAGGIA COME PROPOSTA (1 gen 2027): il nome che ORCID ti
+        #: dà su un altro nodo, in attesa del gestore di qui — `{name, current,
+        #: source: "orcid", from, at, arrived_at, waiting: true}`, o null
+        "name_proposal": _my_name_proposal(person),
         "profile": people_module.profile_of(principal),
         "enrolled": enrolled,
         "in_register": person is not None,
@@ -15345,6 +15477,13 @@ def _me_view(principal: Dict[str, Any], orcid: str,
                      else {"here": False, "reason": "not_in_register"}),
         "managed_by": managed_by,
     }
+
+
+def _my_name_proposal(person: Optional["people_module.Person"]) -> Optional[Dict[str, Any]]:
+    if person is None or not person.name_proposal:
+        return None
+    from . import travelling as travelling_module
+    return travelling_module.proposal_view(person, for_manager=False)
 
 
 @v1.get("/me/profile", summary="Your account here: name, language, picture, and whether you may change your password",

@@ -336,6 +336,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/sync/people` | A trusted field node presents the people it could not verify *(node)* | — (a signed envelope) |
 | `POST /v1/admin/people/travel` | Exchange the travelling people's languages and pictures with a trusted node now (operators) *(node)* | yes |
 | `GET /v1/admin/people/travel` | The last exchange of the travelling people with each peer (operators) *(node)* | yes |
+| `POST /v1/admin/people/{orcid}/name-proposal` | Accept or leave the name ORCID gives this person on another node (operators) *(node)* | yes |
 | `POST /v1/sync/people/picture` | A trusted field node gives or takes the picture of a travelling person *(node)* | — (a signed envelope) |
 | `POST /v1/admin/sync/held` | Of these digests, which ones this node holds (operators) *(node)* | yes |
 | `GET /v1/admin/peers` | The nodes this one knows how to reach (operators) *(node)* | yes |

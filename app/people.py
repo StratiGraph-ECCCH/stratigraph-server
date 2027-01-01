@@ -155,7 +155,15 @@ class Person:
                  picture_by: Optional[str] = None,
                  picture_wait_sha: Optional[str] = None,
                  picture_wait_at: Optional[str] = None,
-                 picture_wait_from: Optional[str] = None) -> None:
+                 picture_wait_from: Optional[str] = None,
+                 name_at: Optional[str] = None,
+                 name_proposal: Optional[str] = None,
+                 name_proposal_at: Optional[str] = None,
+                 name_proposal_from: Optional[str] = None,
+                 name_proposal_came: Optional[str] = None,
+                 name_left: Optional[str] = None,
+                 name_left_at: Optional[str] = None,
+                 name_left_by: Optional[str] = None) -> None:
         self.orcid = normalize(orcid) or ""
         self.name = str(name or "").strip()
         self.profile = profile if profile in PROFILES else "user"
@@ -244,6 +252,23 @@ class Person:
         self.picture_wait_sha = picture_wait_sha or None
         self.picture_wait_at = picture_wait_at or None
         self.picture_wait_from = picture_wait_from or None
+        #: IL NOME CHE VIAGGIA COME PROPOSTA (1 gen 2027, E.D. 18:11,
+        #: `app/travelling.py` §5). `name_at`: quando ORCID ha scritto il nome
+        #: qui (`name_from: orcid`). `name_proposal*`: il nome che ORCID dà a
+        #: questa persona su un altro nodo, arrivato come PROPOSTA — il valore,
+        #: quando ORCID l'ha scritto là (`_at`, all'orologio di qui), il nodo
+        #: (`_from`), quando è arrivato qui (`_came`). Il nome in uso non
+        #: cambia finché il gestore non accetta. `name_left*`: il ricordo della
+        #: proposta che il gestore ha lasciato (il valore, quando, chi): la
+        #: stessa proposta non torna, ne torna solo una diversa
+        self.name_at = name_at or None
+        self.name_proposal = str(name_proposal).strip() if name_proposal else None
+        self.name_proposal_at = name_proposal_at or None
+        self.name_proposal_from = name_proposal_from or None
+        self.name_proposal_came = name_proposal_came or None
+        self.name_left = str(name_left).strip() if name_left else None
+        self.name_left_at = name_left_at or None
+        self.name_left_by = normalize(name_left_by) if name_left_by else None
 
     _FIELDS = ("verified_by", "verified_at", "orcid_verified_at", "unverified_at",
                "unverified_by", "presented_by", "presented_at", "corrected_to",
@@ -252,7 +277,9 @@ class Person:
                "trial_at", "trial_by", "trial_why",
                "lang", "lang_at", "picture_at", "picture_sha",
                "lang_from", "lang_boot", "picture_from", "picture_boot", "picture_by",
-               "picture_wait_sha", "picture_wait_at", "picture_wait_from")
+               "picture_wait_sha", "picture_wait_at", "picture_wait_from",
+               "name_at", "name_proposal", "name_proposal_at", "name_proposal_from",
+               "name_proposal_came", "name_left", "name_left_at", "name_left_by")
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Person":
@@ -578,7 +605,7 @@ def note_orcid_sign_in(orcid: Optional[str], name: Optional[str] = None) -> bool
             now = _now()
             person = Person(key, said, "user", added_by=None, added_at=now,
                             orcid_verified_at=now, name_from="orcid" if said else None,
-                            added_at_sign_in=now)
+                            added_at_sign_in=now, name_at=now if said else None)
             reg.put(person)
             log_event("person.added_at_orcid_sign_in", by=key, orcid=key,
                       **({"name": said} if said else {}))
@@ -590,6 +617,9 @@ def note_orcid_sign_in(orcid: Optional[str], name: Optional[str] = None) -> bool
         may_name = person.name_from == "orcid" or (person.name_from is None and not person.name)
         if said and may_name and person.name != said:
             person.name, person.name_from = said, "orcid"
+            person.name_at = _now()
+            from .travelling import settle
+            settle(person)          # la proposta uguale al nome nuovo è fatta
             wrote.append("person.name_from_orcid")
         if not wrote:
             return False

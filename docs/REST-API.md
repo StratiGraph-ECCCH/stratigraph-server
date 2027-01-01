@@ -2886,11 +2886,34 @@ you see in your account:
 - **Whoever changed last wins** — you, on whichever node, with the date and the
   node beside it; dates are brought to the receiving node's clock. A manager
   who takes your picture away does it on their node only. The name keeps its
-  own rules (`name_from`): it does not travel over the one written here.
+  own rules (`name_from`): it does not travel over the one written here — it
+  travels as a **proposal** (below).
 - **Taking your picture away travels** as far as putting one: the node keeps
   the date of the removal (`picture.set: false`), and the other node removes it
   too at the next round.
 - Passwords, tokens and e-mail stay on each node, as before.
+
+**The name from ORCID travels as a proposal** (1 Jan 2027, E.D. 18:11,
+`app/travelling.py` §5). If you correct your name on orcid.org and log in with
+ORCID at the institutional node, the field node does not rename you by itself —
+there your surname is the key of the log-in by name. The new name arrives
+beside the one in use, and the field's manager accepts it or leaves it. Until
+then you log in with the words of the name of today. `GET /v1/me/profile`
+carries `name_proposal`:
+
+```json
+"name_proposal": {"name": "Carla Bianchi", "current": "Carla Rossi", "source": "orcid",
+                  "from": "central.example", "at": "2027-01-01T17:40:00+00:00",
+                  "arrived_at": "2027-01-01T17:45:12+00:00", "waiting": true}
+```
+
+`null` when nothing waits. `at` is when ORCID wrote the name on `from`
+(brought to this node's clock; null for a name written before 1 Jan 2027);
+`arrived_at` when the proposal arrived here. Once accepted, `name` is the new
+one, `name_from` is `orcid` and `name_proposal` is `null`; a proposal the
+manager leaves is `null` too, and comes back only if the name from ORCID
+changes again. Whoever is already in when the manager accepts stays in: the
+session belongs to the iD, not to the name.
 
 **The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
 `sign_in`: `{"regime": "field" | "standard" | "orcid" | "trial", "min_length", "by_name",
@@ -3248,6 +3271,7 @@ is the complete one. The node console's own routes are told in
 | `GET, PUT, DELETE /v1/me/picture` | Your picture: PNG, JPEG or WebP, at most 1 MB, re-encoded by the node to a 256 px JPEG without metadata *(meta)* | yes |
 | `GET /v1/people/{orcid}/picture` | A person's picture on this node, for whoever holds a token here *(meta)* | yes |
 | `POST, GET /v1/admin/people/travel` | The travelling person: exchange languages and pictures with a trusted node now, and the last exchange per peer *(node)* | operator |
+| `POST /v1/admin/people/{orcid}/name-proposal` | Accept or leave the name ORCID gives a person on another node: the name read back, `same_name` with a namesake *(node)* | operator |
 | `POST /v1/sync/people/picture` | The picture of a travelling person, given or taken one per request, after everything else *(node)* | a signed envelope |
 | `POST /v1/me/password` | Change your own password, where the node gives passwords: the current one, the minimum, the same wait as the entrance *(meta)* | yes |
 | `GET, POST, DELETE /v1/access-request` | Your request for access to this institutional node: read it, make it (after an ORCID sign-in), withdraw it *(meta)* | yes |

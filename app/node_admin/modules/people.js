@@ -73,7 +73,7 @@ async function render(root) {
       <th>${t("people.col.person")}</th><th>${t("people.col.profile")}</th>
       <th>${t("people.col.signin")}</th><th class="num">${t("people.col.rooms")}</th><th>${t("people.col.groups")}</th></tr></thead>
     <tbody>${list.map((p) => `<tr class="k-click" tabindex="0" data-orcid="${escapeHtml(p.orcid)}">
-      <td class="k-title"><b>${escapeHtml(p.name || t("people.noName"))}${p.test ? " " + tag(t("people.tag.test"), "och") : ""}${p.trial_user ? " " + tag(t("people.tag.trial"), "warn") : ""}</b><small>${escapeHtml(p.orcid)}</small></td>
+      <td class="k-title"><b>${escapeHtml(p.name || t("people.noName"))}${p.test ? " " + tag(t("people.tag.test"), "och") : ""}${p.trial_user ? " " + tag(t("people.tag.trial"), "warn") : ""}${p.name_proposal ? " " + tag(t("people.tag.nameProposal"), "info") : ""}</b><small>${escapeHtml(p.orcid)}</small></td>
       <td>${profileChip(p.profile)}${p.profile_source === "deployment" ? ` <span class="k-faint" title="${escapeHtml(t("people.profile.fromDeployment"))}">⚙</span>` : ""}</td>
       <td>${signin(p, data.field_passwords)}</td>
       <td class="num">${p.rooms}</td>
@@ -282,6 +282,7 @@ function tabProfile(body, drawerCtl, p, data) {
     }[k])}</small></span><input type="radio" name="k-prof" value="${k}" ${p.profile === k ? "checked" : ""} ${self || fixed ? "disabled" : ""}></label>`).join("")}</div>
     ${self ? `<p class="k-note">${escapeHtml(t("people.profile.notYourself"))}</p>` : ""}
     ${fixed ? `<p class="k-note">${escapeHtml(t("people.profile.deployment"))}</p>` : ""}`;
+  if (p.name_proposal) proposalBox(body, drawerCtl, p);
   body.appendChild(button(t("people.profile.save"), async () => {
     const chosen = body.querySelector('input[name="k-prof"]:checked');
     const payload = { name: body.querySelector("#k-name").value.trim() };
@@ -293,6 +294,39 @@ function tabProfile(body, drawerCtl, p, data) {
       drawerCtl.reopen();
     } catch (error) { toast(error.message, "bad"); }
   }, "pri"));
+}
+
+/** IL NOME CHE VIAGGIA COME PROPOSTA (1 gen 2027, `app/travelling.py` §5): il
+ *  nome di oggi e quello proposto, le parole della porta scritte dal server, gli
+ *  omonimi (`same_name`), e il gesto. Il nome rimandato è quello letto qui: se
+ *  nel frattempo la proposta è cambiata, il server rifiuta. */
+function proposalBox(body, drawerCtl, p) {
+  const np = p.name_proposal;
+  const box = document.createElement("div");
+  box.className = "k-card";
+  box.dataset.nameProposal = "";
+  box.innerHTML = `<h3 style="margin:0">${escapeHtml(t("people.proposal.title"))}</h3>
+    <p>${escapeHtml(t("people.proposal.lead", { name: np.name, from: np.from || "—", current: np.current || "—" }))}</p>
+    <p class="k-note"><b>${escapeHtml(said(np.door))}</b></p>
+    ${np.same_name ? `<p class="k-note bad">${escapeHtml(said(np.same_name))}</p>
+      <label class="k-li"><span>${escapeHtml(t("people.proposal.sameNameOk"))}</span><input type="checkbox" data-same></label>` : ""}
+    <label class="k-li"><span>${escapeHtml(t("people.proposal.confirm", { name: np.name }))}</span><input type="checkbox" data-read></label>`;
+  const decide = async (decision) => {
+    const sameOk = Boolean(box.querySelector("[data-same]")?.checked);
+    if (decision === "accept" && !box.querySelector("[data-read]").checked) { toast(t("people.proposal.needConfirm"), "bad"); return; }
+    if (decision === "accept" && np.same_name && !sameOk) { toast(t("people.proposal.needSameName"), "bad"); return; }
+    try {
+      const out = await api.post(`/admin/people/${encodeURIComponent(p.orcid)}/name-proposal`,
+        { decision, name: np.name, same_name: sameOk });
+      if (decision === "accept") { p.name = out.name; p.name_from = out.name_from; }
+      p.name_proposal = null;
+      toast(decision === "accept" ? `${t("people.proposal.accepted")} · ${said(out)}` : t("people.proposal.left"));
+      drawerCtl.reopen();
+    } catch (error) { toast(error.message, "bad"); }
+  };
+  box.appendChild(button(t("people.proposal.accept", { name: np.name }), () => decide("accept"), "pri"));
+  box.appendChild(button(t("people.proposal.leave"), () => decide("leave")));
+  body.appendChild(box);
 }
 
 function tabPassword(body, p, data) {

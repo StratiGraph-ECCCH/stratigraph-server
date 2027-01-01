@@ -27,7 +27,8 @@ Il nome non viaggia con questa regola: tiene quelle di `name_from` (28 dic
 2026). Lo scrive ORCID a un accesso con ORCID, o il gestore in Persone; un
 pacchetto lo riempie solo dove manca, come prima. Sul campo il cognome è anche
 la chiave dell'ingresso col nome, e un nome che cambia da solo cambierebbe la
-porta di tutti (referto, domanda 1).
+porta di tutti (referto, domanda 1). Dal 1 gennaio 2027 il nome di ORCID
+viaggia come PROPOSTA (§5).
 
 ## 2 · L'OROLOGIO
 
@@ -69,6 +70,34 @@ una data senza impronta, e la data vince come vincerebbe un'immagine nuova.
 La busta resta alla versione 1: un nodo di prima legge i campi che conosce e
 ignora gli altri (provato con la versione pubblicata, referto). Un nodo di
 prima non risponde alla porta delle immagini: il giro lo dice e va avanti.
+
+## 5 · IL NOME DI ORCID VIAGGIA COME PROPOSTA (E.D., 1 gen 2027, 18:11)
+
+Un nodo manda, nella riga di chi ha il nome scritto da ORCID (`name_from:
+orcid`), `orcid_name: {value, at, from}`: il nome, quando ORCID l'ha scritto,
+il nodo. Chi lo riceve NON cambia il nome in uso: se è diverso da quello di qui
+lo tiene accanto come proposta (`Person.name_proposal*`), e il gestore accetta
+o lascia con un gesto (`POST /v1/admin/people/{orcid}/name-proposal`), come
+conferma i profili di un pacchetto. Nessuna terza provenienza: accettato, il
+nome è quello di ORCID (`name_from: orcid`), e si corregge su orcid.org.
+
+Chi accetta legge PRIMA, per esteso, il nome che diventa la chiave della porta:
+la vista della proposta (`proposal_view`) dice le parole con cui la persona
+entrerà e quelle che smettono di aprire, calcolate con la stessa regola
+dell'ingresso col nome (`field_entry.matches`), non indovinate; e il gesto
+rimanda il nome letto, che deve essere quello proposto. Se le parole nuove
+stanno nel nome di un'altra persona del nodo, la vista e il gesto lo dicono con
+il codice dell'ingresso, `same_name`, e l'accettazione chiede di dirlo di nuovo.
+
+Una proposta lasciata sta zitta: il nodo ricorda il nome lasciato sulla
+persona stessa (`name_left`, accanto alle righe che viaggiano), e la stessa
+proposta non torna a nessun giro; torna solo un nome diverso.
+
+La proposta scende, non sale: la prende il nodo che CHIAMA, nella risposta
+della riconciliazione e di ogni giro, e chi importa un pacchetto. La porta
+dell'istituzionale (`POST /v1/sync/people`) la ignora: là il nome di ORCID lo
+scrive ORCID a ogni accesso. Un nodo di prima ignora `orcid_name` come ha
+ignorato lingua e immagine.
 """
 
 from __future__ import annotations
@@ -86,9 +115,12 @@ MAX_ROWS = 1000
 
 #: le chiavi di una riga, e nient'altro: la prova che le password restano a
 #: casa le legge da qui
-ROW_KEYS = frozenset({"orcid", "lang", "picture"})
+ROW_KEYS = frozenset({"orcid", "lang", "picture", "orcid_name"})
 LANG_KEYS = frozenset({"value", "at", "from", "clock"})
 PICTURE_KEYS = frozenset({"sha", "at", "from", "clock"})
+NAME_KEYS = frozenset({"value", "at", "from"})
+#: un nome più lungo di così non è un nome: la riga si lascia
+NAME_MAX = 200
 
 UTC = _dt.timezone.utc
 
@@ -173,10 +205,13 @@ def _clock(written_boot: Optional[str]) -> Optional[str]:
     return "unknown" if (written_boot and here and written_boot != here) else None
 
 
-def row_of(person: Any) -> Optional[Dict[str, Any]]:
+def row_of(person: Any, me: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """La riga di una persona: solo quello che la persona ha scelto, con data e
-    nodo d'origine. None se non ha scelto niente."""
+    nodo d'origine, e il nome che ORCID le dà qui (§5). None se non c'è niente."""
     row: Dict[str, Any] = {"orcid": person.orcid}
+    if getattr(person, "name_from", None) == "orcid" and person.name:
+        row["orcid_name"] = {"value": person.name, "at": getattr(person, "name_at", None),
+                             "from": me or None}
     if person.lang_at:
         lang = {"value": person.lang, "at": person.lang_at, "from": person.lang_from}
         if _clock(getattr(person, "lang_boot", None)):
@@ -191,12 +226,12 @@ def row_of(person: Any) -> Optional[Dict[str, Any]]:
     return row if len(row) > 1 else None
 
 
-def rows_of(people: Iterable[Any]) -> List[Dict[str, Any]]:
+def rows_of(people: Iterable[Any], me: Optional[str] = None) -> List[Dict[str, Any]]:
     out = []
     for person in people:
         if getattr(person, "corrected_to", None):
             continue
-        row = row_of(person)
+        row = row_of(person, me)
         if row:
             out.append(row)
     return out[:MAX_ROWS]
@@ -275,11 +310,12 @@ def take_bytes(person: Any, sha: str, jpeg: bytes, *, by: str) -> bool:
 
 def take_rows(rows: Iterable[Dict[str, Any]], *, sender: str, skew: float = 0.0,
           pictures: Optional[Dict[str, str]] = None, only: Optional[Iterable[str]] = None,
-          by: Optional[str] = None) -> Dict[str, Any]:
+          by: Optional[str] = None, names: bool = False) -> Dict[str, Any]:
     """Le righe di `sender`, riportate al mio orologio (`skew`), dove vincono.
 
     Tocca solo persone che questo nodo ha già nel registro (e, con `only`,
-    solo quelle). → `{lang, picture, removed, waiting, unknown_clock, notes}`,
+    solo quelle). Con `names` prende anche il nome di ORCID, come proposta
+    (§5). → `{lang, picture, removed, waiting, unknown_clock, names, notes}`,
     liste di iD."""
     from . import my_account, people
     reg = people.registry()
@@ -287,7 +323,7 @@ def take_rows(rows: Iterable[Dict[str, Any]], *, sender: str, skew: float = 0.0,
     pictures = pictures or {}
     who = by or f"node:{sender}"
     out: Dict[str, Any] = {"lang": [], "picture": [], "removed": [], "waiting": [],
-                           "unknown_clock": [], "notes": []}
+                           "unknown_clock": [], "names": [], "notes": []}
     for raw in list(rows or [])[:MAX_ROWS]:
         if not isinstance(raw, dict):
             continue
@@ -347,6 +383,10 @@ def take_rows(rows: Iterable[Dict[str, Any]], *, sender: str, skew: float = 0.0,
                     else:
                         out["waiting"].append(orcid)
                         changed = True
+        offered = raw.get("orcid_name") if isinstance(raw.get("orcid_name"), dict) else None
+        if names and offered and take_name(person, offered, sender=sender, skew=skew, by=who):
+            changed = True
+            out["names"].append(orcid)
         if changed:
             reg.put(person)
     return out
@@ -377,3 +417,176 @@ def waiting(people_list: Iterable[Any]) -> List[Dict[str, str]]:
 
 def summary(report: Dict[str, Any]) -> Dict[str, int]:
     return {k: len(v) for k, v in report.items() if isinstance(v, list) and k != "notes"}
+
+
+# ── 5 · il nome di ORCID, come proposta ──────────────────────────────────────
+
+def same(a: Any, b: Any) -> bool:
+    """Due nomi uguali a meno degli spazi."""
+    return " ".join(str(a or "").split()) == " ".join(str(b or "").split())
+
+
+def clean_name(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def settle(person: Any) -> bool:
+    """La proposta uguale al nome in uso non è più una proposta: si toglie.
+    True quando ha tolto."""
+    if getattr(person, "name_proposal", None) and same(person.name_proposal, person.name):
+        _clear_proposal(person)
+        return True
+    return False
+
+
+def _clear_proposal(person: Any) -> None:
+    person.name_proposal = person.name_proposal_at = None
+    person.name_proposal_from = person.name_proposal_came = None
+
+
+def take_name(person: Any, offered: Dict[str, Any], *, sender: str, skew: float = 0.0,
+              by: Optional[str] = None) -> bool:
+    """Il nome che ORCID dà a questa persona su `sender`: una proposta accanto
+    al nome di qui, mai al suo posto. Tace se è il nome in uso, se è già la
+    proposta in attesa, o se è quella che il gestore ha lasciato. True quando
+    ha scritto sulla persona (la proposta, o l'ha tolta perché ormai uguale)."""
+    from . import people
+    value = clean_name(offered.get("value"))
+    if not value or len(value) > NAME_MAX:
+        return False
+    if same(value, person.name):
+        return settle(person)
+    if not person.name:
+        # un nome che manca si riempie, come ha sempre fatto il pacchetto: non
+        # c'è una porta da cambiare
+        person.name = value
+        return True
+    if getattr(person, "name_proposal", None) and same(value, person.name_proposal):
+        return False
+    if getattr(person, "name_left", None) and same(value, person.name_left):
+        return False                    # lasciata: sta zitta finché il nome non cambia ancora
+    person.name_proposal = value
+    person.name_proposal_at = _here_time(offered.get("at"), skew)
+    person.name_proposal_from = str(offered.get("from") or "") or sender or None
+    person.name_proposal_came = now()
+    person.name_left = person.name_left_at = person.name_left_by = None
+    people.log_event("person.name_proposed", by=by or f"node:{sender}", orcid=person.orcid,
+                     name=value, origin=person.name_proposal_from)
+    return True
+
+
+def _tokens(name: str) -> List[Tuple[str, List[str]]]:
+    """Le parole del nome come si scrivono, ciascuna con le sue parole piegate
+    (senza maiuscole e senza accenti: la regola della porta)."""
+    from .field_entry import _fold
+    return [(word, _fold(word)) for word in str(name or "").split() if _fold(word)]
+
+
+def door(old: str, new: str, *, done: bool = False) -> Dict[str, Any]:
+    """Che cosa cambia alla porta se il nome diventa `new`: le parole che
+    entrano (`new_words`) e quelle che smettono di aprire (`lost_words`), come
+    si scrivono. Con la regola dell'ingresso: tutte le parole scritte stanno,
+    intere, nel nome."""
+    from .field_entry import _fold
+    have_old, have_new = set(_fold(old)), set(_fold(new))
+    gained = [w for w, folded in _tokens(new) if any(f not in have_old for f in folded)]
+    lost = [w for w, folded in _tokens(old) if any(f not in have_new for f in folded)]
+    full = clean_name(new)
+    if gained:
+        keys = ", ".join(f"«{w}»" for w in gained)
+        it = (f"{'Da adesso' if done else 'Se accetti, da quel momento'} questa persona entra "
+              f"con il nome «{full}»: all'ingresso col nome scrive {keys}, o nome e cognome.")
+        en = (f"{'From now on' if done else 'If you accept, from then on'} this person logs in "
+              f"with the name «{full}»: at the log-in by name they write {keys}, or first "
+              "name and surname.")
+    else:
+        it = (f"{'Il nome è' if done else 'Se accetti, il nome diventa'} «{full}»; le parole "
+              "per entrare col nome non cambiano.")
+        en = (f"{'The name is' if done else 'If you accept, the name becomes'} «{full}»; the "
+              "words to log in by name do not change.")
+    if lost:
+        words = ", ".join(f"«{w}»" for w in lost)
+        plural = len(lost) > 1
+        it += f" {words} non {'aprono' if plural else 'apre'} più la porta."
+        en += f" {words} no longer {'open' if plural else 'opens'} the door."
+    return {"name": full, "new_words": gained, "lost_words": lost, "it": it, "en": en}
+
+
+def namesakes(person: Any, new: str, register: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Le altre persone del nodo nel cui nome stanno le parole nuove: chi
+    scrive quel cognome alla porta troverebbe anche loro."""
+    from .field_entry import matches
+    gained = door(person.name, new)["new_words"]
+    if not gained:
+        return []
+    out = []
+    for orcid, other in sorted(register.items()):
+        if orcid == person.orcid or getattr(other, "corrected_to", None):
+            continue
+        if any(matches(word, getattr(other, "name", "")) for word in gained):
+            out.append({"orcid": orcid, "name": other.name})
+    return out
+
+
+def same_name_words(others: List[Dict[str, str]], new_words: List[str]) -> Dict[str, Any]:
+    """`same_name`, il codice dell'ingresso col nome (commit 85a96a3), con le
+    frasi per chi accetta."""
+    who = ", ".join(o["name"] or o["orcid"] for o in others)
+    keys = ", ".join(f"«{w}»" for w in new_words)
+    return {"reason": "same_name", "people": others,
+            "it": (f"{keys}: su questo nodo c'è già {who}. All'ingresso col nome le due persone "
+                   "si distinguono con la password; se la password è la stessa, il nodo chiede "
+                   "nome e cognome."),
+            "en": (f"{keys}: this node already has {who}. At the log-in by name the two are told "
+                   "apart by their password; if the password is the same, the node asks for "
+                   "first name and surname.")}
+
+
+def proposal_view(person: Any, register: Optional[Dict[str, Any]] = None, *,
+                  for_manager: bool = True) -> Optional[Dict[str, Any]]:
+    """La proposta in attesa, o None. Per il gestore anche la porta e gli
+    omonimi; per la persona (`for_manager=False`) il nome, da dove e quando."""
+    value = getattr(person, "name_proposal", None) if person is not None else None
+    if not value:
+        return None
+    view: Dict[str, Any] = {"name": value, "current": person.name, "source": "orcid",
+                            "from": person.name_proposal_from, "at": person.name_proposal_at,
+                            "arrived_at": person.name_proposal_came, "waiting": True}
+    if for_manager:
+        if register is None:
+            from . import people
+            register = people.registry().all()
+        view["door"] = door(person.name, value)
+        others = namesakes(person, value, register)
+        view["same_name"] = (same_name_words(others, view["door"]["new_words"])
+                             if others else None)
+    return view
+
+
+def accept(person: Any, *, by: Optional[str]) -> Dict[str, Any]:
+    """Il gesto del gestore: il nome proposto diventa quello in uso, con la
+    provenienza ORCID. → `{before, after, origin}`."""
+    from . import people
+    before, after = person.name, person.name_proposal
+    origin = person.name_proposal_from
+    person.name, person.name_from = after, "orcid"
+    person.name_at = person.name_proposal_at or now()
+    _clear_proposal(person)
+    person.name_left = person.name_left_at = person.name_left_by = None
+    people.log_event("person.name_proposal_accepted", by=by, orcid=person.orcid,
+                     before=before, name=after, origin=origin)
+    return {"before": before, "after": after, "origin": origin}
+
+
+def leave(person: Any, *, by: Optional[str]) -> Dict[str, Any]:
+    """Il gesto del gestore che lascia: il nome resta, la proposta tace e il
+    nodo ricorda quale ha lasciato (`name_left`)."""
+    from . import people
+    left = person.name_proposal
+    origin = person.name_proposal_from
+    _clear_proposal(person)
+    person.name_left, person.name_left_at = left, now()
+    person.name_left_by = by
+    people.log_event("person.name_proposal_left", by=by, orcid=person.orcid, name=left,
+                     origin=origin)
+    return {"left": left, "origin": origin}
