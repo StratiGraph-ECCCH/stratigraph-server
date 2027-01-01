@@ -81,6 +81,64 @@ card. Every change goes in the node's event log (`node.managed_by_set`, with
 first; the card carries the first. In the console: Node Health, «The node's
 card», with the sentence that the card is public.
 
+## Access requests
+
+(1 Jan 2027, MICRO-angolo-3.) On an institutional node, whoever signs in with
+ORCID and is missing from the register may leave one request (`POST
+/v1/access-request`, `docs/REST-API.md`). The manager switches the door on,
+reads the requests in People, at the top, and answers each one: **accept**,
+choosing the profile, or **close**, with an optional line the person reads.
+Rooms stay a separate decision: an accepted person is in the register, with no
+room, until an owner gives them a role.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -X PUT $NODE/v1/admin/access-requests \
+  -H 'Content-Type: application/json' -d '{"on": true}'
+curl -s -H "Authorization: Bearer $TOKEN" $NODE/v1/admin/access-requests
+curl -s -H "Authorization: Bearer $TOKEN" -X POST \
+  $NODE/v1/admin/access-requests/0000-0001-5109-3700/accept \
+  -H 'Content-Type: application/json' -d '{"profile": "user"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST \
+  $NODE/v1/admin/access-requests/0000-0001-5109-3700/close \
+  -H 'Content-Type: application/json' -d '{"note": "Write to me from your institute address"}'
+```
+
+```json
+{"on": true, "set_by": "0000-0002-1825-0097", "set_at": "2027-01-01T16:00:00Z",
+ "institutional": true, "receives": true, "waiting": 1, "open_max": 50,
+ "keep_days": {"pending": 90, "done": 30}, "privacy": {"it": "…", "en": "…"},
+ "requests": [{"orcid": "0000-0001-5109-3700", "name": "Irene Rilievo",
+   "text": "Irene, survey of trench 3 with Anna.", "asked_at": "2027-01-01T16:00:00Z",
+   "state": "pending", "delete_after": "2027-04-01T16:00:00Z"}]}
+```
+
+- **The switch** is off by default: a node collects personal data when its
+  manager has decided to. Only an institutional node receives requests; on any
+  other kind the switch is kept and the card stays `{"on": false}` (`receives`
+  says what the card says). Recorded as `access_requests.switched`.
+- **Accept** is the same act as adding the person in People (`PUT
+  /v1/admin/people/{orcid}`: the same checks, the Keycloak account created or
+  brought up to date), with the profile chosen here (`user`, `creator`, `super`;
+  required) and the name ORCID gave. The entry the ORCID sign-in had made stops
+  being «only a sign-in» (`added_at_sign_in` goes), so `/v1/whoami` says
+  `enrolled: true`. The answer carries `person` and the list.
+- **Close** takes an optional line, at most 200 characters, which the person
+  reads beside «Your request is closed». The line is deleted with the request;
+  the log keeps only the outcome.
+- Both answer `404 no_request` and `409 not_waiting` with `reason`, `it`, `en`.
+- **Keeping**: waiting, 90 days; accepted, closed or withdrawn, 30 days after
+  the outcome. Every read and every write deletes what is due and logs
+  `access_request.deleted` (iD, state, days kept). The file is
+  `access-requests.json` beside the register, readable by the node's process
+  only.
+- **The log** (`GET /v1/admin/log`): `access_request.asked`, `.accepted` (with
+  the profile), `.closed`, `.withdrawn`, `.deleted`, never the text or the line.
+
+In the console: People, «Access requests · n» at the top on an institutional
+node, with the switch, the requests waiting (name, iD, date, text, the day it
+will be deleted, «Accept» with the profile, «Close»), the recent outcomes, and
+the sentence on who reads them and for how long.
+
 ## What kind of node am I
 
 `GET /v1/admin/node-kind` says what the node was declared to be
@@ -1552,6 +1610,7 @@ they are listed here so the console's whole API is on one page.
 | `GET /v1/admin/sync/last` | Per room and peer, the last delivery that went through, the last that did not and why, the last pull — in this process's memory since it started, never a register |
 | `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise), and the window at the field's hour (`window: {from, to, tz, outside}`, outside `nothing` or `graph`); the answer says when the next round falls, what it will do, and the first round inside the window |
 | `GET, PUT /v1/admin/node-card` | Who manages this node (one free line, public on `GET /v1/node` as `managed_by`) and whose child it is (`parent`, `parents`, from the accepted twinnings) |
+| `GET, PUT /v1/admin/access-requests` · `POST /v1/admin/access-requests/{orcid}/accept` · `POST /v1/admin/access-requests/{orcid}/close` | The access requests to an institutional node (1 Jan 2027): the switch (off by default), the list (waiting first), accept with a profile (the same act as adding the person in People), close with an optional line; deleted after 90 days waiting, 30 after the outcome |
 | `GET, PUT /v1/admin/ai-feedback` · `GET /v1/admin/ai-feedback/summary` · `GET /v1/admin/ai-feedback/entries` | The feedback on the AI tools (1 Jan 2027): the switch and the mechanisms collected, the picture per mechanism and per version, the feedback one by one — pseudonymous speakers, never an ORCID (`docs/AI-FEEDBACK.md`) |
 | `DELETE /v1/admin/ai-feedback/people/{orcid}` | Every feedback of a person, deleted on their request |
 | `POST /v1/admin/ai-feedback/export` | A zip for the phrasebook task force or ARC: the feedback with its room, and the recordings it names only where the speaker's consent is on; written in the voice archive's register of exports |

@@ -206,7 +206,8 @@ def test_whoami_con_ORCID(campo, client):  # noqa: F811
         # nel registro non c'era (è nella lista degli accreditati); dal 28 dic
         # 2026 l'ingresso ORCID ve la scrive col suo nome: `orcid`
         "verification": "orcid", "verified_by": None, "unverified_note": None,
-        "corrected_to": None}
+        # nella lista degli accreditati: iscritta (1 gen 2027, MICRO-angolo-3)
+        "corrected_to": None, "enrolled": True}
 
 
 def test_whoami_con_la_password_del_nodo(campo, client):  # noqa: F811
@@ -216,7 +217,7 @@ def test_whoami_con_la_password_del_nodo(campo, client):  # noqa: F811
         "auth_mode": "node_password", "attested_by": "fcn-prova", "accredited": True,
         "profile": "user", "may_create": True,
         "verification": "unknown", "verified_by": None, "unverified_note": None,
-        "corrected_to": None}
+        "corrected_to": None, "enrolled": True}
 
 
 def test_il_garante_senza_nome_e_l_autorita_dell_indirizzo_pubblico(

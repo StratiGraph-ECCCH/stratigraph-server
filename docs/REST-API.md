@@ -2737,6 +2737,57 @@ curl -s $NODE/v1/node | jq '{kind, name, parent, managed_by}'
 {"kind": "field", "name": "Campo Gallese", "parent": "CNR-ISPC", "managed_by": "Ufficio scavi CNR-ISPC"}
 ```
 
+**Asking for access to an institutional node** (1 Jan 2027, MICRO-angolo-3).
+`GET /v1/whoami` carries `enrolled`: true for whoever a person put in the
+node's register (People, a package, the accredited list), an operator, an
+editor by the deployment, and in dev mode; false for whoever ORCID let in and
+the node does not know. Such a person reads «ORCID recognised you; this node
+needs you to be enrolled» and may leave **one** request:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" $NODE/v1/access-request
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $NODE/v1/access-request \
+  -H 'Content-Type: application/json' -d '{"text": "Irene, survey of trench 3 with Anna."}'
+curl -s -H "Authorization: Bearer $TOKEN" -X DELETE $NODE/v1/access-request   # withdraw
+```
+
+```json
+{"orcid": "0000-0001-5109-3700", "enrolled": false, "on": true, "institutional": true,
+ "may_ask": false, "managed_by": "Ufficio scavi CNR-ISPC", "text_max": 500,
+ "request": {"orcid": "0000-0001-5109-3700", "name": "Irene Rilievo",
+   "text": "Irene, survey of trench 3 with Anna.", "asked_at": "2027-01-01T16:00:00Z",
+   "state": "pending", "decided_at": null, "note": null,
+   "delete_after": "2027-04-01T16:00:00Z", "state_words": {"it": "in attesa", "en": "waiting"}},
+ "sentence": {"it": "La tua richiesta è in attesa: …", "en": "Your request is waiting: …"},
+ "privacy": {"it": "…", "en": "Your request is read by the people who manage this node. …"}}
+```
+
+The rules. **Never anonymous**: a request is made with a token the node gave
+after an ORCID sign-in (`auth_mode: orcid`), and the iD and the name are the
+ones ORCID verified; a password sign-in is `403 not_orcid`, dev mode is `409
+no_identity`. **One per person**: one waiting is `409 already_waiting`; a
+withdrawn or accepted one lets you ask again; one the manager closed stays until
+the node deletes it (`409 closed_recently`, with the date). **A ceiling**: with
+50 requests waiting on the node, `429 full`. **Only institutional nodes, and
+only when the manager switches them on** (off by default): otherwise `409 off`,
+and the card says `access_requests: {"on": false}`; on, `{"on": true, "it",
+"en"}`, never a number. The text is one or two lines, at most 500 characters
+(`422 text`); enrolled people get `409 enrolled`. Every refusal carries
+`reason`, `it` and `en` (and `detail`, in English). `state` is `pending` ·
+`accepted` · `closed` · `withdrawn`; `note` is the manager's optional line on a
+closed request. **Personal data**: the managers read it; the node deletes a
+waiting request after 90 days and one with an outcome after 30
+(`delete_after`); the node's event log keeps the iD, the date and the outcome
+(`access_request.asked`, `.accepted`, `.closed`, `.withdrawn`, `.deleted`),
+never the text. What the manager does is in `docs/NODE-ADMIN-API.md` («Access
+requests»).
+
+What this does not do, measured on 1 Jan 2027: the realm the node ships
+(`em accredited first login`) lets in through ORCID only an iD that already has
+an account in Keycloak. A stranger is stopped by Keycloak before the node sees
+them, and gets no token to ask with. Today the request reaches the people who
+have an account in the realm and are missing from the node's register.
+
 **The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
 `sign_in`: `{"regime": "field" | "standard" | "orcid" | "trial", "min_length", "by_name",
 "it", "en"}` (`trial`, with `"trial": true`, `trial_users` and
@@ -3071,6 +3122,8 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/auth-config` | How to sign in to this node: realm, client and endpoints *(meta)* | — |
 | `GET /v1/node` | What this node offers: its services and where they live *(meta)* | — |
 | `GET, PUT /v1/admin/node-card` | Who manages this node (one line on the public card) and whose child it is *(node)* | operator |
+| `GET, POST, DELETE /v1/access-request` | Your request for access to this institutional node: read it, make it (after an ORCID sign-in), withdraw it *(meta)* | yes |
+| `GET, PUT /v1/admin/access-requests` · `POST /v1/admin/access-requests/{orcid}/accept` · `…/close` | The access requests: the switch, the list, accept with a profile, close with a line *(node)* | operator |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
 | `GET /v1/node/class` | Which class of machine this node runs on, and what to expect *(meta)* | — |
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |

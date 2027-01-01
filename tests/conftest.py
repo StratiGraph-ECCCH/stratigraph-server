@@ -359,6 +359,15 @@ def _una_carta_del_nodo_sua(monkeypatch):
     yield
 
 
+# CHIEDERE L'ACCESSO (1 gen 2027, MICRO-angolo-3): le richieste e
+# l'interruttore, in memoria e nuovi a ogni prova.
+@_pytest.fixture(autouse=True)
+def _le_richieste_d_accesso_sue(monkeypatch):
+    from app import access_requests as _ar
+    monkeypatch.setattr(_ar, "_MEMORY", {})
+    yield
+
+
 @_pytest.fixture(autouse=True)
 def _un_registro_dei_riscontri_suo(monkeypatch):
     from app import ai_feedback as _af

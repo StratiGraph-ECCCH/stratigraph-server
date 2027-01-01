@@ -403,6 +403,13 @@ def test_the_openapi_schema_is_served():
                       # 2027, MICRO-angolo-2, `app/field_entry.py`): the DELETE
                       # lifts one person's wait, kept in memory. Not a study.
                       ("DELETE", "/v1/admin/field/waits/{orcid}"),
+                      #
+                      # Asking for access to an institutional node (1 Jan 2027,
+                      # MICRO-angolo-3, `app/access_requests.py`): the PUT is the
+                      # manager's switch, the DELETE withdraws the caller's OWN
+                      # request. Beside the register of people, not a study.
+                      ("PUT", "/v1/admin/access-requests"),
+                      ("DELETE", "/v1/access-request"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

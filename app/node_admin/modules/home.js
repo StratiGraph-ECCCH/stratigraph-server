@@ -11,9 +11,9 @@
  * o `?room=…` dei link vecchi. Gli strumenti da installare sono una pagina loro,
  * `../tools/` (11 novembre 2026).
  */
-import { api, escapeHtml, register, show } from "../console.js";
+import { api, escapeHtml, nodeFacts, register, show } from "../console.js";
 import { ROLE_WORD, button, head, toast } from "../kit.js";
-import { t } from "../i18n.js";
+import { LOCALE, t } from "../i18n.js";
 import { openRoom } from "./rooms.js";
 
 let home = null;    // questa sezione, per ridisegnarla quando la stanza si chiude
@@ -66,6 +66,13 @@ async function render(root) {
     root.appendChild(p);
   }
 
+  //: CHIEDERE L'ACCESSO (1 gen 2027, MICRO-angolo-3): chi ORCID ha
+  //: riconosciuto e il nodo non ha iscritto legge la frase del nodo e può
+  //: lasciare una richiesta; chi ha chiesto ne legge lo stato, anche «accolta»
+  if (me.enrolled === false || (await nodeFacts())?.kind === "institutional") {
+    await accessBox(root);
+  }
+
   const live = rooms.filter((r) => !r.archived_at);
   const gone = rooms.filter((r) => r.archived_at);
   const list = document.createElement("div");
@@ -86,6 +93,50 @@ async function render(root) {
       <p>${gone.map((r) => escapeHtml(r.title || r.room_id)).join(" — ")}</p>`;
     root.appendChild(more);
   }
+}
+
+/** La frase del nodo nella lingua di chi legge. */
+const said = (pair) => (pair ? (LOCALE === "it" ? pair.it : pair.en) || pair.en || "" : "");
+
+/** Il riquadro della richiesta: la frase per il proprio stato, chi la legge e
+ *  quanto si tiene, e il gesto che lo stato permette (chiedere, ritirare). */
+async function accessBox(root) {
+  let got;
+  try { got = await api.get("/access-request"); } catch { return; }
+  if (got.enrolled && !(got.request && got.request.state === "accepted")) return;
+  const box = document.createElement("section");
+  box.className = "k-card h-access";
+  box.dataset.state = got.request?.state || (got.enrolled ? "enrolled" : "none");
+  const r = got.request;
+  box.innerHTML = `<h2 style="margin:0">${escapeHtml(t("access.title"))}</h2>
+    <p data-sentence>${escapeHtml(said(got.sentence))}</p>
+    ${r ? `<p class="k-faint">${escapeHtml(t("access.state", { state: said(r.state_words) }))}</p>` : ""}
+    ${got.may_ask ? `<p class="k-faint">${escapeHtml(t("access.you", { name: got.request?.name || "", orcid: got.orcid }))}</p>
+      <label class="k-form" style="display:grid;gap:6px">${escapeHtml(t("access.textLabel"))}
+        <textarea data-text rows="3" maxlength="${Number(got.text_max) || 500}"></textarea></label>` : ""}
+    <div data-acts></div>
+    ${got.may_ask || (r && r.state === "pending") ? `<p class="k-faint" data-privacy>${escapeHtml(said(got.privacy))}</p>` : ""}`;
+  const acts = box.querySelector("[data-acts]");
+  const again = () => void show(home);
+  if (got.may_ask) {
+    acts.appendChild(button(t("access.ask"), async () => {
+      try {
+        await api.post("/access-request", { text: box.querySelector("[data-text]").value });
+        toast(t("access.asked"));
+        again();
+      } catch (error) { toast(said(error.payload) || error.message, "bad"); }
+    }, "pri"));
+  }
+  if (r && r.state === "pending") {
+    acts.appendChild(button(t("access.withdraw"), async () => {
+      try {
+        await api.del("/access-request");
+        toast(t("access.withdrawn"));
+        again();
+      } catch (error) { toast(said(error.payload) || error.message, "bad"); }
+    }));
+  }
+  root.appendChild(box);
 }
 
 function card(room) {

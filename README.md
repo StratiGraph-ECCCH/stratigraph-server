@@ -142,6 +142,9 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/node/class` | Which class of machine this node runs on, and what to expect *(meta)* | — |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
 | `GET /v1/whoami` | Who this token says you are *(meta)* | yes |
+| `GET /v1/access-request` | Your request for access to this node, and whether you may make one *(meta)* | yes |
+| `POST /v1/access-request` | Ask for access to this institutional node (after signing in with ORCID) *(meta)* | yes |
+| `DELETE /v1/access-request` | Withdraw your request for access to this node *(meta)* | yes |
 | `POST /v1/health/reach` | Knock now on every dependency, and refresh the health *(meta)* | yes |
 | `GET /health` | Unversioned probe alias — same payload as /v1/health *(meta)* | — |
 | `GET /open` | The web half of an «Open in…» link (an HTML page) *(rooms)* | — |
@@ -310,6 +313,10 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/admin/node-kind` | What kind of node this is, and what it lacks for that kind (operators) *(node)* | yes |
 | `GET /v1/admin/node-card` | Who manages this node and whose child it is, as the public card says it (operators) *(node)* | yes |
 | `PUT /v1/admin/node-card` | Write who manages this node, on the public card (operators) *(node)* | yes |
+| `GET /v1/admin/access-requests` | The requests for access to this node (operators) *(node)* | yes |
+| `PUT /v1/admin/access-requests` | Receive access requests, or stop (operators) *(node)* | yes |
+| `POST /v1/admin/access-requests/{orcid}/accept` | Accept a request: the person joins the register with the profile chosen (operators) *(node)* | yes |
+| `POST /v1/admin/access-requests/{orcid}/close` | Close a request, with an optional line the person reads (operators) *(node)* | yes |
 | `GET /v1/admin/trusted-nodes` | The nodes whose people packages this node accepts (operators) *(node)* | yes |
 | `PUT /v1/admin/trusted-nodes/{name}` | Trust another node's packages (operators) *(node)* | yes |
 | `DELETE /v1/admin/trusted-nodes/{name}` | Stop trusting another node (operators) *(node)* | yes |

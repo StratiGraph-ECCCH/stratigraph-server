@@ -10,9 +10,14 @@
  */
 import { api, confirmTyped, escapeHtml, fieldPasswords, nodeFacts, refreshTrial, register } from "../console.js";
 import { PROFILE_WORD, button, chips, drawer, head, profileChip, tag, toast } from "../kit.js";
-import { t } from "../i18n.js";
+import { LOCALE, t } from "../i18n.js";
 
 let filter = "all";
+
+/** La frase del nodo nella lingua di chi legge: l'italiano a chi legge in
+ *  italiano, l'inglese a tutti gli altri (come l'avviso del collaudo). */
+const said = (pair) => (pair ? (LOCALE === "it" ? pair.it : pair.en) || pair.en || "" : "");
+const day = (iso) => String(iso || "").replace("T", " ").slice(0, 16);
 
 async function render(root) {
   const data = await api.get("/admin/people?keycloak=true");
@@ -43,6 +48,11 @@ async function render(root) {
   note.className = "k-note";
   note.textContent = facts.join(" · ");
   root.appendChild(note);
+
+  //: CHIEDERE L'ACCESSO (1 gen 2027, MICRO-angolo-3): su un istituzionale le
+  //: richieste stanno qui, in cima, prima dell'elenco. La regola è del server
+  //: (`app/access_requests.py`): qui si offrono i gesti
+  if (data.kind === "institutional") await accessBox(root);
 
   const counts = { all: people.length };
   for (const p of people) counts[p.profile] = (counts[p.profile] || 0) + 1;
@@ -85,6 +95,61 @@ async function render(root) {
       root.appendChild(box);
     }
   } catch { /* the log is a courtesy */ }
+}
+
+/** LE RICHIESTE D'ACCESSO: l'interruttore, quelle in attesa con «Accogli»
+ *  (scegliendo il profilo) e «Chiudi» (con una riga facoltativa), gli esiti
+ *  recenti. Chi la legge e quanto si tiene: la frase del nodo. */
+async function accessBox(root) {
+  let got;
+  try { got = await api.get("/admin/access-requests"); } catch { return; }
+  const box = document.createElement("section");
+  box.className = "k-card p-access";
+  box.dataset.access = "";
+  const waiting = got.requests.filter((r) => r.state === "pending");
+  const done = got.requests.filter((r) => r.state !== "pending");
+  box.innerHTML = `<h2 style="margin:0">${escapeHtml(t("people.access.title"))} · ${waiting.length}</h2>
+    <p class="k-faint">${escapeHtml(t("people.access.lead"))}</p>
+    <p class="k-note">${escapeHtml(got.on ? t("people.access.on") : t("people.access.off"))}</p>
+    <div data-switch></div>
+    ${waiting.length ? `<div class="k-list">${waiting.map((r) => `<div class="k-li" data-orcid="${escapeHtml(r.orcid)}">
+      <div><b>${escapeHtml(r.name || r.orcid)}</b><small>${escapeHtml(r.orcid)} · ${escapeHtml(t("people.access.asked", { at: day(r.asked_at) }))} · ${escapeHtml(t("people.access.deleteAfter", { at: day(r.delete_after).slice(0, 10) }))}</small>
+        <p style="margin:6px 0 0;white-space:pre-wrap">${escapeHtml(r.text || "")}</p></div>
+      <div class="p-access-acts"><label>${escapeHtml(t("people.access.profile"))}
+        <select data-profile>${["user", "creator", "super"].map((k) => `<option value="${k}">${escapeHtml(PROFILE_WORD()[k])}</option>`).join("")}</select></label>
+        <span data-acts></span></div></div>`).join("")}</div>`
+    : `<p class="k-faint">${escapeHtml(t("people.access.none"))}</p>`}
+    ${done.length ? `<details><summary>${escapeHtml(t("people.access.recent"))} · ${done.length}</summary>
+      <div class="k-list">${done.map((r) => `<div class="k-li"><div><b>${escapeHtml(r.name || r.orcid)}</b><small>${escapeHtml(r.orcid)} · ${escapeHtml(t(`people.access.state.${r.state}`))} · ${escapeHtml(day(r.decided_at))} · ${escapeHtml(t("people.access.deleteAfter", { at: day(r.delete_after).slice(0, 10) }))}</small></div><span></span></div>`).join("")}</div></details>` : ""}
+    <p class="k-faint">${escapeHtml(said(got.privacy))}</p>`;
+  box.querySelector("[data-switch]").appendChild(button(
+    got.on ? t("people.access.switchOff") : t("people.access.switchOn"), async () => {
+      try { await api.put("/admin/access-requests", { on: !got.on }); await render(root); }
+      catch (error) { toast(error.message, "bad"); }
+    }, got.on ? "" : "pri"));
+  box.querySelectorAll(".k-li[data-orcid]").forEach((row) => {
+    const orcid = row.dataset.orcid;
+    const who = waiting.find((r) => r.orcid === orcid);
+    const acts = row.querySelector("[data-acts]");
+    acts.appendChild(button(t("people.access.accept"), async () => {
+      const profile = row.querySelector("[data-profile]").value;
+      try {
+        await api.post(`/admin/access-requests/${encodeURIComponent(orcid)}/accept`, { profile });
+        toast(t("people.access.accepted", { name: who?.name || orcid, profile: PROFILE_WORD()[profile] }));
+        await render(root);
+      } catch (error) { toast(said(error.payload) || error.message, "bad"); }
+    }, "pri"));
+    acts.appendChild(button(t("people.access.close"), async () => {
+      const note = window.prompt(t("people.access.closeNote"), "");
+      if (note === null) return;
+      try {
+        await api.post(`/admin/access-requests/${encodeURIComponent(orcid)}/close`, { note });
+        toast(t("people.access.closed"));
+        await render(root);
+      } catch (error) { toast(said(error.payload) || error.message, "bad"); }
+    }));
+  });
+  root.appendChild(box);
 }
 
 /** The n-th test iD (range 0000-0000-…, which ORCID never issues), with its
@@ -131,6 +196,12 @@ function describe(e) {
     case "person.password": return t("people.log.password", { who });
     case "person.trial_marked": return t("people.log.trialMarked", { who });
     case "person.trial_unmarked": return t("people.log.trialUnmarked", { who });
+    case "access_request.asked": return t("people.log.accessAsked", { who });
+    case "access_request.accepted": return t("people.log.accessAccepted", { who });
+    case "access_request.closed": return t("people.log.accessClosed", { who });
+    case "access_request.withdrawn": return t("people.log.accessWithdrawn", { who });
+    case "access_request.deleted": return t("people.log.accessDeleted", { who, days: e.kept_days });
+    case "access_requests.switched": return t(e.on ? "people.log.accessOn" : "people.log.accessOff");
     case "room.rescue": return t("people.log.rescue", { room: e.room, owner: e.owner });
     default: return `${e.kind} ${who}`;
   }

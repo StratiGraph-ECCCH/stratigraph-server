@@ -75,6 +75,7 @@ from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
 from . import node_card as node_card_module
+from . import access_requests as access_requests_module
 from . import peers as peers_module
 from . import reconcile as reconcile_module
 from . import delivery as delivery_module
@@ -1195,6 +1196,11 @@ class NodeOffers(BaseModel):
     #: fabbrica e mai riempita da sola con gli operatori del registro. Le frasi
     #: «chiedi a chi gestisce il nodo» la leggono qui
     managed_by: str = ""
+    #: CHIEDERE L'ACCESSO (1 gen 2027, MICRO-angolo-3, `app/access_requests.py`):
+    #: `{"on": false}`, o `{"on": true, "it", "en"}` su un istituzionale il cui
+    #: gestore riceve le richieste d'accesso. Nessun numero: quante persone
+    #: chiedono non è della vetrina
+    access_requests: Dict[str, Any] = Field(default_factory=lambda: {"on": False})
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1267,7 +1273,16 @@ def node_offers() -> NodeOffers:
         ai_feedback=_ai_feedback_card(),
         parent=_card_parent(),
         managed_by=_card_managed_by(),
+        access_requests=_card_access_requests(),
     )
+
+
+def _card_access_requests() -> Dict[str, Any]:
+    try:
+        return access_requests_module.card()
+    except Exception as exc:   # noqa: BLE001
+        _avvio.warning("access requests: the settings do not read: %s", exc)
+        return {"on": False}
 
 
 def _card_parent() -> str:
@@ -10627,6 +10642,115 @@ def put_node_card_admin(request: Request, body: NodeCardIn = Body(...)) -> Dict[
     return _node_card_admin()
 
 
+# ── le richieste d'accesso, per chi gestisce il nodo (1 gen 2027, MICRO-angolo-3) ──
+
+#: i no delle richieste d'accesso, tutti con `reason`, `it`, `en` e `detail`
+_ACCESS_REFUSALS: Dict[Union[int, str], Dict[str, Any]] = {
+    403: {"description": "`not_orcid` (the sign-in did not go through ORCID) · `no_orcid`"},
+    404: {"description": "`no_request`"},
+    409: {"description": "`enrolled` · `off` · `already_waiting` · `closed_recently` · "
+                         "`nothing_waiting` · `not_waiting` · `no_identity` (dev mode)"},
+    422: {"description": "`text`: empty, or more than 500 characters"},
+    429: {"description": "`full`: the node has 50 requests waiting"},
+}
+
+
+class AccessSwitchIn(BaseModel):
+    on: bool
+
+
+class AccessAcceptIn(BaseModel):
+    #: il profilo con cui la persona entra nel registro: una scelta esplicita
+    profile: str
+
+
+class AccessCloseIn(BaseModel):
+    #: una riga facoltativa, che la persona legge (200 caratteri)
+    note: str = ""
+
+
+def _access_admin() -> Dict[str, Any]:
+    requests = access_requests_module.listing()
+    return {"on": access_requests_module.settings()["on"],
+            "set_by": access_requests_module.settings()["set_by"],
+            "set_at": access_requests_module.settings()["set_at"],
+            "institutional": access_requests_module.institutional(),
+            "receives": access_requests_module.receives(),
+            "waiting": sum(1 for r in requests if r.get("state") == "pending"),
+            "open_max": access_requests_module.OPEN_MAX,
+            "keep_days": {"pending": access_requests_module.KEEP_PENDING_DAYS,
+                          "done": access_requests_module.KEEP_DONE_DAYS},
+            "privacy": access_requests_module.privacy(),
+            "requests": requests}
+
+
+@v1.get("/admin/access-requests", summary="The requests for access to this node (operators)",
+        tags=["node"], responses=_ACCESS_REFUSALS)
+def admin_access_requests(request: Request) -> Dict[str, Any]:
+    """Waiting first (oldest first), then the others (latest first). `on` is
+    the manager's switch, `receives` is what the card says (an institutional
+    node with the switch on). Each request carries `delete_after`."""
+    _require_operator(request)
+    return _access_admin()
+
+
+@v1.put("/admin/access-requests", summary="Receive access requests, or stop (operators)",
+        tags=["node"], responses=_ACCESS_REFUSALS)
+def admin_access_switch(request: Request, body: AccessSwitchIn = Body(...)) -> Dict[str, Any]:
+    """Off by default. Only an institutional node receives them: elsewhere the
+    switch is kept and the card stays off. Recorded in the node's event log
+    (`access_requests.switched`)."""
+    caller = _require_operator(request)
+    access_requests_module.set_on(body.on, by=caller)
+    return _access_admin()
+
+
+@v1.post("/admin/access-requests/{orcid}/accept", summary="Accept a request: the person joins the register with the profile chosen (operators)",
+         tags=["node"], responses=_ACCESS_REFUSALS)
+def admin_access_accept(orcid: str, request: Request, body: AccessAcceptIn = Body(...)):
+    """The same act as adding the person in People (`PUT /v1/admin/people/{orcid}`,
+    with its checks and its Keycloak account), with the profile chosen here
+    and the name ORCID gave. No room: rooms stay a separate decision."""
+    caller = _require_operator(request)
+    key = people_module.valid_orcid(orcid)
+    if not key:
+        raise HTTPException(status_code=400, detail=f"{orcid!r} is not an ORCID iD")
+    if body.profile not in people_module.PROFILES:
+        raise HTTPException(status_code=400, detail="profile is one of: super, creator, user")
+    try:
+        asked = access_requests_module.peek_pending(key)
+    except access_requests_module.RequestRefused as exc:
+        return _refused(exc)
+    view = node_put_person(key, PersonIn(profile=body.profile), request)
+    reg = people_module.registry()
+    person = reg.get(key)
+    if person is not None and not person.name and asked.get("name"):
+        person.name, person.name_from = asked["name"], "orcid"
+        reg.put(person)
+        view.name, view.name_from = person.name, person.name_from
+    try:
+        access_requests_module.accept(key, by=caller, profile=body.profile)
+    except access_requests_module.RequestRefused as exc:
+        return _refused(exc)
+    return {"person": view.model_dump(), **_access_admin()}
+
+
+@v1.post("/admin/access-requests/{orcid}/close", summary="Close a request, with an optional line the person reads (operators)",
+         tags=["node"], responses=_ACCESS_REFUSALS)
+def admin_access_close(orcid: str, request: Request, body: AccessCloseIn = Body(...)):
+    """The line is read by the person and deleted with the request; the log
+    keeps only the outcome."""
+    caller = _require_operator(request)
+    key = people_module.normalize(orcid) or orcid
+    try:
+        access_requests_module.close(key, by=caller, note=body.note)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except access_requests_module.RequestRefused as exc:
+        return _refused(exc)
+    return _access_admin()
+
+
 @v1.get("/admin/node-kind", summary="What kind of node this is, and what it lacks for that kind (operators)",
         tags=["node"])
 def node_kind_report(request: Request) -> Dict[str, Any]:
@@ -14584,6 +14708,11 @@ class WhoAmI(BaseModel):
     unverified_note: Optional[str] = None
     #: the iD was corrected to this one (`corrected`)
     corrected_to: Optional[str] = None
+    #: ISCRITTO A QUESTO NODO (1 gen 2027, MICRO-angolo-3): in the register
+    #: because a person put them there, on the accredited list, an operator, or
+    #: an editor by the deployment. False for whoever ORCID let in and the node
+    #: does not know: they may ask for access (`GET /v1/access-request`)
+    enrolled: bool = False
 
 
 @v1.get("/whoami", summary="Who this token says you are", response_model=WhoAmI, tags=["meta"])
@@ -14641,7 +14770,146 @@ def member_whoami(request: Request) -> WhoAmI:
                      if mode in ("node_password", "handoff") else None),
         accredited=accredited,
         profile=people_module.profile_of(principal),
-        may_create=people_module.may_create(principal) is None)
+        may_create=people_module.may_create(principal) is None,
+        enrolled=_enrolled(principal, orcid, accredited))
+
+
+def _enrolled(principal: Dict[str, Any], orcid: Optional[str], accredited: bool) -> bool:
+    """Iscritto qui: dev mode (nessuna identità da distinguere), un operatore,
+    un editor o super per il nodo, oppure nel registro per mano di una persona
+    o nella lista degli accreditati (`accredited`)."""
+    if principal.get("em_dev_mode"):
+        return True
+    if not orcid:
+        return False
+    return accredited or people_module.profile_of(principal) != "user"
+
+
+# ── CHIEDERE L'ACCESSO (1 gen 2027, MICRO-angolo-3, `app/access_requests.py`) ──
+
+class AccessRequestIn(BaseModel):
+    #: due righe: chi sei e su che cosa lavorerai qui (500 caratteri)
+    text: str = ""
+
+
+def _refused(exc: "access_requests_module.RequestRefused") -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content=exc.body())
+
+
+def _asker(request: Request) -> Tuple[Dict[str, Any], str, bool]:
+    """`(principal, orcid, enrolled)` di chi parla della SUA richiesta. Serve un
+    iD: il dev mode non ne ha, e una richiesta anonima non esiste."""
+    principal = authenticator.require_token(request)
+    if principal.get("em_dev_mode"):
+        raise access_requests_module.RequestRefused(
+            409, "no_identity",
+            "Il nodo è in modo sviluppo: nessuna identità, nessuna richiesta.",
+            "This node runs in dev mode: no identity, no request.")
+    orcid = identity_of(principal)
+    if not orcid:
+        raise access_requests_module.RequestRefused(
+            403, "no_orcid", "Questo accesso non porta un ORCID iD.",
+            "This sign-in carries no ORCID iD.")
+    try:
+        accredited = (accredited_module.is_accredited(orcid)
+                      or people_module.known_by_a_person(people_module.registry().get(orcid)))
+    except (OSError, accredited_module.AccreditedListError):
+        accredited = False
+    return principal, orcid, _enrolled(principal, orcid, accredited)
+
+
+def _access_view(orcid: str, enrolled: bool) -> Dict[str, Any]:
+    mine = access_requests_module.get(orcid)
+    on = access_requests_module.receives()
+    managed_by = _card_managed_by()
+    state = mine.get("state") if mine else None
+    if mine:
+        mine = {k: mine.get(k) for k in ("orcid", "name", "text", "asked_at", "state",
+                                           "decided_at", "note", "delete_after")}
+        mine["state_words"] = dict(zip(("it", "en"),
+                                       access_requests_module.STATE_WORDS[state]))
+    may_ask = (on and not enrolled and state not in ("pending", "closed"))
+    return {"orcid": orcid, "enrolled": enrolled, "on": on,
+            "institutional": access_requests_module.institutional(),
+            "may_ask": may_ask, "request": mine, "managed_by": managed_by,
+            "text_max": access_requests_module.TEXT_MAX,
+            "sentence": access_requests_module.sentence(
+                state, enrolled=enrolled, on=on, managed_by=managed_by,
+                note=str((mine or {}).get("note") or "")),
+            "privacy": access_requests_module.privacy()}
+
+
+@v1.get("/access-request", summary="Your request for access to this node, and whether you may make one",
+        tags=["meta"], responses=_ACCESS_REFUSALS)
+def my_access_request(request: Request):
+    """For whoever signed in: `enrolled`, whether the node receives requests
+    (`on`), `may_ask`, your request (`state`: `pending` · `accepted` ·
+    `closed` · `withdrawn`, with the words in it and en, and `delete_after`),
+    the sentence for your state and the privacy sentence (who reads it, how
+    long it is kept), both in it and en."""
+    try:
+        _p, orcid, enrolled = _asker(request)
+    except access_requests_module.RequestRefused as exc:
+        return _refused(exc)
+    return _access_view(orcid, enrolled)
+
+
+@v1.post("/access-request", summary="Ask for access to this institutional node (after signing in with ORCID)",
+         tags=["meta"], responses=_ACCESS_REFUSALS)
+def ask_for_access(request: Request, body: AccessRequestIn = Body(...)):
+    """One request per person: the iD and the name ORCID verified in THIS
+    sign-in, two lines of your own (at most 500 characters), the date. Refused
+    when the sign-in did not go through ORCID (403 `not_orcid`), when you are
+    enrolled already (409 `enrolled`), when the node does not receive requests
+    (409 `off`), with a request waiting or closed recently (409), and when the
+    node has `OPEN_MAX` requests waiting (429 `full`). Every refusal carries
+    `reason`, `it` and `en`."""
+    try:
+        principal, orcid, enrolled = _asker(request)
+        mode = auth_mode_of(principal, orcid_aliases=(orcid_idp_alias(),))
+        if mode != "orcid":
+            raise access_requests_module.RequestRefused(
+                403, "not_orcid",
+                "La richiesta si fa dopo l'accesso con ORCID: così il nodo sa che l'iD è tuo.",
+                "A request is made after signing in with ORCID: that is how the node "
+                "knows the iD is yours.")
+        if enrolled:
+            raise access_requests_module.RequestRefused(
+                409, "enrolled", "Fai già parte di questo nodo.",
+                "You are already enrolled on this node.")
+        if not access_requests_module.receives():
+            who = _card_managed_by()
+            it, en = access_requests_module._manager(who)
+            raise access_requests_module.RequestRefused(
+                409, "off",
+                f"Questo nodo riceve le richieste da {it} direttamente: scrivigli.",
+                f"This node takes requests through {en} directly: write to them.")
+        person = people_module.registry().get(orcid)
+        name = (str(principal.get("name") or "").strip()
+                or (person.name if person is not None else ""))
+        try:
+            access_requests_module.ask(orcid, name, body.text, managed_by=_card_managed_by())
+        except ValueError as exc:
+            raise access_requests_module.RequestRefused(
+                422, "text", "Scrivi una o due righe, al massimo "
+                f"{access_requests_module.TEXT_MAX} caratteri: chi sei e su che cosa "
+                "lavorerai qui.", str(exc)) from None
+    except access_requests_module.RequestRefused as exc:
+        return _refused(exc)
+    return _access_view(orcid, enrolled)
+
+
+@v1.delete("/access-request", summary="Withdraw your request for access to this node",
+           tags=["meta"], responses=_ACCESS_REFUSALS)
+def withdraw_access_request(request: Request):
+    """Only a request that is waiting. Once withdrawn it is deleted after 30
+    days, and you may ask again whenever you like."""
+    try:
+        _p, orcid, enrolled = _asker(request)
+        access_requests_module.withdraw(orcid)
+    except access_requests_module.RequestRefused as exc:
+        return _refused(exc)
+    return _access_view(orcid, enrolled)
 
 
 @v1.get("/rooms/{room_id}/open", summary="How to open this room in a tool, without typing anything", response_model=HandoffOut, tags=["rooms"])
