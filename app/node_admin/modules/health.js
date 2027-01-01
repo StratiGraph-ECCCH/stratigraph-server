@@ -21,6 +21,7 @@
  */
 import { api, confirmTyped, escapeHtml, register, say } from "../console.js";
 import { LOCALE, t } from "../i18n.js";
+import { button, toast } from "../kit.js";
 
 /** The four states, and what each one means to somebody looking at it. Colour is
  *  carried by a class so the palette stays in `console.css` (one theme, one
@@ -33,15 +34,19 @@ const STATE = {
 };
 
 async function render(root) {
-  const [report, kind, klass] = await Promise.all([
+  const [report, kind, klass, card] = await Promise.all([
     api.get("/admin/health"), api.get("/admin/node-kind").catch(() => null),
     api.get("/admin/node-class").catch(() => null),
+    api.get("/admin/node-card").catch(() => null),
   ]);
   root.innerHTML = "";
   // LA CLASSE DEL NODO (29 dic 2026): in cima, perché chi si chiede come sta
   // questa macchina viene qui. Una lettura caduta non porta giù la pagina.
   if (klass) root.appendChild(classCard(klass, () => render(root)));
   if (kind) root.appendChild(kindCard(kind));
+  // LA CARTA DEL NODO (1 gen 2027, MICRO-angolo-1): di chi è figlio e chi lo
+  // gestisce, come li legge chiunque su `GET /v1/node`.
+  if (card) root.appendChild(nodeCard(card, () => render(root)));
 
   const verdict = STATE[report.verdict] ?? STATE.degraded;
   const head = document.createElement("div");
@@ -404,6 +409,35 @@ function kindCard(kind) {
   box.innerHTML = `<span class="k-k">${escapeHtml(t("health.kind.label"))}</span>
     <b style="font-size:1.1rem">${escapeHtml(word)}</b>
     ${lines || `<p class="k-note">${escapeHtml(t("health.kind.fine"))}</p>`}`;
+  return box;
+}
+
+/** WHO MANAGES THIS NODE, and whose child it is (1 Jan 2027, MICRO-angolo-1).
+ *  One free line written here by the manager — a person or an office — empty
+ *  until somebody writes it, never filled from the register's operators. The
+ *  sentence beside it says the truth that matters: the card is public. */
+function nodeCard(card, again) {
+  const box = document.createElement("section");
+  box.className = "k-card node-card";
+  box.style.marginBottom = "18px";
+  const said = (card.managed_by && card.managed_by.text) || "";
+  const parent = card.parent || "";
+  box.innerHTML = `<span class="k-k">${escapeHtml(t("health.card.label"))}</span>
+    <p class="node-card-parent">${escapeHtml(parent ? t("health.card.parent", { name: parent }) : t("health.card.noParent"))}</p>
+    <label class="node-card-managed"><b>${escapeHtml(t("health.card.managedBy"))}</b><br>
+      <input name="managed_by" type="text" maxlength="${Number(card.managed_by_max) || 160}"
+        value="${escapeHtml(said)}" placeholder="${escapeHtml(t("health.card.placeholder"))}"
+        autocomplete="off" style="width:100%;max-width:36rem"></label>
+    <p class="k-note node-card-public">${escapeHtml(t("health.card.public"))}</p>
+    <div class="k-acts"></div>`;
+  const input = box.querySelector("input[name=managed_by]");
+  box.querySelector(".k-acts").appendChild(button(t("health.card.save"), async () => {
+    try {
+      await api.put("/admin/node-card", { managed_by: input.value });
+      toast(t("health.card.saved"));
+    } catch (error) { toast(error.message, "bad"); }
+    await again();
+  }, "pri"));
   return box;
 }
 

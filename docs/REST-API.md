@@ -2716,6 +2716,27 @@ anybody works. A client shows it before the sign-in. The mark
 `i_confirm_trial_user: true`) and the whole story are in
 `docs/NODE-ADMIN-API.md` («Trial users»).
 
+**Whose child it is, and who manages it** (1 Jan 2027, MICRO-angolo-1). `GET
+/v1/node` carries `parent` and `managed_by`, two strings, empty when there is
+nothing to say. `parent` is the name the institutional node gives itself (the
+one it signs the twinning ticket with), read from the twinning this node
+accepted; empty when there is no twinning or when its campaign has ended. With
+two institutional nodes it is the most recently accepted one. Only the name:
+no key, no fingerprint, no address. `managed_by` is one free line written by
+the manager in the console («Who manages this node»: a person or an office, at
+most 160 characters), empty until somebody writes it and never filled from the
+register's operators. A sign-in page writes «field node · child of …» and, to
+whoever is missing from the list, «ask … to add you». Set with `PUT
+/v1/admin/node-card` (`docs/NODE-ADMIN-API.md`).
+
+```bash
+curl -s $NODE/v1/node | jq '{kind, name, parent, managed_by}'
+```
+
+```json
+{"kind": "field", "name": "Campo Gallese", "parent": "CNR-ISPC", "managed_by": "Ufficio scavi CNR-ISPC"}
+```
+
 **The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
 `sign_in`: `{"regime": "field" | "standard" | "orcid" | "trial", "min_length", "by_name",
 "it", "en"}` (`trial`, with `"trial": true`, `trial_users` and
@@ -3006,6 +3027,7 @@ is the complete one. The node console's own routes are told in
 |---|---|---|
 | `GET /v1/auth-config` | How to sign in to this node: realm, client and endpoints *(meta)* | — |
 | `GET /v1/node` | What this node offers: its services and where they live *(meta)* | — |
+| `GET, PUT /v1/admin/node-card` | Who manages this node (one line on the public card) and whose child it is *(node)* | operator |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
 | `GET /v1/node/class` | Which class of machine this node runs on, and what to expect *(meta)* | — |
 | `GET /v1/models` | Which models this node offers, and which of them are sovereign *(node)* | yes |

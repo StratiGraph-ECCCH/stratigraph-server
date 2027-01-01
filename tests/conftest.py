@@ -349,6 +349,16 @@ def _un_orologio_suo(monkeypatch):
 # I RISCONTRI SULL'AI (1 gen 2027) stanno nel registro del nodo; con le persone
 # in memoria stanno in un dizionario del modulo, che fra una prova e l'altra si
 # svuota — senza, un pollice di una prova si conterebbe nella successiva.
+# LA CARTA DEL NODO (1 gen 2027, MICRO-angolo-1): chi gestisce il nodo, e il
+# gemellaggio da cui la carta legge il genitore, in memoria e nuovi a ogni prova.
+@_pytest.fixture(autouse=True)
+def _una_carta_del_nodo_sua(monkeypatch):
+    from app import node_card as _nc, twinning as _tw
+    monkeypatch.setattr(_nc, "_MEMORY", {})
+    monkeypatch.setattr(_tw, "_MEMORY", {})
+    yield
+
+
 @_pytest.fixture(autouse=True)
 def _un_registro_dei_riscontri_suo(monkeypatch):
     from app import ai_feedback as _af

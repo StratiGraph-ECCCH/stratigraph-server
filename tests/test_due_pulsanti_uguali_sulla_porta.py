@@ -16,6 +16,11 @@ Le prove chiedono alla PAGINA vera, in Chrome senza testa (`pagina_vera.py`):
 il server vero risponde a `/v1/auth-config` con la combinazione scelta dalla
 pagina di prova (un cookie), e `/v1/admin/whoami` dice 401, così la console
 disegna la porta. Nessun file della pagina è toccato.
+
+Dal pomeriggio dello stesso giorno (MICRO-angolo-1, i tre verbi: «Accedi» è
+del nodo, «Entra» della stanza, E.D. 25 dicembre) il pulsante del modulo dice
+«Accedi» («Log in»): resta il solo grosso, e la via del realm tiene il suo
+nome lungo, così le due restano diverse.
 """
 
 from __future__ import annotations
@@ -115,10 +120,10 @@ def _big(seen: dict) -> list:
 # ═══ il guasto: senza ORCID e col nome, due pulsanti uguali ════════════════
 
 @needs_chrome
-def test_SENZA_ORCID_E_COL_NOME_UN_PULSANTE_GROSSO_SOLO_ENTRA(porta):
+def test_SENZA_ORCID_E_COL_NOME_UN_PULSANTE_GROSSO_SOLO_ACCEDI(porta):
     seen = _guarda(porta, "senza-orcid-nome")
     big = _big(seen)
-    assert [b["text"] for b in big] == ["Entra"], seen
+    assert [b["text"] for b in big] == ["Accedi"], seen
     assert big[0]["inForm"], seen
     #: la via del realm c'è ancora, detta per quello che è, in fondo
     realm = [b for b in seen["buttons"] if b["id"] == "porta-signin"]
@@ -129,14 +134,15 @@ def test_SENZA_ORCID_E_COL_NOME_UN_PULSANTE_GROSSO_SOLO_ENTRA(porta):
     assert realm[0]["height"] < big[0]["height"], seen
     assert int(realm[0]["weight"]) < int(big[0]["weight"]), seen
     assert realm[0]["bg"] != big[0]["bg"], seen
-    #: nessun pulsante dice «Accedi» da solo
-    assert all(b["text"] != "Accedi" for b in seen["buttons"]), seen
+    #: «Accedi» da solo lo dice uno, quello del modulo; nessuno dice «Entra»
+    assert [b for b in seen["buttons"] if b["text"] == "Accedi"] == [big[0]], seen
+    assert all(b["text"] != "Entra" for b in seen["buttons"]), seen
 
 
 @needs_chrome
 def test_IL_REALM_STA_SOTTO_GLI_SCOPI_NON_SOPRA(porta):
     """Il modulo viene prima, la riga del realm dopo «Senza accesso»: chi è in
-    cantiere legge dall'alto e si ferma a «Entra»."""
+    cantiere legge dall'alto e si ferma a «Accedi»."""
     order = _guarda(porta, "senza-orcid-nome")["order"]
     assert order.index("porta-name") < order.index("porta-quiet") < order.index("porta-foot"), order
     assert "porta-ways" not in order, order
@@ -146,16 +152,16 @@ def test_IL_REALM_STA_SOTTO_GLI_SCOPI_NON_SOPRA(porta):
 def test_UN_REALM_SENZA_ALIAS_ORCID_E_LO_STESSO_CASO(porta):
     """`orcid_idp` vuoto (alias tolto) vale quanto ORCID non pronto."""
     seen = _guarda(porta, "senza-alias-nome")
-    assert [b["text"] for b in _big(seen)] == ["Entra"], seen
+    assert [b["text"] for b in _big(seen)] == ["Accedi"], seen
     assert any(b["id"] == "porta-signin" and b["inFoot"] for b in seen["buttons"]), seen
 
 
 @needs_chrome
 def test_IN_INGLESE_LA_STESSA_FORMA(porta):
     seen = _guarda(porta, "senza-orcid-nome", "en")
-    assert [b["text"] for b in _big(seen)] == ["Sign in"], seen
+    assert [b["text"] for b in _big(seen)] == ["Log in"], seen
     realm = [b for b in seen["buttons"] if b["id"] == "porta-signin"]
-    assert realm and realm[0]["text"] == "Sign in with the node's account", seen
+    assert realm and realm[0]["text"] == "Log in with the node's account", seen
 
 
 # ═══ senza ORCID e senza nome: il realm è l'unica via, resta grosso ════════
@@ -189,7 +195,7 @@ def test_CON_ORCID_IL_PULSANTE_GROSSO_RESTA_ORCID(porta):
 def test_CON_ORCID_E_COL_NOME_LE_DUE_PORTE_DI_OGGI(porta):
     seen = _guarda(porta, "orcid-nome")
     texts = [b["text"] for b in _big(seen)]
-    assert texts[0] == "Entra" and texts[1].endswith("Accedi con ORCID"), seen
+    assert texts[0] == "Accedi" and texts[1].endswith("Accedi con ORCID"), seen
     assert any(b["id"] == "porta-password" for b in seen["buttons"]), seen
     #: il modulo sta sopra le porte del realm, come prima
     assert seen["order"].index("porta-name") < seen["order"].index("porta-ways"), seen
@@ -206,7 +212,7 @@ def _block(code: str) -> str:
 
 def test_LA_PAROLA_DEL_REALM_IN_ITALIANO_E_IN_INGLESE():
     assert '"porta.account": "Accedi con l\'account del nodo"' in _block("it")
-    assert '"porta.account": "Sign in with the node\'s account"' in _block("en")
+    assert '"porta.account": "Log in with the node\'s account"' in _block("en")
 
 
 def test_L_ACCEDI_NUDO_NON_C_E_PIU():

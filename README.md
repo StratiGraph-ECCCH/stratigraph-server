@@ -308,6 +308,8 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `DELETE /v1/admin/ai-feedback/people/{orcid}` | Delete every feedback of a person, on their request (operators) *(node)* | yes |
 | `POST /v1/admin/ai-feedback/export` | The feedback and the consented recordings it is about, for the phrasebook task force or ARC (operators) *(node)* | yes |
 | `GET /v1/admin/node-kind` | What kind of node this is, and what it lacks for that kind (operators) *(node)* | yes |
+| `GET /v1/admin/node-card` | Who manages this node and whose child it is, as the public card says it (operators) *(node)* | yes |
+| `PUT /v1/admin/node-card` | Write who manages this node, on the public card (operators) *(node)* | yes |
 | `GET /v1/admin/trusted-nodes` | The nodes whose people packages this node accepts (operators) *(node)* | yes |
 | `PUT /v1/admin/trusted-nodes/{name}` | Trust another node's packages (operators) *(node)* | yes |
 | `DELETE /v1/admin/trusted-nodes/{name}` | Stop trusting another node (operators) *(node)* | yes |

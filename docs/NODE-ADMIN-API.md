@@ -53,6 +53,34 @@ curl -s -H "Authorization: Bearer $VIEWER" $NODE/v1/admin/people
 The token in that last request belonged, on the night of the test, to a person
 who had just created a room and owned it: same `403`.
 
+## Who manages this node, and whose child it is
+
+(1 Jan 2027, MICRO-angolo-1.) The public card (`GET /v1/node`) carries
+`managed_by` and `parent`. `managed_by` is a line the manager writes, a person
+or an office: it is empty until somebody writes it, and the node never fills it
+from the operators of its register, because anybody reads the card. The door of
+a node shows it to whoever asks for access. `parent` is the name of the
+institutional node that twinned this one, from the accepted twinning; empty
+without a twinning or after the end of its campaign.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -X PUT $NODE/v1/admin/node-card \
+  -H 'Content-Type: application/json' -d '{"managed_by": "Ufficio scavi CNR-ISPC"}'
+```
+
+```json
+{"managed_by": {"text": "Ufficio scavi CNR-ISPC", "set_by": "0000-0002-1825-0097",
+  "set_at": "2027-01-01T15:00:00Z"}, "managed_by_max": 160,
+ "parent": "CNR-ISPC", "parents": ["CNR-ISPC"], "public": true}
+```
+
+One line: new lines and repeated spaces become one space; more than 160
+characters is a `422` and nothing is written; an empty line takes it off the
+card. Every change goes in the node's event log (`node.managed_by_set`, with
+`before` and `after`). `parents` lists every living twinning, most recent
+first; the card carries the first. In the console: Node Health, «The node's
+card», with the sentence that the card is public.
+
 ## What kind of node am I
 
 `GET /v1/admin/node-kind` says what the node was declared to be
@@ -1493,6 +1521,7 @@ they are listed here so the console's whole API is on one page.
 | `POST /v1/admin/peers/{name}/knock` | The test knock: one signed question with nothing to ask — `reached`, or `why`; and `resolution` (what resolving the address's host answered from this node) with a `hint` when the name does not resolve |
 | `GET /v1/admin/sync/last` | Per room and peer, the last delivery that went through, the last that did not and why, the last pull — in this process's memory since it started, never a register |
 | `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise), and the window at the field's hour (`window: {from, to, tz, outside}`, outside `nothing` or `graph`); the answer says when the next round falls, what it will do, and the first round inside the window |
+| `GET, PUT /v1/admin/node-card` | Who manages this node (one free line, public on `GET /v1/node` as `managed_by`) and whose child it is (`parent`, `parents`, from the accepted twinnings) |
 | `GET, PUT /v1/admin/ai-feedback` · `GET /v1/admin/ai-feedback/summary` · `GET /v1/admin/ai-feedback/entries` | The feedback on the AI tools (1 Jan 2027): the switch and the mechanisms collected, the picture per mechanism and per version, the feedback one by one — pseudonymous speakers, never an ORCID (`docs/AI-FEEDBACK.md`) |
 | `DELETE /v1/admin/ai-feedback/people/{orcid}` | Every feedback of a person, deleted on their request |
 | `POST /v1/admin/ai-feedback/export` | A zip for the phrasebook task force or ARC: the feedback with its room, and the recordings it names only where the speaker's consent is on; written in the voice archive's register of exports |

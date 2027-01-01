@@ -393,6 +393,11 @@ def test_the_openapi_schema_is_served():
                       ("DELETE", "/v1/ai-feedback/{feedback_id}"),
                       ("DELETE", "/v1/me/ai-feedback"),
                       ("DELETE", "/v1/admin/ai-feedback/people/{orcid}"),
+                      #
+                      # Who manages this node (1 Jan 2027, MICRO-angolo-1,
+                      # `app/node_card.py`): one line on the public card, set
+                      # by an operator. Not a study, not a person's record.
+                      ("PUT", "/v1/admin/node-card"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

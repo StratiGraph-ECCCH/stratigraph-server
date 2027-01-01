@@ -36,9 +36,9 @@ The signed-out page (`showSignIn()` in `console.js`) draws its ways in from
 | `/v1/auth-config` | the big button | below it |
 |---|---|---|
 | ORCID ready, no sign-in by name | «Accedi con ORCID» | «Sul campo, senza rete: accedi con la password del nodo» (`porta-local`), if `field_password` |
-| ORCID ready, sign-in by name (`field_sign_in`) | «Entra» under the name form, then «Accedi con ORCID» | the same `porta-local` line |
+| ORCID ready, sign-in by name (`field_sign_in`) | «Accedi» under the name form, then «Accedi con ORCID» | the same `porta-local` line |
 | no ORCID (`orcid_idp` empty or `orcid_idp_ready: false`), no sign-in by name | «Accedi con l'account del nodo» — the realm is the only way | — |
-| no ORCID, sign-in by name | «Entra» under the name form, alone | «Accedi con l'account del nodo» as a small line at the bottom (`porta-foot`, `porta-account`), beside «Incolla invece un token» |
+| no ORCID, sign-in by name | «Accedi» under the name form, alone | «Accedi con l'account del nodo» as a small line at the bottom (`porta-foot`, `porta-account`), beside «Incolla invece un token» |
 
 The realm way is never called «Accedi» on its own: it is the node's account
 (the one the managers use), and it says so. It used to fall back to a bare
@@ -46,7 +46,19 @@ The realm way is never called «Accedi» on its own: it is the node's account
 one people reach by scanning a QR — the page showed two identical buttons with
 two synonyms (E.D., 1 Jan 2027). «Sul campo, senza rete…» appears only with
 ORCID because without it the big button already opens the same realm page.
+The name form's button said «Entra» until the afternoon of 1 Jan 2027: it now
+says «Accedi» («Log in»), because «Accedi» is for the node and «Entra» for a
+room (E.D., 25 Dec 2026; MICRO-angolo-1). The two ways stay different: the
+short «Accedi» is the form's, the realm way keeps its long name. In English the
+door says «Log in» throughout.
 Tested in a real browser by `tests/test_due_pulsanti_uguali_sulla_porta.py`.
+
+### The node's card, in Node Health (1 Jan 2027)
+
+Under «What kind of node», the card says whose child the node is (from the
+accepted twinning) and has one line, «Who manages this node», that the manager
+writes — a person or an office — with the sentence that the card is public and
+anybody reads it. Empty until written. `GET, PUT /v1/admin/node-card`.
 
 ## The shape
 

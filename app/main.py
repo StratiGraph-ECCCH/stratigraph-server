@@ -73,6 +73,7 @@ from . import my_files as my_files_module
 from . import proposals as proposals_module
 from . import switchboard as switchboard_module
 from . import node_kind as node_kind_module
+from . import node_card as node_card_module
 from . import peers as peers_module
 from . import reconcile as reconcile_module
 from . import delivery as delivery_module
@@ -1158,6 +1159,17 @@ class NodeOffers(BaseModel):
     #: raccoglie, per quali meccanismi, dove si mandano. Un client mostra i
     #: pollici solo dove il nodo li raccoglie; `mechanisms` vuoto se spento
     ai_feedback: Dict[str, Any] = Field(default_factory=dict)
+    #: DI CHI È FIGLIO (1 gen 2027, MICRO-angolo-1, `app/node_card.py`): il
+    #: nome che si dà il nodo istituzionale che ha gemellato questo nodo, letto
+    #: dal gemellaggio accettato. Vuoto se il gemellaggio manca o se la sua
+    #: campagna è finita. Solo il nome: nessuna chiave, nessun indirizzo. La
+    #: porta di EMStudio scrive «nodo da campo · figlio di …»
+    parent: str = ""
+    #: CHI GESTISCE QUESTO NODO (1 gen 2027, MICRO-angolo-1): una riga libera
+    #: scritta dal gestore nella console (una persona o un ufficio), vuota di
+    #: fabbrica e mai riempita da sola con gli operatori del registro. Le frasi
+    #: «chiedi a chi gestisce il nodo» la leggono qui
+    managed_by: str = ""
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1228,7 +1240,26 @@ def node_offers() -> NodeOffers:
         trial=trial_module.card(),
         sign_in=field_entry_module.declaration(),
         ai_feedback=_ai_feedback_card(),
+        parent=_card_parent(),
+        managed_by=_card_managed_by(),
     )
+
+
+def _card_parent() -> str:
+    """Il genitore sulla carta; una lettura caduta lo lascia vuoto."""
+    try:
+        return node_card_module.parent()
+    except Exception as exc:   # noqa: BLE001
+        _avvio.warning("node card: the twinning does not read: %s", exc)
+        return ""
+
+
+def _card_managed_by() -> str:
+    try:
+        return node_card_module.managed_by()
+    except Exception as exc:   # noqa: BLE001
+        _avvio.warning("node card: who manages the node does not read: %s", exc)
+        return ""
 
 
 def _ai_feedback_card() -> Dict[str, Any]:
@@ -10531,6 +10562,44 @@ def node_class_probe(request: Request) -> Dict[str, Any]:
     from . import node_class
     started = node_class.start_probe()
     return {"started": started, "running": dict(node_class.RUNNING) or None}
+
+
+class NodeCardIn(BaseModel):
+    #: una persona o un ufficio, una riga; vuota la toglie dalla carta
+    managed_by: str = ""
+
+
+def _node_card_admin() -> Dict[str, Any]:
+    return {"managed_by": node_card_module.managed_by_entry(),
+            "managed_by_max": node_card_module.MANAGED_BY_MAX,
+            "parent": node_card_module.parent(), "parents": node_card_module.parents(),
+            "public": True}
+
+
+@v1.get("/admin/node-card", summary="Who manages this node and whose child it is, as the public card says it (operators)",
+        tags=["node"])
+def node_card_admin(request: Request) -> Dict[str, Any]:
+    """`managed_by` (`text`, `set_by`, `set_at`), `parent` and `parents` (from
+    the accepted twinnings whose campaign has not ended). `public: true`: both
+    go on `GET /v1/node`, which anybody reads."""
+    _require_operator(request)
+    return _node_card_admin()
+
+
+@v1.put("/admin/node-card", summary="Write who manages this node, on the public card (operators)",
+        tags=["node"])
+def put_node_card_admin(request: Request, body: NodeCardIn = Body(...)) -> Dict[str, Any]:
+    """One free line, written by the manager: a person or an office. Empty
+    removes it. Never filled from the operators of the register. Recorded in
+    the node's event log (`node.managed_by_set`)."""
+    caller = _require_operator(request)
+    try:
+        done = node_card_module.set_managed_by(body.managed_by, by=caller)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    people_module.log_event("node.managed_by_set", by=caller, before=done["before"],
+                            after=done["text"])
+    return _node_card_admin()
 
 
 @v1.get("/admin/node-kind", summary="What kind of node this is, and what it lacks for that kind (operators)",

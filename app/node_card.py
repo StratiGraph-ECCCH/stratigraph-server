@@ -1,0 +1,145 @@
+"""LA CARTA DEL NODO DICE DI CHI È FIGLIO E CHI LO GESTISCE
+(1 gen 2027, MICRO-angolo-1, dallo studio «chi sono e dove lavoro»).
+
+La porta di EMStudio scrive «nodo da campo · figlio di CNR-ISPC» e, a chi manca
+dall'elenco, «chiedi a chi gestisce il nodo». Tutte e due le cose le legge
+dalla carta pubblica (`GET /v1/node`): questo modulo le tiene.
+
+## Il genitore
+
+Letto dal gemellaggio accettato (`twinning.accepted`, lato campo): il nome che
+l'istituzionale dà a sé stesso, quello con cui firma il biglietto (`issuer`, il
+`from` della busta). Se quel nome manca, il nome con cui il campo lo tiene
+nella lista di fiducia. Vuoto se il gemellaggio manca o se la sua campagna è
+finita: finita la campagna il campo non manda e non prende più niente da lui
+(`twinning.ended`), e dirsi figlio di chi non ascolta più confonderebbe.
+Solo il nome: nessuna chiave, nessuna impronta, nessun indirizzo.
+
+Due istituzionali per un campo si accettano (`twinning`, «due istituzionali per
+un campo»): la carta dice il gemellaggio accettato più di recente fra quelli
+vivi, e `parents` li dice tutti, dal più recente.
+
+## Chi gestisce
+
+Una riga libera scritta dal gestore nella console: una persona o un ufficio.
+Vuota di fabbrica, e MAI riempita da sola con gli operatori del registro: la
+carta la legge chiunque, e un nome finisce lì solo perché chi gestisce il nodo
+ce l'ha scritto sapendolo. Sta nel registro del nodo (`node-card.json`, accanto
+a `twinning.json`); ogni cambio va nel registro degli eventi.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import pathlib
+import re
+import threading
+from typing import Any, Dict, List, Optional
+
+from . import transfer, twinning
+
+#: quanto è lunga la riga, al massimo: una persona o un ufficio, non una lettera
+MANAGED_BY_MAX = 160
+
+_lock = threading.Lock()
+_MEMORY: Dict[str, Any] = {}
+
+
+def _path() -> Optional[pathlib.Path]:
+    root = transfer._root()
+    return (root / "node-card.json") if root is not None else None
+
+
+def _read() -> Dict[str, Any]:
+    path = _path()
+    if path is None:
+        return json.loads(json.dumps(_MEMORY))
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(data: Dict[str, Any]) -> None:
+    path = _path()
+    if path is None:
+        _MEMORY.clear()
+        _MEMORY.update(json.loads(json.dumps(data)))
+        return
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True),
+                   encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+# ── il genitore ──────────────────────────────────────────────────────────────
+
+def parents(*, today: Optional[datetime.date] = None) -> List[str]:
+    """I nomi degli istituzionali che hanno gemellato questo nodo e la cui
+    campagna non è finita, dal gemellaggio accettato più di recente."""
+    alive = []
+    for name, entry in twinning.accepted().items():
+        if twinning.ended(entry.get("campaign_ends"), today=today):
+            continue
+        said = str(entry.get("issuer") or "").strip() or str(name or "").strip()
+        if said:
+            alive.append((str(entry.get("used_at") or ""), said))
+    alive.sort(reverse=True)
+    seen: List[str] = []
+    for _, said in alive:
+        if said not in seen:
+            seen.append(said)
+    return seen
+
+
+def parent(*, today: Optional[datetime.date] = None) -> str:
+    """Il nome del nodo genitore, o ''."""
+    got = parents(today=today)
+    return got[0] if got else ""
+
+
+# ── chi gestisce ─────────────────────────────────────────────────────────────
+
+def managed_by_entry() -> Dict[str, Any]:
+    """`{text, set_by, set_at}`; `text` vuoto di fabbrica."""
+    raw = _read().get("managed_by") or {}
+    return {"text": str(raw.get("text") or ""), "set_by": raw.get("set_by"),
+            "set_at": str(raw.get("set_at") or "")}
+
+
+def managed_by() -> str:
+    return managed_by_entry()["text"]
+
+
+def clean(text: Any) -> str:
+    """Una riga: gli a capo e gli spazi ripetuti diventano uno spazio.
+    ValueError oltre `MANAGED_BY_MAX` caratteri."""
+    line = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(line) > MANAGED_BY_MAX:
+        raise ValueError(f"who manages this node is one line of at most {MANAGED_BY_MAX} "
+                         f"characters (this one has {len(line)}): a person or an office. "
+                         "Nothing was written")
+    return line
+
+
+def set_managed_by(text: Any, *, by: Optional[str]) -> Dict[str, Any]:
+    """Scrive la riga (vuota la toglie). Restituisce `managed_by_entry()` e,
+    in `before`, quello che c'era."""
+    line = clean(text)
+    with _lock:
+        raw = _read()
+        before = str((raw.get("managed_by") or {}).get("text") or "")
+        raw["managed_by"] = {"text": line, "set_by": by,
+                             "set_at": datetime.datetime.now(datetime.timezone.utc)
+                             .isoformat(timespec="seconds").replace("+00:00", "Z")}
+        _write(raw)
+    return {**managed_by_entry(), "before": before}
