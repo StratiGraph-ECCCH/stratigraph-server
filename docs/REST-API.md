@@ -1667,6 +1667,104 @@ to touch. Keycloak's token exchange (RFC 8693) was the other road, and it wants
 a confidential client configured on every node, field nodes included. The
 reasoning is written in `app/handoff_tickets.py`.
 
+## Opening the room's connection without a token in the address
+
+1 January 2027, asked by the EMStudio chat. A browser cannot send headers when
+it opens a WebSocket, so a page used to put its token in the address:
+`/v1/rooms/{room_id}/ws?token=…`. An address is written down. Measured on the
+dev stack with a fake token: the node wrote it whole in its own log, on
+uvicorn's line `"WebSocket /v1/rooms/…/ws?token=…" [accepted]`, and Chrome
+printed it whole in the console when the connection could not be opened. The
+node no longer writes it (see the end of this section), but a proxy or a
+browser console is not ours to clean. So the page now asks for a **ticket**
+with the token in a header, and puts only the ticket in the address.
+
+**Is it there?** The node says so in two places, and a page that sees neither
+keeps using `?token=`, which stays open:
+
+    GET /v1/health   → "capabilities": {…, "ws_ticket": true, …}
+    host_info        → {…, "ws_ticket": true, …}
+
+**The whole round**, in order:
+
+    1.  POST /v1/rooms/{room_id}/ws-ticket
+        Authorization: Bearer <access token>
+        (no body)
+
+        → 200 {"ticket": "<43 url-safe characters>", "expires_in": 30}
+        → 401  no token, or a token the node refuses (the usual sentence)
+        → 403  a node session token (from «Open with…») born for another room
+
+    2.  GET wss://<node>/v1/rooms/{room_id}/ws?ticket=<ticket>[&since=<iso>]
+        (the WebSocket; `since` as before)
+
+        → the join as always: host_info, snapshot, presence, …
+        → close 4401 "token refused: this ticket is expired, already used
+                      or for another room"
+        → and every other close the door already had (4403 not a member,
+          4403 creating needs the editor profile, 4410 in the trash), decided
+          as before, because the ticket says WHO and the door still says
+          WHETHER
+
+What the ticket is, exactly:
+
+- **Good once.** The door spends it before anything else. A second socket with
+  the same ticket is closed with 4401, even while the first is still open.
+  Two opens at the same instant: one enters.
+- **Thirty seconds.** Between the POST and the open there is one line of the
+  page's code, not a human click; thirty seconds cover a slow field network
+  and one retry, and stay shorter than the «Open with…» ticket (sixty), which
+  opens more. Ask for it right before opening, and ask again for every
+  reconnection: a ticket is not kept.
+- **This room only.** Spent on another room it closes with the same 4401 and
+  the same sentence. Expired, already used, another room, never existed: one
+  sentence for the four, so nobody guessing learns which tickets existed. The
+  remedy is the same in every case: ask for a new one.
+- **It does not lengthen the token.** The ticket carries the claims the node
+  verified at step 1, **including the original token's `exp`**. If the token
+  expires in the seconds between the POST and the open, the ticket is refused
+  as the token would be. If it expires later, the session follows the rule it
+  has always had: the next write is `denied` («your token has expired…») and
+  the socket closes with 4401. Renew the token, ask for a new ticket, enter
+  again.
+- **A ticket present and refused never falls back** to a `?token=` or an
+  `Authorization` sent alongside it: the 4401 is final for that attempt.
+- **Its own register.** This ticket cannot be redeemed at `/v1/handoff/redeem`
+  (410), and an «Open with…» ticket does not open the socket (4401). The node
+  keeps the digest, never the ticket; a restart forgets them all.
+- **Nobody is let in by the POST.** It is given to anyone holding a valid
+  token, because entering a room that does not exist yet is creating it, and
+  that question, with the role, belongs to the door. Asking it twice would be
+  two copies of one rule.
+
+A page written for both kinds of node:
+
+    if (health.capabilities?.ws_ticket) {
+      const r = await fetch(`${base}/v1/rooms/${room}/ws-ticket`,
+                            {method: "POST", headers: {Authorization: `Bearer ${token}`}});
+      const {ticket} = await r.json();
+      ws = new WebSocket(`${wsBase}/v1/rooms/${room}/ws?ticket=${encodeURIComponent(ticket)}`);
+    } else {
+      ws = new WebSocket(`${wsBase}/v1/rooms/${room}/ws?token=${encodeURIComponent(token)}`);
+    }
+
+A native client (EM-tools, a script) that sends `Authorization: Bearer` on the
+WebSocket handshake needs none of this: the header never reaches an address.
+
+**The old door stays open** while old pages are in use: `?token=` and
+`Authorization` are accepted as before. When to close `?token=` is a decision
+of E.D.'s, not of this change.
+
+**Nothing secret in the node's log**, for the old address too. `token=`,
+`ticket=` and `access_token=` in any address the node logs (the WebSocket line
+on `uvicorn.error`, the request line on `uvicorn.access`) are written as
+`token=<hidden>`: the parameter stays, so the line still says how somebody
+came in, and the value goes. Measured on a real uvicorn started as the
+Dockerfile starts it (`tests/test_il_biglietto_del_collegamento.py`). The dev
+stack's Caddy writes no access log (its Caddyfile has no `log` directive), so
+there was nothing to blank there; a deployment that turns Caddy's access log
+on must filter `request>uri` itself.
+
 ## The files you may read, and the search by their descriptors
 
 MICRO-DTC2, 25 December 2026. A person sees **everything on this node they may

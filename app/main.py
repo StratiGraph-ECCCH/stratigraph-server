@@ -163,6 +163,10 @@ from . import __version__
 _avvio = logging.getLogger("stratigraph.avvio")
 
 from . import problems as problems_module  # noqa: E402 — MICRO-DTC8, point 4
+# NESSUN GETTONE NEGLI INDIRIZZI DEI LOG (1 gennaio 2027): subito, all'import,
+# e di nuovo nell'avvio (`configure_stdout`). uvicorn ha già configurato i suoi
+# logger quando carica l'applicazione, quindi il filtro resta dove lo mettiamo.
+problems_module.hide_url_secrets()
 problems_module.REGISTER.version = __version__
 
 
@@ -1316,6 +1320,10 @@ def health() -> Health:
             # …e i gruppi di layout (`groups`, 29 dic 2026: gruppo per gruppo,
             # sciogliere va detto), detto in `host_info.layout_groups`
             "room_layout_groups": True,
+            # IL BIGLIETTO DEL COLLEGAMENTO (1 gen 2027): `POST
+            # /v1/rooms/{id}/ws-ticket`, poi `…/ws?ticket=`. Una pagina che non
+            # vede questa parola usa `?token=`, che resta aperto.
+            "ws_ticket": True,
             # CHI TIENE UN `.blend` (31 ott 2026, MICRO-BLEND-OFFICINA-2): il
             # verbo `hold` e il frame `holds`; detto anche in `host_info.holds`
             "room_holds": True,
@@ -14008,6 +14016,49 @@ async def room_handoff_ticket(room_id: str, request: Request) -> TicketOut:
     principal = authenticator.require_token(request)
     ticket = TICKETS.mint(room_id, who, str(principal.get("name") or ""))
     return TicketOut(ticket=ticket, expires_in=TICKET_TTL_SECONDS)
+
+
+class WsTicketOut(BaseModel):
+    ticket: str
+    expires_in: int
+
+
+@v1.post("/rooms/{room_id}/ws-ticket", summary="A one-use, thirty-second ticket to open this room's WebSocket without a token in the address", response_model=WsTicketOut, tags=["rooms"])
+async def room_ws_ticket(room_id: str, request: Request) -> WsTicketOut:
+    """Il biglietto del collegamento (1 gennaio 2027): `{ticket, expires_in}`.
+
+    Un browser non può mandare intestazioni quando apre un WebSocket, e il
+    gettone nell'indirizzo (`?token=`) finisce scritto: nel log del nodo, in
+    quello di un proxy, nella console del browser quando il collegamento non
+    si apre. Qui il gettone viaggia in `Authorization`, e la pagina apre poi
+    `…/rooms/{room_id}/ws?ticket=…`. La porta lo consuma una volta sola,
+    entro trenta secondi, per questa stanza, e ne ricava le pretese di chi
+    l'ha chiesto, **con la scadenza del gettone originale**: un biglietto non
+    allunga la vita di un gettone.
+
+    **Non decide chi entra.** Lo emette a chiunque presenti un gettone valido:
+    il ruolo nella stanza, e la politica di creazione per una stanza che non
+    c'è ancora, li chiede la porta del socket come ha sempre fatto, con le
+    stesse chiusure (4403, 4410). Chiederli anche qui sarebbe una seconda
+    copia della stessa regola, che un giorno direbbe una cosa diversa. Solo
+    un token di sessione nato per un'altra stanza (`em_room`) è rifiutato
+    subito, perché alla porta lo sarebbe comunque.
+
+    Il registro è a parte (`handoff_tickets.WS_TICKETS`): questo biglietto non
+    si riscatta su `/v1/handoff/redeem`, e quello d'ingresso non apre il
+    socket. Del segreto il nodo tiene solo l'impronta.
+    """
+    from . import handoff_tickets as biglietti
+
+    principal = authenticator.require_token(request)
+    suo = principal.get("em_room")
+    if suo and suo != room_id:
+        raise HTTPException(status_code=403,
+                            detail="this session token belongs to another room")
+    ticket = biglietti.WS_TICKETS.mint(
+        room_id, principal.get("orcid"), str(principal.get("name") or ""),
+        claims=principal)
+    return WsTicketOut(ticket=ticket, expires_in=biglietti.WS_TICKET_TTL_SECONDS)
 
 
 @v1_public.post("/handoff/redeem", summary="Spend an «Open in…» ticket: a token for that room", tags=["rooms"])

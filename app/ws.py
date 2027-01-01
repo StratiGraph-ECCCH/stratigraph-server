@@ -474,15 +474,66 @@ async def _deny(websocket: WebSocket, member, verb: str, reason: str) -> None:
     }, source="em-server"))
 
 
-async def _authenticate(websocket: WebSocket, token: Optional[str]) -> Optional[Dict[str, Any]]:
+#: LA FRASE DI UN BIGLIETTO CHE NON VALE (1 gennaio 2027). Una sola per i tre
+#: casi, già usato, scaduto, o di un'altra stanza, e comincia come quella di un
+#: gettone rifiutato, perché il rimedio è lo stesso: chiederne uno nuovo.
+#: Distinguerli a voce alta direbbe a chi tira a indovinare quali biglietti
+#: sono esistiti; la stessa ragione del 410 unico di `handoff_tickets`.
+TICKET_REFUSED = ("token refused: this ticket is expired, already used "
+                  "or for another room")
+
+
+def _spend_ws_ticket(ticket: str, room_id: str) -> Optional[Dict[str, Any]]:
+    """Il biglietto del collegamento, speso alla porta: le pretese della persona
+    che l'ha chiesto, o None se non vale.
+
+    Le pretese sono quelle che il nodo ha verificato quando l'ha emesso,
+    **`exp` del gettone originale compreso**: un biglietto non allunga la vita
+    di un gettone. Se quel gettone è scaduto nei secondi fra l'emissione e
+    l'apertura, il biglietto non vale, esattamente come non varrebbe il
+    gettone presentato qui; e se scade dopo, `member.token_exp` porta lo
+    stesso numero e la regola del 4401 (`_lapsed`) lo applica come sempre.
+    """
+    from . import handoff_tickets as biglietti
+
+    try:
+        spent = biglietti.WS_TICKETS.redeem(ticket, room_id)
+    except biglietti.TicketRefused:
+        return None
+    claims = dict(spent.claims or {})
+    exp = claims.get("exp")
+    if isinstance(exp, (int, float)) and exp <= time.time():
+        return None
+    return claims
+
+
+async def _authenticate(websocket: WebSocket, token: Optional[str],
+                        ticket: Optional[str] = None,
+                        room_id: str = "") -> Optional[Dict[str, Any]]:
     """Verify the handshake, or close the socket with a reason.
 
-    The token may arrive in `Authorization` (a native client can set headers) or
-    as `?token=` (a browser cannot). Both are accepted deliberately: refusing the
-    query parameter would mean no browser could ever connect, and inventing a
-    second auth mechanism for browsers would be worse than a URL a TLS
-    connection already protects.
+    Three ways in, in this order:
+
+    · `?ticket=` (1 gennaio 2027), the one-use ticket from
+      `POST /v1/rooms/{id}/ws-ticket`. The page asks for it with the token in
+      `Authorization`, where a token belongs, and the address carries only a
+      secret that is spent here, once, within thirty seconds, for this room.
+      A ticket that is present and refused closes the door: it never falls
+      back to a token sent alongside it.
+    · `Authorization: Bearer`, which a native client can set.
+    · `?token=`, which a browser without tickets still uses. It stays open
+      while old pages are in the field, and when to close it is E.D.'s
+      decision. What changed is the reason this comment used to give for it
+      («a URL a TLS connection already protects»): the address is WRITTEN, in
+      the node's own log (uvicorn's `WebSocket … [accepted]` line, measured on
+      1 January 2027, now blanked by `problems.hide_url_secrets`), in a
+      proxy's log and in the browser's console when the connection fails.
     """
+    if ticket:
+        claims = _spend_ws_ticket(ticket, room_id)
+        if claims is None:
+            await websocket.close(code=4401, reason=TICKET_REFUSED)
+        return claims
     if not authenticator.settings.enforcing:
         # dev / no-auth: the same door the HTTP routes leave open on a laptop,
         # and `/v1/health` says so out loud rather than letting anyone assume.
@@ -504,10 +555,11 @@ async def _authenticate(websocket: WebSocket, token: Optional[str]) -> Optional[
 @ws_router.websocket("/rooms/{room_id}/ws")
 async def room_socket(websocket: WebSocket, room_id: str,
                       token: Optional[str] = Query(default=None),
+                      ticket: Optional[str] = Query(default=None),
                       since: Optional[str] = Query(default=None)) -> None:
     """Join a room, receive its snapshot, then live on the op stream."""
     await websocket.accept()
-    claims = await _authenticate(websocket, token)
+    claims = await _authenticate(websocket, token, ticket, room_id)
     if claims is None:
         return
     author = _identity(claims)
@@ -640,6 +692,10 @@ async def room_socket(websocket: WebSocket, room_id: str,
                             # …e i gruppi di layout (`groups` nel frame
                             # `layout`, 29 dic 2026), gruppo per gruppo
                             "layout_groups": True,
+                            # IL BIGLIETTO DEL COLLEGAMENTO (1 gen 2027): questa
+                            # porta accetta `?ticket=` da `POST …/ws-ticket`,
+                            # e `?token=` resta aperto accanto
+                            "ws_ticket": True,
                             "layout_limits": _layout_limits(),
                             # CHI TIENE UN `.blend` (31 ott 2026): questa
                             # stanza conosce il verbo `hold`, e quanto dura

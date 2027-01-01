@@ -103,7 +103,10 @@ needs a bearer token. The live, clickable list is `GET /docs` (at
 the room's two doors — the socket and REST — is
 [`docs/REST-API.md`](docs/REST-API.md). The WebSocket of a room,
 `/v1/rooms/{room_id}/ws`, is not in the table because OpenAPI does not describe
-sockets.
+sockets. A browser opens it with `?ticket=` from `POST /v1/rooms/{room_id}/ws-ticket`
+(1 January 2027), so the token stays in a header; `?token=` still works for pages
+that do not know tickets, and the node blanks `token=` and `ticket=` in its own log
+lines. The whole round is in [`docs/REST-API.md`](docs/REST-API.md).
 
 `tests/test_la_documentazione_dice_il_vero.py` fails if this table and OpenAPI
 disagree, in either direction. (Until 17 October 2026 the table listed the P0
@@ -177,6 +180,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `PUT /v1/me/voice-consent` | Give or withdraw your consent to keep your voice recordings *(voice)* | yes |
 | `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
 | `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
+| `POST /v1/rooms/{room_id}/ws-ticket` | A one-use, thirty-second ticket to open this room's WebSocket without a token in the address *(rooms)* | yes |
 | `POST /v1/rooms/{room_id}/objects` | Deposit an object and the record that says where it comes from *(assets)* | yes |
 | `POST /v1/rooms/{room_id}/objects/{sha}/stamp` | Dissolve an already-emitted stamp into the node's index, byte for byte *(assets)* | yes |
 | `GET /v1/rooms/{room_id}/objects/{sha}/stamp` | The stamp of a file, byte for byte (several: the list) *(assets)* | yes |

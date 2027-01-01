@@ -1032,6 +1032,74 @@ def configure_stdout() -> None:
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         for handler in logging.getLogger(name).handlers:
             handler.setFormatter(formatter)
+    # …and no token in an address, whatever the line (1 gennaio 2027)
+    hide_url_secrets()
+
+
+# ── no secret in an address (1 January 2027) ─────────────────────────────────
+#
+# MEASURED on the dev stack, with a fake token: uvicorn writes every WebSocket
+# handshake on `uvicorn.error` — not on `uvicorn.access` — as
+# `"WebSocket /v1/rooms/…/ws?token=<the whole token>" [accepted]`, before the
+# node has even looked at it. A browser cannot send headers on a WebSocket, so
+# `?token=` is how old pages still enter, and a real token ended up in a file
+# nobody treats as secret. The ticket (`POST /v1/rooms/{id}/ws-ticket`) is
+# spent at once, but it is blanked too: a line that shows it is a line that
+# shows how tickets travel.
+#
+# A FILTER ON THE LOGGERS where the record is born, rewriting the arguments one
+# by one, not the formatted line: `uvicorn.access`'s own formatter reads its
+# arguments positionally, and flattening them would break it on a node that
+# keeps uvicorn's formatter. Installed on the handlers too, so a record that
+# propagates from elsewhere (a module that logs a URL) is caught on its way out.
+
+_URL_SECRET = re.compile(r"(?i)([?&](?:token|ticket|access_token)=)[^&\s\"'#]*")
+URL_SECRET_MARK = "<hidden>"
+
+
+def hide_in_url(text: str) -> str:
+    """`?token=abc&since=x` → `?token=<hidden>&since=x`: the parameter stays,
+    so the line still says HOW somebody came in, and the value goes."""
+    return _URL_SECRET.sub(lambda m: m.group(1) + URL_SECRET_MARK, text)
+
+
+class UrlSecretFilter(logging.Filter):
+    """Blank `token=`, `ticket=` and `access_token=` in a record's message and
+    arguments. Never drops a record: a hidden value, never a hidden line."""
+
+    def filter(self, record: logging.LogRecord) -> bool:  # noqa: A003
+        try:
+            if isinstance(record.msg, str):
+                record.msg = hide_in_url(record.msg)
+            args = record.args
+            if isinstance(args, tuple):
+                record.args = tuple(hide_in_url(a) if isinstance(a, str) else a
+                                    for a in args)
+            elif isinstance(args, dict):
+                record.args = {k: hide_in_url(v) if isinstance(v, str) else v
+                               for k, v in args.items()}
+        except Exception:                  # noqa: BLE001 — a log line must still go out
+            pass
+        return True
+
+
+URL_SECRET_FILTER = UrlSecretFilter()
+
+#: the loggers where a URL is born: uvicorn's three, and the node's root
+URL_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+def hide_url_secrets() -> None:
+    """Install the filter, once, on uvicorn's loggers and on every handler
+    they and the root have now. Idempotent."""
+    names = URL_LOGGERS + ("",)
+    for name in names:
+        logger = logging.getLogger(name)
+        if URL_SECRET_FILTER not in logger.filters:
+            logger.addFilter(URL_SECRET_FILTER)
+        for handler in logger.handlers:
+            if URL_SECRET_FILTER not in handler.filters:
+                handler.addFilter(URL_SECRET_FILTER)
 
 
 # ── the one file ─────────────────────────────────────────────────────────────

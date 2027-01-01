@@ -28,6 +28,30 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **Il biglietto monouso per aprire il collegamento alla stanza, e nessun gettone nei log**
+  (1 gen 2027, MICRO, richiesta della chat «EMStudio · sviluppo», punto 1 della nota del 30
+  dicembre). Misurato sulla pila di sviluppo con un gettone finto: il nodo scriveva
+  l'indirizzo del WebSocket intero, `?token=` compreso, sulla riga di uvicorn
+  `"WebSocket … [accepted]"` (logger `uvicorn.error`, non `uvicorn.access`), e Chrome lo
+  stampa intero nella console quando il collegamento non si apre; Caddy non scrive log
+  d'accesso (il Caddyfile di sviluppo non ha la direttiva `log`). **Subito, per tutti**: il
+  nodo scrive `token=<hidden>`, `ticket=<hidden>`, `access_token=<hidden>` in ogni indirizzo
+  dei suoi log (`problems.hide_url_secrets`, un filtro sui logger di uvicorn che riscrive gli
+  argomenti uno per uno, così il formatter d'accesso di uvicorn resta intero), misurato su
+  un uvicorn vero lanciato come nel Dockerfile. **Il biglietto**: `POST
+  /v1/rooms/{id}/ws-ticket` col gettone in `Authorization` → `{ticket, expires_in: 30}`; la
+  pagina apre `…/ws?ticket=…`. La porta lo consuma una volta, per quella stanza, entro trenta
+  secondi, e ne ricava le pretese verificate all'emissione **con l'`exp` del gettone
+  originale**: se il gettone scade prima dell'apertura il biglietto non vale, se scade dopo
+  la regola del 4401 resta com'è. Già usato, scaduto, di un'altra stanza o mai esistito
+  chiudono con lo stesso 4401 e la stessa frase; un biglietto rifiutato non ripiega su un
+  `?token=` accanto. Stessa forma di `handoff_tickets.Tickets` (impronta, un riscatto sotto
+  il lucchetto), **registro a parte** (`WS_TICKETS`): non si riscatta su `/v1/handoff/redeem`
+  e quello d'ingresso non apre il socket. La rotta non decide chi entra: ruolo e politica di
+  creazione restano alla porta. `ws_ticket` in `GET /v1/health` e in `host_info`; `?token=` e
+  `Authorization` restano accettati, e quando chiudere il primo lo decide E.D. Forma intera
+  del giro in REST-API. 22 prove nuove (`tests/test_il_biglietto_del_collegamento.py`).
+
 - **I gruppi di layout arrivano a tutti quelli che stanno nella stanza** (29 dic 2026, MICRO,
   richiesta della chat «EMStudio · sviluppo» approvata da E.D. alle 13:25). Il frame `layout`
   porta una voce facoltativa `groups`, nella forma della specifica (s3Dgraphy SPEC-1.2-ED §2.6):

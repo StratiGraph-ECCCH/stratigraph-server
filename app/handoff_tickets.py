@@ -53,6 +53,12 @@ from typing import Any, Dict, Optional
 TICKET_TTL_SECONDS = 60
 #: la sessione che se ne ottiene dura dieci minuti e non si rinnova
 SESSION_TTL_SECONDS = 600
+#: IL BIGLIETTO DEL COLLEGAMENTO (1 gennaio 2027) vive trenta secondi: fra la
+#: `POST …/ws-ticket` e l'apertura del socket passa una riga di codice della
+#: pagina, non un clic umano. Trenta secondi bastano anche a una rete di campo
+#: lenta e a un ritentativo dopo un primo errore, e restano meno di un minuto,
+#: cioè meno di quanto vale il biglietto d'ingresso, che apre di più.
+WS_TICKET_TTL_SECONDS = 30
 
 
 class TicketRefused(Exception):
@@ -83,6 +89,11 @@ class _Ticket:
     name: str
     expires_at: float
     used: bool = False
+    #: LE PRETESE INTERE della persona, per il biglietto del collegamento: la
+    #: porta del socket le legge come se le avesse verificate lei, `exp`
+    #: compreso (la regola del 4401 non cambia). None per il biglietto
+    #: d'ingresso, che porta solo orcid e nome.
+    claims: Optional[Dict[str, Any]] = None
 
 
 @dataclass
@@ -103,10 +114,12 @@ class Tickets:
         self._by_digest: Dict[str, _Ticket] = {}
         self._lock = threading.Lock()
 
-    def mint(self, room_id: str, orcid: Optional[str], name: str = "") -> str:
+    def mint(self, room_id: str, orcid: Optional[str], name: str = "",
+             claims: Optional[Dict[str, Any]] = None) -> str:
         secret = secrets.token_urlsafe(32)
         ticket = _Ticket(digest=_digest(secret), room_id=room_id, orcid=orcid,
-                         name=name, expires_at=time.time() + self.ttl)
+                         name=name, expires_at=time.time() + self.ttl,
+                         claims=dict(claims) if claims is not None else None)
         with self._lock:
             self._scadenze()
             self._by_digest[ticket.digest] = ticket
@@ -180,3 +193,11 @@ class Sessions:
 #: uno per processo, come gli altri registri in memoria di questo nodo
 TICKETS = Tickets()
 SESSIONS = Sessions()
+#: IL BIGLIETTO DEL COLLEGAMENTO (1 gennaio 2027): la stessa forma, un
+#: REGISTRO A PARTE. Il biglietto d'ingresso apre una sessione; questo apre
+#: un collegamento e basta. Tenuti insieme, un biglietto del collegamento
+#: riscattato su `/v1/handoff/redeem` diventerebbe un token di dieci minuti,
+#: e uno d'ingresso aprirebbe un socket senza passare dal riscatto. Due
+#: registri, e nessuno dei due conosce i biglietti dell'altro. Vedi
+#: `app/ws.py`, `_authenticate`, e `POST /v1/rooms/{id}/ws-ticket`.
+WS_TICKETS = Tickets(ttl_seconds=WS_TICKET_TTL_SECONDS)
