@@ -11830,17 +11830,43 @@ class FieldSignInIn(BaseModel):
     new_password: str = ""
 
 
-def _not_right() -> HTTPException:
-    return HTTPException(status_code=401, detail=field_entry_module.NOT_RIGHT)
+def _field_answer(status: int, reason: str, who: str = "", *, headers=None,
+                  **extra: Any) -> JSONResponse:
+    """One outcome of the sign-in by name (E.D., 1 Jan 2027): the reason for
+    machines, the sentence in Italian and English, `detail` where the clients
+    of before read it (`app/field_entry.py`, point 2)."""
+    words = {k: extra.pop(k) for k in ("managed_by", "card_code", "seconds", "tries_left",
+                                        "common") if k in extra}
+    body = field_entry_module.phrase(reason, who, **words)
+    if "card_code" in words:
+        body["card_code"] = bool(words["card_code"])
+    body.update(extra)
+    return JSONResponse(status_code=status, content=body, headers=headers)
+
+
+def _has_password_here(orcid: str) -> Optional[bool]:
+    """Does this person already hold a password on this node? None when
+    Keycloak cannot say (then the node answers `wrong_password`, as if yes)."""
+    kc = keycloak_admin.admin()
+    if not kc.configured():
+        return None
+    facts = kc.facts(orcid)
+    if facts.get("exists") is False:
+        return False
+    return facts.get("password")
 
 
 @v1_public.post("/field-sign-in", summary="Sign in to a field node with your name (or iD) and password",
                 tags=["node"],
-                responses={401: {"description": "the name or iD, or the password, is not right"},
+                responses={401: {"description": "`reason`: not_listed (nobody of that name "
+                                                "here), wrong_password (on the list, another "
+                                                "password) or first_time (on the list, no "
+                                                "password here yet; `card_code`)"},
                            409: {"description": "not a field node; the password is temporary "
-                                                "(must_choose); or the same password answers "
-                                                "for two people of that name"},
-                           429: {"description": "too many wrong attempts with those words"}})
+                                                "(must_choose); or the name is shared "
+                                                "(same_name)"},
+                           429: {"description": "too_many: five wrong passwords for this "
+                                                "person; `retry_after` seconds"}})
 def field_sign_in(body: FieldSignInIn):
     """No token, on purpose: this is how one gets one on a field node.
 
@@ -11848,9 +11874,15 @@ def field_sign_in(body: FieldSignInIn):
     written (no case, no accents), and tries the password on each in
     Keycloak. Two people with the same surname are told apart BY THEIR
     PASSWORD: the one it is right for gets in, and no list of namesakes or iD
-    is ever shown. A name that matches nobody answers like a wrong password,
-    with the same sentence. Only a declared field node (`EM_NODE_KIND=field`):
-    an institutional node stays ORCID alone."""
+    is ever shown. Only a declared field node (`EM_NODE_KIND=field`): an
+    institutional node stays ORCID alone.
+
+    Four outcomes since 1 Jan 2027 (E.D.; before, one sentence for all):
+    every answer carries `reason` (not_listed · wrong_password · first_time ·
+    must_choose · too_many · same_name) and the sentence in `it` and `en`.
+    From the fifth wrong password a person waits 30 s, then 1, 2, 5 minutes;
+    a right password or the manager (`DELETE /v1/admin/field/waits/{orcid}`)
+    lift the wait. Reasons in `app/field_entry.py`."""
     if not field_entry_module.is_field():
         raise HTTPException(status_code=409, detail=(
             "only a field node lets people in by name: here sign in with ORCID, or with your iD "
@@ -11859,15 +11891,15 @@ def field_sign_in(body: FieldSignInIn):
     if not si.configured():
         raise HTTPException(status_code=503, detail=si.why_not())
     who = (body.who or "").strip()
-    throttle = field_entry_module.THROTTLE
-    if throttle.blocked(who):
-        raise HTTPException(status_code=429, detail=(
-            "too many wrong attempts with these words in the last quarter of an hour: wait, or "
-            "ask the manager of this node"))
+    waits = field_entry_module.WAITS
     register = people_module.registry().all()
     found = field_entry_module.candidates(who, register) if len(who) >= 2 else []
     if len(found) > field_entry_module.MAX_CANDIDATES:
-        found = []
+        return _field_answer(409, "same_name", who, common=True)
+    if not found:
+        return _field_answer(401, "not_listed", who, managed_by=_card_managed_by())
+    waiting = {orcid: waits.left(orcid) for orcid in found}
+    waiting = {orcid: left for orcid, left in waiting.items() if left}
     hits: List[Tuple[str, Dict[str, Any]]] = []
     temporary: List[str] = []
 
@@ -11885,32 +11917,53 @@ def field_sign_in(body: FieldSignInIn):
                 "direct access grants"))
         return status, payload
 
-    if not found:
-        # circa lo stesso tempo di una password sbagliata: un nome che non c'è
-        # non si deve riconoscere dalla risposta, né dalla sua lentezza
-        _try("~nobody-by-this-name~")
     for orcid in found:
+        if orcid in waiting:
+            continue  # during the wait this person's password is not tried
         status, payload = _try(orcid)
         if status == 200 and payload.get("access_token"):
             hits.append((orcid, payload))
         elif field_entry_module.must_choose(payload):
             temporary.append(orcid)
     if len(hits) + len(temporary) > 1:
-        raise HTTPException(status_code=409, detail=(
-            "this password is right for more than one person of that name on this node: write "
-            "your first name and surname"))
+        return _field_answer(409, "same_name", who)
     if not hits and not temporary:
-        throttle.fail(who)
-        raise _not_right()
-    throttle.clear(who)
+        if waiting:
+            left = min(waiting.values())
+            return _field_answer(429, "too_many", who, seconds=left, retry_after=left,
+                                 headers={"Retry-After": str(left)})
+        listed = [orcid for orcid in found if orcid in register]
+        holds = {orcid: _has_password_here(orcid) for orcid in listed}
+        if listed and all(has is False for has in holds.values()):
+            # first time here: no password to guess, so it does not count
+            return _field_answer(401, "first_time", who,
+                                 card_code=any(enrolment_module.holds_open(o) for o in listed))
+        started, free, now_waiting = 0, field_entry_module._Waits.FREE, []
+        for orcid in found:
+            if holds.get(orcid) is False:
+                continue
+            wait, left_free = waits.fail(orcid)
+            started, free = max(started, wait), min(free, left_free)
+            if wait:
+                now_waiting.append(orcid)
+        for orcid in now_waiting:
+            people_module.log_event("person.field_wait", by=None, orcid=orcid,
+                                    seconds=waits.left(orcid))
+        if not listed:
+            return _field_answer(401, "not_listed", who, managed_by=_card_managed_by())
+        extra: Dict[str, Any] = {"seconds": started, "tries_left": free}
+        if started:
+            extra["retry_after"] = started
+        return _field_answer(401, "wrong_password", who, **extra)
+    for orcid, _payload in hits:
+        waits.clear(orcid)
+    for orcid in temporary:
+        waits.clear(orcid)
     if temporary:
         orcid = temporary[0]
         if not body.new_password:
-            return JSONResponse(status_code=409, content={
-                "detail": ("the password you typed was given by the manager of this node and is "
-                           "temporary: choose your own (`new_password`), and sign in with it from "
-                           "now on"),
-                "must_choose": True, "min_length": field_entry_module.min_length_for(orcid)})
+            return _field_answer(409, "must_choose", who, must_choose=True,
+                                 min_length=field_entry_module.min_length_for(orcid))
         problem = keycloak_admin.password_problem(body.new_password, orcid=orcid)
         if problem:
             raise HTTPException(status_code=400, detail=f"choose {problem}")
@@ -11925,7 +11978,8 @@ def field_sign_in(body: FieldSignInIn):
         try:
             user = kc.user(orcid)
             if user is None:
-                raise _not_right()
+                return _field_answer(401, "first_time", who,
+                                     card_code=bool(enrolment_module.holds_open(orcid)))
             kc.set_password(user["id"], body.new_password, temporary=False)
             kc.clear_update_password(user["id"])
         except keycloak_admin.KeycloakError as exc:
@@ -12069,6 +12123,39 @@ def field_enrolment_code(body: FieldCodeIn, request: Request) -> Dict[str, Any]:
                      "this node, once, they choose their own password with it (POST /v1/enrol). "
                      "The code is shown here once and never again"),
             "notes": notes}
+
+
+@v1.get("/admin/field/waits", summary="Who waits after five wrong passwords on this field node (operators)",
+        tags=["node"])
+def field_waits(request: Request) -> Dict[str, Any]:
+    """The people who reached the wait that grows (E.D., 1 Jan 2027): from the
+    fifth wrong password 30 s, then 1, 2, 5 minutes. Name, iD, wrong
+    passwords, seconds left (0: the wait is over, and the next wrong one starts
+    a longer one). In memory: a node that restarts starts from nobody."""
+    _require_operator(request)
+    if not field_entry_module.is_field():
+        return {"waits": [], "field": False}
+    reg = people_module.registry()
+    rows = []
+    for row in field_entry_module.WAITS.waiting():
+        person = reg.get(row["orcid"])
+        rows.append({**row, "name": person.name if person else ""})
+    return {"waits": rows, "field": True, "steps": list(field_entry_module._Waits.STEPS),
+            "free": field_entry_module._Waits.FREE}
+
+
+@v1.delete("/admin/field/waits/{orcid}", summary="Lift one person's wait on this field node (operators)",
+           tags=["node"], responses={404: {"description": "this person is not waiting"}})
+def field_wait_lift(orcid: str, request: Request) -> Dict[str, Any]:
+    """The manager's gesture: the wait and the count of wrong passwords go
+    back to zero for this person. Written to the node's log
+    (`person.field_wait_lifted`)."""
+    caller = _require_operator(request)
+    key = people_module.normalize(orcid) or orcid
+    if not field_entry_module.WAITS.clear(key):
+        raise HTTPException(status_code=404, detail=f"{key} is not waiting on this node")
+    people_module.log_event("person.field_wait_lifted", by=caller, orcid=key)
+    return {"orcid": key, "lifted": True}
 
 
 @v1.get("/admin/twinning/fields/{field}/cards", summary="The enrolment codes of a field's ticket, for printing the cards (operators)",

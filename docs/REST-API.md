@@ -2757,12 +2757,25 @@ it per field in `GET /v1/admin/twinning` (`field_sign_in`).
 whose name holds every word written (no case, no accents, whole words) and
 tries the password on each in Keycloak. Two people with the same surname are
 told apart by their password; no iD is ever shown. Answers: 200 with
-`access_token`, `refresh_token`, `expires_in`, `orcid`, `name`; 401 with the
-same sentence for a wrong password, a name nobody has, and a wrong iD; 409
-`must_choose` when the password was a temporary one given by the manager (send
-it again with `new_password`); 409 when one password is right for two
-namesakes (write first name and surname); 429 after ten wrong attempts with the
-same words in a quarter of an hour. The session is renewed through the node,
+`access_token`, `refresh_token`, `expires_in`, `orcid`, `name`. Every other
+answer carries, since 1 January 2027 (E.D.; before, one sentence for all),
+`reason` for machines, the sentence in `it` and `en`, and `detail` (the English
+one, where clients read it before):
+
+| status | `reason` | when |
+|---|---|---|
+| 401 | `not_listed` | nobody of the register has that name (or iD); names the manager when the node card says it (`managed_by`) |
+| 401 | `wrong_password` | on the list, and the password is a different one; says how many tries are left before a wait, and `retry_after` when this one started it |
+| 401 | `first_time` | on the list, and no password here yet; `card_code: true` when an enrolment code waits for them (the card), otherwise the first password comes from the manager |
+| 409 | `must_choose` | the password was a temporary one given by the manager (`must_choose: true`, `min_length`): send it again with `new_password` |
+| 409 | `same_name` | one password is right for two namesakes, or too many people share the name: write first name and surname |
+| 429 | `too_many` | this person is waiting: `retry_after` seconds, and the `Retry-After` header |
+
+The wait is per person, from the fifth wrong password: 30 seconds, then 1, 2,
+5 minutes, and there it stays; a right password or the manager
+(`DELETE /v1/admin/field/waits/{orcid}`) clear it, and an open session is never
+touched. Two namesakes are still told apart by their password, and no iD or
+name beyond the words written is shown. The session is renewed through the node,
 `POST /v1/field-sign-in/refresh` with `{"refresh_token"}`, because the client
 is the node's own (confidential). Only on a declared field node: an
 institutional node stays ORCID alone (409). The rest — the card with the QR,
@@ -3127,6 +3140,8 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/field-sign-in` | Sign in to a field node with your name (or iD) and password *(node)* | — |
 | `POST /v1/field-sign-in/refresh` | Renew a session opened by name on a field node *(node)* | — |
 | `POST /v1/admin/field/enrolment-code` | Issue a one-time enrolment code for one person, declaring their iD (field operators) *(node)* | yes |
+| `GET /v1/admin/field/waits` | Who waits after five wrong passwords on this field node (operators) *(node)* | yes |
+| `DELETE /v1/admin/field/waits/{orcid}` | Lift one person's wait on this field node (operators) *(node)* | yes |
 | `GET /v1/admin/twinning/fields/{field}/cards` | The enrolment codes of a field's ticket, for printing the cards (operators) *(node)* | yes |
 | `POST /v1/admin/twinning/receipt` | Take a field node's receipt: from expected to seen (operators) *(node)* | yes |
 | `GET /v1/admin/twinning` | The field nodes this node twinned, and the nodes that twinned it (operators) *(node)* | yes |

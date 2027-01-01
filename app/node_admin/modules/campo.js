@@ -14,6 +14,10 @@
  *    cifra di controllo si verifica qui mentre si scrive, e di nuovo sul nodo:
  *    un iD che non torna si dice, non si corregge. Il codice compare una volta,
  *    grande, col QR da far inquadrare dal telefono della persona.
+ * 3. **togliere l'attesa** (E.D., 1 gen 2027): dalla quinta password
+ *    sbagliata il nodo fa aspettare quella persona, 30 s, poi 1, 2, 5 minuti.
+ *    Qui il gestore vede chi aspetta e gliela toglie con un gesto
+ *    (`GET /v1/admin/field/waits`, `DELETE /v1/admin/field/waits/{orcid}`).
  */
 import { api, escapeHtml, nodeFacts, register } from "../console.js";
 import { button, head } from "../kit.js";
@@ -63,6 +67,37 @@ async function render(root) {
   root.innerHTML = "";
   root.classList.add("campo");
   head(root, t("campo.title"), escapeHtml(t("campo.lead")));
+
+  // ── 0 · chi aspetta dopo cinque prove (in cima: è la cosa urgente) ──
+  const waits = document.createElement("section");
+  waits.className = "campo-sec campo-waits";
+  root.appendChild(waits);
+  const drawWaits = async () => {
+    let got;
+    try { got = await api.get("/admin/field/waits"); } catch { got = { waits: [] }; }
+    const rows = got.waits || [];
+    waits.hidden = !rows.length;
+    waits.innerHTML = `<h3>${escapeHtml(t("campo.waits.title"))}</h3>
+      <p class="k-faint">${escapeHtml(t("campo.waits.why"))}</p><div class="campo-list"></div>`;
+    const list = waits.querySelector(".campo-list");
+    for (const w of rows) {
+      const row = document.createElement("div");
+      row.className = "campo-person campo-wait";
+      row.dataset.orcid = w.orcid;
+      const left = w.seconds_left
+        ? t("campo.waits.left", { n: w.seconds_left, tries: w.failures })
+        : t("campo.waits.over", { tries: w.failures });
+      row.innerHTML = `<b>${escapeHtml(w.name || w.orcid)}</b> <small>${escapeHtml(left)}</small> <span data-go></span>`;
+      row.querySelector("[data-go]").appendChild(button(t("campo.waits.lift"), async () => {
+        try {
+          await api.del(`/admin/field/waits/${encodeURIComponent(w.orcid)}`);
+        } catch { /* già tolta: si ridisegna comunque */ }
+        drawWaits();
+      }, "pri"));
+      list.appendChild(row);
+    }
+  };
+  await drawWaits();
 
   // ── 1 · rimettere una password ──
   const reset = document.createElement("section");

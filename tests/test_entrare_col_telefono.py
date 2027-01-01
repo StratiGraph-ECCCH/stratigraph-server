@@ -5,8 +5,10 @@ Le cinque decisioni di E.D. e come il server le realizza (`app/field_entry.py`):
 1. **la cartolina col QR** — un URL del nodo da campo con iD, nome e codice nel
    frammento; la console dell'istituzionale le stampa, con la scadenza in chiaro;
 2. **si entra anche col cognome** — solo sul nodo da campo; due cognomi uguali
-   si distinguono con la password, e un nome che non c'è risponde come una
-   password sbagliata;
+   si distinguono con la password. Fino al 1 gennaio 2027 un nome che non c'è
+   rispondeva come una password sbagliata; dal 1 gennaio (E.D., 12:44) le due
+   risposte sono distinte, e le prove qui sono riscritte con la data (le nuove
+   stanno in `tests/test_le_frasi_dell_accesso.py`);
 3. **quattro caratteri sul nodo da campo**, dichiarati sulla carta, nel
    preflight e nella ricevuta del gemellaggio;
 4. **il reset dal telefono** — la stessa rotta, temporanea, da un pannello
@@ -113,6 +115,12 @@ class KeycloakConAzioni(FintoKeycloak):
     def describe(self):
         return "finto"
 
+    def facts(self, orcid):
+        # ha una password qui chi ne ha una nell'ingresso finto (1 gen 2027: il
+        # nodo distingue «prima volta» da «password sbagliata»)
+        return {"exists": True, "enabled": True, "orcid_linked": False,
+                "password": orcid in self.ingresso.giuste}
+
 
 @pytest.fixture()
 def campo(tre, monkeypatch):
@@ -123,7 +131,7 @@ def campo(tre, monkeypatch):
     monkeypatch.setattr(field_entry, "signin", lambda environ=None: ingresso)
     kc = KeycloakConAzioni(ingresso)
     monkeypatch.setattr(keycloak_admin, "admin", lambda environ=None: kc)
-    field_entry.THROTTLE._fails.clear()
+    field_entry.WAITS.reset()
     with tre["campo"].attivo():
         reg = people_module.registry()
         reg.put(people_module.Person(MARIO, "Mario Rossi", "user"))
@@ -233,16 +241,21 @@ def test_col_cognome_entra_chi_ha_la_password_giusta(campo):
     assert _entra(campo, CARLA, "finta-di-carla").json()["orcid"] == CARLA
 
 
-def test_un_nome_che_non_c_e_risponde_come_una_password_sbagliata(campo):
+def test_un_nome_che_non_c_e_e_una_password_sbagliata_rispondono_diversi(campo):
+    """Riscritta il 1 gennaio 2027 (E.D., 12:44; era «un nome che non c'è
+    risponde come una password sbagliata»): sul nodo da campo il nodo dice se
+    manchi dall'elenco o se la password è un'altra. Lo stato resta 401."""
     sbagliata = _entra(campo, "rossi", "finta-di-nessuno")
     nessuno = _entra(campo, "verdi", "finta-di-carla")
     pezzo = _entra(campo, "ross", "finta-di-mario")
     iD_altro = _entra(campo, ANNA, "finta-di-carla")
     for r in (sbagliata, nessuno, pezzo, iD_altro):
         assert r.status_code == 401
-        assert r.json() == {"detail": field_entry.NOT_RIGHT}
-    # e anche per chi non c'è il nodo chiede a Keycloak: niente risposta più svelta
-    assert "~nobody-by-this-name~" in campo["in"].provati
+    assert sbagliata.json()["reason"] == "wrong_password"
+    for r in (nessuno, pezzo, iD_altro):
+        assert r.json()["reason"] == "not_listed", r.text
+    # la prova a vuoto non serve più: chi non c'è non costa una domanda a Keycloak
+    assert "~nobody-by-this-name~" not in campo["in"].provati
 
 
 def test_due_omonimi_con_la_stessa_password_si_chiede_anche_il_nome(campo):
@@ -286,12 +299,16 @@ def test_la_password_temporanea_del_gestore_si_sostituisce_li(campo):
     assert _entra(campo, "mario", "finta-nuova").status_code == 200
 
 
-def test_dieci_ingressi_sbagliati_fermano_quelle_parole(campo):
-    for _ in range(field_entry._Throttle.LIMIT):
-        assert _entra(campo, "rossi", "finta-sbagliata").status_code == 401
-    r = _entra(campo, "rossi", "finta-di-mario")
-    assert r.status_code == 429
-    assert _entra(campo, "bianchi", "finta-di-carla").status_code == 200, "altre parole sì"
+def test_cinque_password_sbagliate_fanno_aspettare_la_persona(campo):
+    """Riscritta il 1 gennaio 2027 (E.D., 13:38; era «dieci ingressi sbagliati
+    fermano quelle parole»): l'attesa è per persona, dalla quinta prova."""
+    for _ in range(field_entry._Waits.FREE):
+        assert _entra(campo, "bianchi", "finta-sbagliata").status_code == 401
+    quinta = _entra(campo, "carla", "finta-sbagliata")
+    assert quinta.status_code == 401 and quinta.json()["retry_after"] == 30
+    r = _entra(campo, "carla bianchi", "finta-di-carla")
+    assert r.status_code == 429 and r.json()["reason"] == "too_many"
+    assert _entra(campo, "mario rossi", "finta-di-mario").status_code == 200, "altre persone sì"
 
 
 def test_il_rinnovo_passa_dal_nodo(campo):

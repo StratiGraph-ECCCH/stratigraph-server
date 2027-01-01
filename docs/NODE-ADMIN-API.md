@@ -801,6 +801,8 @@ GET  /v1/admin/twinning/fields/{field}/cards?field_url=…   institutional, oper
 POST /v1/field-sign-in            public — {who, password[, new_password]}
 POST /v1/field-sign-in/refresh    public — {refresh_token}
 POST /v1/admin/field/enrolment-code   field, operators — {orcid, name, i_answer_for_this_id}
+GET    /v1/admin/field/waits           field, operators — who waits after five wrong passwords
+DELETE /v1/admin/field/waits/{orcid}   field, operators — lift that person's wait
 ```
 
 **1 · The card with the QR.** On the institutional node, Sincronizzazione →
@@ -834,12 +836,40 @@ client (`EM_FIELD_SIGNIN_CLIENT_ID` / `_SECRET`; the dev compose passes
 has their own, and the one it is right for gets in; no list of namesakes and
 no iD is ever shown. Only when the same password is right for both — which
 only somebody who knows it can find out — the answer asks for first name and
-surname. A name that matches nobody answers exactly like a wrong password
-(same status, same sentence, and Keycloak is asked all the same, so it is not
-faster). A temporary password given by the manager answers `must_choose`, and
-the door asks there for the person's own. Ten wrong attempts with the same
-words in fifteen minutes stop those words for the rest of the quarter of an
-hour; Keycloak's own protection per account still holds.
+surname. A temporary password given by the manager answers `must_choose`, and
+the door asks there for the person's own.
+
+*Changed on 1 January 2027* (E.D., 12:44, question C1 of the study «who I am
+and where I work»). Until then a name that matched nobody answered exactly like
+a wrong password, on purpose. Now the node tells the outcomes apart on its own
+register — Keycloak answers the same in both cases — and every answer carries a
+`reason` and the sentence in Italian and English: `not_listed` («Su questo nodo
+«Rossi» manca dall'elenco. Chiedi a chi gestisce il nodo di aggiungerti.», with
+the node card's `managed_by` when it is written), `wrong_password` («Rossi è in
+elenco; la password è un'altra…»), `first_time` (on the list, no password here
+yet; `card_code` says whether the code on their card waits for them, otherwise
+the first password comes from the manager), `must_choose` (the temporary
+password, as before), `too_many` and `same_name`. Statuses and keys of before
+stay (401, 409 with `must_choose`, 429), so StratiField and earlier consoles
+keep working. The console's door shows the node's sentence in its own
+language. The institutional node does not change.
+
+**After five wrong passwords, the wait that grows** (E.D., 1 January 2027,
+13:38: «the wait that grows, never the lock»). Per person, from the fifth wrong
+password: 30 seconds, then 1, 2 and 5 minutes, and there it stays. The answer
+says the seconds left (`retry_after`, `Retry-After`). The panel **Campo** shows,
+at the top, who is waiting — name, wrong passwords, seconds left — with «Togli
+l'attesa» beside each (`GET /v1/admin/field/waits`,
+`DELETE /v1/admin/field/waits/{orcid}`, operators; `person.field_wait` and
+`person.field_wait_lifted` in the node's log, never a password). A right
+password clears it. Whoever is already in stays in: the wait does not touch an
+open session or its renewal. With two namesakes a wrong password counts for
+both, because the node cannot know which of them typed it; a `first_time` or a
+`not_listed` answer counts for nobody. In memory, as before: a restart, or an
+hour without errors, starts from zero. The field realms of this repository
+leave Keycloak's own brute-force detection off (`bruteForceProtected` is not
+set), so the wait here is the only one; a realm that turns it on adds its own,
+which can lock an account for a while.
 
 **3 · Four characters on a field node, declared.** Every field node, not only
 in trial mode: a local network, a site, machines made for it, and a password

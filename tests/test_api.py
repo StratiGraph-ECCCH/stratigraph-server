@@ -398,6 +398,11 @@ def test_the_openapi_schema_is_served():
                       # `app/node_card.py`): one line on the public card, set
                       # by an operator. Not a study, not a person's record.
                       ("PUT", "/v1/admin/node-card"),
+                      #
+                      # The wait after five wrong passwords on a field node (1 Jan
+                      # 2027, MICRO-angolo-2, `app/field_entry.py`): the DELETE
+                      # lifts one person's wait, kept in memory. Not a study.
+                      ("DELETE", "/v1/admin/field/waits/{orcid}"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

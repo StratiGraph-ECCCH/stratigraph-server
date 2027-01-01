@@ -447,6 +447,7 @@ function nameForm() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     said.textContent = "";
+    said.dataset.reason = "";
     const data = Object.fromEntries(new FormData(form));
     let answer, got;
     try {
@@ -457,15 +458,20 @@ function nameForm() {
       });
       got = await answer.json().catch(() => ({}));
     } catch (error) { said.textContent = error.message; return; }
+    // le frasi le dice il nodo, in italiano e in inglese, con un codice per le
+    // macchine (`reason`, E.D. 1 gen 2027): not_listed, wrong_password,
+    // first_time, must_choose, too_many, same_name
+    const phrase = got[LOCALE] || got.en || got.detail;
     if (answer.status === 409 && got.must_choose) {
       form.querySelector("[data-new]").hidden = false;
       form.querySelector("[name=new_password]").required = true;
-      said.textContent = t("porta.name.choose");
+      said.textContent = got.reason ? phrase : t("porta.name.choose");
+      said.dataset.reason = got.reason || "must_choose";
       return;
     }
     if (!answer.ok || !got.access_token) {
-      said.textContent = answer.status === 401 ? t("porta.name.notRight")
-        : String(got.detail || answer.status);
+      said.textContent = got.reason ? phrase : String(got.detail || answer.status);
+      said.dataset.reason = got.reason || "";
       return;
     }
     fieldSession = true;
