@@ -357,6 +357,11 @@ body.porta #panel { display: flex; justify-content: center; align-items: center;
 .porta-quiet { display: flex; flex-wrap: wrap; gap: 8px 24px; border-top: 1px solid var(--sg-line); padding-top: 18px; }
 .porta-quiet a { padding: 6px 0; color: var(--sg-info-ink); }
 .porta-dev { color: var(--sg-muted); font-size: .8rem; }
+/* la riga in fondo (1 gen 2027): l'account del nodo, quando sulla porta c'è il
+ * modulo col nome, sta qui accanto al token, con il peso delle cose da gestori
+ * e non come un secondo pulsante blu accanto a «Entra» */
+.porta-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; }
+.porta-account { background: none; border: 0; padding: 6px 0; color: var(--sg-muted); text-decoration: underline; font: inherit; font-size: .8rem; font-weight: 400; cursor: pointer; }
 /* sul fondo scuro l'oltremare si schiarisce: il testo passa all'inchiostro chiaro */
 @media (prefers-color-scheme: dark) {
   :root:not([data-sg-theme="light"]) .porta-main { color: var(--sg-text); }

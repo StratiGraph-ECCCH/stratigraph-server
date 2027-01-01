@@ -27,6 +27,27 @@ browser where the realm is and which **public** client to use (`em-console`);
 
 The pasted-token box remains as the fallback (dev, or a realm outage).
 
+### The door, and which button is the big one (1 Jan 2027)
+
+The signed-out page (`showSignIn()` in `console.js`) draws its ways in from
+`/v1/auth-config`, and only one of them is ever the big blue button
+(`porta-main`) that a person on a dig should press:
+
+| `/v1/auth-config` | the big button | below it |
+|---|---|---|
+| ORCID ready, no sign-in by name | «Accedi con ORCID» | «Sul campo, senza rete: accedi con la password del nodo» (`porta-local`), if `field_password` |
+| ORCID ready, sign-in by name (`field_sign_in`) | «Entra» under the name form, then «Accedi con ORCID» | the same `porta-local` line |
+| no ORCID (`orcid_idp` empty or `orcid_idp_ready: false`), no sign-in by name | «Accedi con l'account del nodo» — the realm is the only way | — |
+| no ORCID, sign-in by name | «Entra» under the name form, alone | «Accedi con l'account del nodo» as a small line at the bottom (`porta-foot`, `porta-account`), beside «Incolla invece un token» |
+
+The realm way is never called «Accedi» on its own: it is the node's account
+(the one the managers use), and it says so. It used to fall back to a bare
+«Accedi» styled exactly like «Entra», and on a field node without ORCID — the
+one people reach by scanning a QR — the page showed two identical buttons with
+two synonyms (E.D., 1 Jan 2027). «Sul campo, senza rete…» appears only with
+ORCID because without it the big button already opens the same realm page.
+Tested in a real browser by `tests/test_due_pulsanti_uguali_sulla_porta.py`.
+
 ## The shape
 
 A module is **three things and nothing else**:

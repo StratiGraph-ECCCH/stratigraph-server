@@ -610,20 +610,33 @@ function showSignIn() {
   why.className = "porta-why";
   why.textContent = t("porta.why");
   box.append(title, why);
+  //: la via del realm quando scende in fondo (vedi DUE PULSANTI UGUALI)
+  let realmLine = null;
 
   if (authConfig?.enforcing && authConfig.authorization_endpoint) {
     const ways = document.createElement("div");
     ways.className = "porta-ways";
     const orcidReady = authConfig.orcid_idp && authConfig.orcid_idp_ready !== false;
+    // DUE PULSANTI UGUALI SULLA PORTA (1 gen 2027, E.D.: «non capisco che
+    // differenza c'è tra Entra ed Accedi»). Senza ORCID la via del realm
+    // ripiegava su «Accedi» nudo, `porta-main` come l'«Entra» del modulo col
+    // nome: due pulsanti identici, due sinonimi, nessuna riga su dove
+    // portassero. La via del realm è l'account del nodo (quello dei gestori) e
+    // si dice così, sempre. Dove c'è il modulo col nome, «Entra» resta il solo
+    // pulsante grosso e l'account del nodo scende in fondo, accanto al token,
+    // dove stanno le cose da gestori (`realmLine`, sotto). Dove è l'unica via
+    // resta grosso, con la parola sua. Con ORCID non cambia niente.
+    const realmBelow = !orcidReady && authConfig.field_sign_in;
     const main = document.createElement("button");
-    main.className = "porta-main";
+    main.className = realmBelow ? "porta-account" : "porta-main";
     main.id = "porta-signin";
     main.innerHTML = orcidReady
       ? `<span class="porta-orcid" aria-hidden="true">iD</span><span>${escapeHtml(t("porta.orcid"))}</span>`
-      : `<span>${escapeHtml(t("porta.signin"))}</span>`;
+      : `<span>${escapeHtml(t("porta.account"))}</span>`;
     main.addEventListener("click", () => void oidc.signIn(authConfig,
       { hint: orcidReady ? authConfig.orcid_idp : "" }));
-    ways.appendChild(main);
+    if (realmBelow) realmLine = main;
+    else ways.appendChild(main);
     // LA SECONDA PORTA NON STA DOVUNQUE (19 dic 2026, E.D.). La password del
     // nodo esiste perché sul campo non c'è rete; un nodo istituzionale, che
     // vive per essere raggiungibile, non la offre e non la dà. La regola NON si
@@ -641,8 +654,10 @@ function showSignIn() {
       local.addEventListener("click", () => void oidc.signIn(authConfig));
       ways.appendChild(local);
     }
-    box.appendChild(ways);
-    if (authConfig.field_sign_in) box.insertBefore(nameForm(), ways);
+    // senza pulsanti (l'account del nodo è sceso in fondo) il contenitore
+    // vuoto non si mette: è solo un buco di 10px sotto «Entra»
+    if (ways.childElementCount) box.appendChild(ways);
+    if (authConfig.field_sign_in) box.insertBefore(nameForm(), ways.parentNode === box ? ways : null);
   } else {
     const line = document.createElement("p");
     line.className = "muted";
@@ -673,6 +688,9 @@ function showSignIn() {
   }).catch(() => {});
   box.appendChild(quiet);
 
+  const foot = document.createElement("div");
+  foot.className = "porta-foot";
+  if (realmLine) foot.appendChild(realmLine);
   const advanced = document.createElement("details");
   advanced.className = "small porta-dev";
   const summary = document.createElement("summary");
@@ -682,7 +700,8 @@ function showSignIn() {
   paste.textContent = t("console.token.paste");
   paste.addEventListener("click", () => void askForToken());
   advanced.append(summary, paste);
-  box.appendChild(advanced);
+  foot.appendChild(advanced);
+  box.appendChild(foot);
   panel.appendChild(box);
 }
 
