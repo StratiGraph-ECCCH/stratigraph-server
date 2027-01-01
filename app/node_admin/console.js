@@ -68,9 +68,10 @@ let authConfig = null;
 //: the refresh token and the timer that uses it. In memory, like the access
 //: token: a refresh token in web storage is a credential that outlives the tab.
 let refreshToken = "";
-//: ENTRATI COL NOME (29 dic 2026, `app/field_entry.py`): la sessione l'ha
-//: aperta il nodo col suo client riservato, e il rinnovo passa da lui
-//: (`POST /v1/field-sign-in/refresh`), non dal realm
+//: ENTRATI COL NOME (29 dic 2026, `app/field_entry.py`), o DOPO UN CAMBIO DI
+//: PASSWORD (1 gen 2027): la sessione l'ha aperta il nodo col suo client
+//: riservato, e il rinnovo passa da lui (`POST /v1/field-sign-in/refresh`),
+//: non dal realm
 let fieldSession = false;
 let refreshTimer = 0;
 let refreshDue = 0;
@@ -149,8 +150,10 @@ export const api = {
    *  nodo l'ha data; il gettone resta affare di questo file. */
   adoptTokens(got) {
     if (!got || !got.access_token) return false;
-    // rinnovabile solo dal nodo da campo (`refresh_at`): altrove il gettone
-    // vale fino alla sua scadenza, poi la porta chiede di accedere di nuovo
+    // rinnovabile dal nodo dove il nodo lo dice (`refresh_at`): dal 1 gen 2027
+    // su ogni nodo che dà password sue (campo, personale, utente di collaudo);
+    // senza, il gettone vale fino alla scadenza e poi la porta chiede di
+    // accedere di nuovo
     if (got.refresh_at) fieldSession = true;
     adoptSession({ token: got.access_token,
                    refresh_token: got.refresh_at ? got.refresh_token : "",

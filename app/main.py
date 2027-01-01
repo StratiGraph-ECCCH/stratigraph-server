@@ -12227,13 +12227,40 @@ class FieldRefreshIn(BaseModel):
     refresh_token: str
 
 
-@v1_public.post("/field-sign-in/refresh", summary="Renew a session opened by name on a field node",
-                tags=["node"])
+_NO_RENEWAL_HERE = ("this node gives no passwords of its own: people log in with ORCID here, "
+                    "and the node opens no sessions to renew")
+
+
+@v1_public.post("/field-sign-in/refresh",
+                summary="Renew a session the node opened (sign-in by name, or a changed password)",
+                tags=["node"],
+                responses={401: {"description": "the session ended: log in again"},
+                           409: {"description": "this node gives no passwords of its own "
+                                                "(an institutional node, for everybody but its "
+                                                "trial users)"}})
 def field_sign_in_refresh(body: FieldRefreshIn) -> Dict[str, Any]:
     """The client the node signs in with is its own (confidential), so the
-    renewal passes through the node too. Same answer as the sign-in."""
-    if not field_entry_module.is_field():
-        raise HTTPException(status_code=409, detail="only a field node opens sessions by name")
+    renewal passes through the node too. Same answer as the sign-in.
+
+    **On every node that gives passwords of its own** (E.D., 1 Jan 2027,
+    18:11): the node opens a session with its client at the sign-in by name
+    (field node) AND after `POST /v1/me/password` (field, personal, and a trial
+    user on an institutional node); until then only a declared field node
+    renewed it, and elsewhere the page stayed in only until the token expired.
+    The rule is the one that already decides who gets a password here
+    (`node_kind.gives_field_passwords`, plus the trial users): on an
+    institutional node the renewal is for a trial user only — read from the
+    token Keycloak just gave back to the node, never from what the caller
+    sends — and with no trial user at all the node refuses without asking
+    Keycloak anything."""
+    gives = node_kind_module.gives_field_passwords()
+    if not gives:
+        try:
+            testers = trial_module.count()
+        except (OSError, ValueError):
+            testers = 0
+        if not testers:
+            raise HTTPException(status_code=409, detail=_NO_RENEWAL_HERE)
     si = field_entry_module.signin()
     if not si.configured():
         raise HTTPException(status_code=503, detail=si.why_not())
@@ -12243,6 +12270,15 @@ def field_sign_in_refresh(body: FieldRefreshIn) -> Dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     if status != 200 or not payload.get("access_token"):
         raise HTTPException(status_code=401, detail="the session ended: log in again")
+    if not gives:
+        orcid = accredited_module.normalize(
+            identity_of(field_entry_module.token_claims(payload)) or "") or ""
+        try:
+            person = people_module.registry().get(orcid) if orcid else None
+        except (OSError, ValueError):
+            person = None
+        if not people_module.is_trial_user(person):
+            raise HTTPException(status_code=409, detail=_NO_RENEWAL_HERE)
     return field_entry_module.tokens_out(payload)
 
 
@@ -15501,8 +15537,9 @@ def my_password(body: MyPasswordIn, request: Request):
     node declares for you, and the SAME wait as the entrance by name: a wrong
     current password counts as a wrong password there. Changed, every session
     of yours closes — other windows, other phones — and the node opens a new
-    one for you with the new password (`access_token`, `refresh_token`; on a
-    field node renewed at `POST /v1/field-sign-in/refresh`)."""
+    one for you with the new password (`access_token`, `refresh_token`,
+    renewed at `POST /v1/field-sign-in/refresh` on every node that gets here:
+    E.D., 1 Jan 2027, 18:11; until then on a field node only)."""
     from . import my_account as my_account_module
     refused = my_account_module.password_refused
     try:
@@ -15566,8 +15603,9 @@ def my_password(body: MyPasswordIn, request: Request):
         status, payload = 0, {}
     if status == 200 and payload.get("access_token"):
         out.update(field_entry_module.tokens_out(payload))
-        if field_entry_module.is_field():
-            out["refresh_at"] = "POST /v1/field-sign-in/refresh"
+        # renewed on every node that gives passwords of its own — the only
+        # nodes that get this far (E.D., 1 Jan 2027, 18:11)
+        out["refresh_at"] = "POST /v1/field-sign-in/refresh"
     else:
         out["it"] += " Accedi di nuovo anche qui."
         out["en"] += " Log in again here too."

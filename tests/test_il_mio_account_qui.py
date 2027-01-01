@@ -418,7 +418,10 @@ def test_SULL_ISTITUZIONALE_LA_PASSWORD_E_DI_ORCID_TRANNE_AGLI_UTENTI_DI_COLLAUD
     assert me["password"]["here"] is True and me["password"]["min_length"] == 4
     r = _cambia(nodo, "finta-di-mario", "finta-nuova")
     assert r.status_code == 200, r.text
-    assert "refresh_at" not in r.json(), "il rinnovo dal nodo è del solo campo"
+    # cambiata il 1 gen 2027 (E.D., 18:11; era «il rinnovo dal nodo è del solo
+    # campo»): il rinnovo vale su ogni nodo che dà password sue, e per l'utente
+    # di collaudo anche sull'istituzionale (tests/test_la_sessione_dopo_il_cambio_password.py)
+    assert r.json()["refresh_at"] == "POST /v1/field-sign-in/refresh"
 
 
 def test_SENZA_LA_CONCESSIONE_DEL_NODO_LA_PASSWORD_RESTA_COM_ERA(nodo, monkeypatch):

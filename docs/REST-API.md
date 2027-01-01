@@ -2858,9 +2858,11 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST $NODE/v1/me/password \
   check now is `503 not_ready`, and the password stays as it was. Changed,
   **every session of the person closes** (other windows, other phones) and the
   answer carries a new one for whoever changed it (`access_token`,
-  `refresh_token`, `expires_in`; on a field node `refresh_at: POST
-  /v1/field-sign-in/refresh`). The log says `person.password_changed`, never
-  the password.
+  `refresh_token`, `expires_in`, and `refresh_at: POST
+  /v1/field-sign-in/refresh`, on every node that gives passwords of its own —
+  since 1 Jan 2027; before, on a field node only, and elsewhere the page stayed
+  in only until that token expired). The log says `person.password_changed`,
+  never the password.
 - Every refusal carries `reason`, `it`, `en` and `detail`. Writing needs an iD
   the register knows and enrolled (`404 not_in_register`, `403
   not_enrolled`); dev mode is `409 no_identity`. The log keeps
@@ -2969,8 +2971,17 @@ The wait is per person, from the fifth wrong password: 30 seconds, then 1, 2,
 touched. Two namesakes are still told apart by their password, and no iD or
 name beyond the words written is shown. The session is renewed through the node,
 `POST /v1/field-sign-in/refresh` with `{"refresh_token"}`, because the client
-is the node's own (confidential). Only on a declared field node: an
-institutional node stays ORCID alone (409). The rest — the card with the QR,
+is the node's own (confidential). The sign-in by name is for a declared field
+node only; **the renewal is on every node that gives passwords of its own**
+(E.D., 1 Jan 2027, 18:11), because the node opens a session with its client
+also after a changed password (`POST /v1/me/password`): field, personal, an
+undeclared node, and a trial user on an institutional node. The rule is the one
+that decides who gets a password (`node_kind.gives_field_passwords`, plus the
+trial users). On an institutional node the node reads whose session it is from
+the token the realm just gave back to it, never from the caller: anybody but a
+trial user is `409`, and with no trial user at all the node answers `409`
+without asking the realm. A refresh token the realm refuses is `401` («the
+session ended: log in again»). The rest — the card with the QR,
 the code the field manager issues (`POST /v1/admin/field/enrolment-code`) and
 the cards (`GET /v1/admin/twinning/fields/{field}/cards`) — is in
 `docs/NODE-ADMIN-API.md`.
@@ -3338,7 +3349,7 @@ is the complete one. The node console's own routes are told in
 | `POST /v1/enrol` | Choose your password on a field node with your one-time enrolment code *(node)* | — |
 | `GET /v1/me/enrolment-codes` | Your one-time enrolment codes for the field nodes this node twinned *(node)* | yes |
 | `POST /v1/field-sign-in` | Sign in to a field node with your name (or iD) and password *(node)* | — |
-| `POST /v1/field-sign-in/refresh` | Renew a session opened by name on a field node *(node)* | — |
+| `POST /v1/field-sign-in/refresh` | Renew a session the node opened (sign-in by name, or a changed password) *(node)* | — |
 | `POST /v1/admin/field/enrolment-code` | Issue a one-time enrolment code for one person, declaring their iD (field operators) *(node)* | yes |
 | `GET /v1/admin/field/waits` | Who waits after five wrong passwords on this field node (operators) *(node)* | yes |
 | `DELETE /v1/admin/field/waits/{orcid}` | Lift one person's wait on this field node (operators) *(node)* | yes |

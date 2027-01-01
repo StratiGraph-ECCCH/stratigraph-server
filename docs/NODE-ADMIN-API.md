@@ -934,7 +934,7 @@ Five decisions of E.D.; the reasons in full are at the head of
 ```
 GET  /v1/admin/twinning/fields/{field}/cards?field_url=…   institutional, operators
 POST /v1/field-sign-in            public — {who, password[, new_password]}
-POST /v1/field-sign-in/refresh    public — {refresh_token}
+POST /v1/field-sign-in/refresh    public — {refresh_token}; every node that gives passwords
 POST /v1/admin/field/enrolment-code   field, operators — {orcid, name, i_answer_for_this_id}
 GET    /v1/admin/field/waits           field, operators — who waits after five wrong passwords
 DELETE /v1/admin/field/waits/{orcid}   field, operators — lift that person's wait

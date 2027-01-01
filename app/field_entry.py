@@ -76,6 +76,12 @@ Il token si chiede a Keycloak con il client riservato del nodo (`em-server`,
 che sul nodo da campo ha il suo segreto `DEV_CLIENT_SECRET` e la concessione
 diretta già accesa), quindi il realm dei nodi già montati non cambia. Il
 rinnovo passa dal nodo per la stessa ragione (`/v1/field-sign-in/refresh`).
+**Dal 1 gennaio 2027** (E.D., 18:11) il rinnovo vale su ogni nodo che dà
+password sue, non più sul solo nodo da campo: il nodo apre una sessione col suo
+client anche dopo un cambio di password (`POST /v1/me/password`), sul nodo
+personale e per un utente di collaudo su un istituzionale. La regola è quella
+che già decide chi riceve una password qui (`node_kind.gives_field_passwords`,
+più gli utenti di collaudo); dove il nodo password sue non ne dà resta chiuso.
 
 ## 3 · IL MINIMO DELLA PASSWORD SU UN NODO DA CAMPO, DICHIARATO
 
@@ -506,6 +512,22 @@ def must_choose(payload: Dict[str, Any]) -> bool:
     password, quando l'account ha un'azione da fare (la password temporanea del
     gestore): la password scritta era giusta, e va cambiata."""
     return "not fully set up" in str(payload.get("error_description") or "").lower()
+
+
+def token_claims(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Le pretese del gettone che Keycloak ha appena dato AL NODO (rinnovo o
+    concessione), lette senza controllarne la firma: la risposta arriva al nodo
+    dal realm, sull'indirizzo interno (`EM_KC_ADMIN_URL`), e non passa da chi
+    ha chiesto. Chi chiama manda solo il gettone di rinnovo, che Keycloak
+    controlla. Vuoto se il gettone non si legge. Mai per un gettone arrivato da
+    fuori: quello passa da `auth.Authenticator.verify`."""
+    import jwt
+    try:
+        claims = jwt.decode(str(payload.get("access_token") or ""),
+                            options={"verify_signature": False})
+    except Exception:
+        return {}
+    return claims if isinstance(claims, dict) else {}
 
 
 def tokens_out(payload: Dict[str, Any]) -> Dict[str, Any]:
