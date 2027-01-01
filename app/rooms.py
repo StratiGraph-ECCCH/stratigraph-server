@@ -144,6 +144,12 @@ class Member:
     #: realm aveva smesso di garantirla. Tenuto qui perché il cancello delle
     #: scritture (`ws._handle`) lo guardi a ogni verbo che cambia qualcosa.
     token_exp: Optional[float] = None
+    #: LA SESSIONE DI «APRI CON…» che questa connessione porta, se la porta
+    #: (1 gennaio 2027): il suo nome interno (`em_session`) e il tetto oltre il
+    #: quale non si rinnova. None per un token del realm, che si rinnova col
+    #: realm. Li legge `ws._renew_session`.
+    session_id: Optional[str] = None
+    session_until: Optional[float] = None
     #: L'ULTIMO ISTANTE IN CUI SI È SENTITO QUESTO CLIENT, in due orologi.
     #:
     #: `last_seen` è ISO perché viaggia e lo legge una persona; `last_seen_mono`

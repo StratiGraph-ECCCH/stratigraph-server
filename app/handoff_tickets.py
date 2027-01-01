@@ -28,8 +28,11 @@ offline.
 Quindi: **un token opaco di sessione**, tenuto come il biglietto (impronta,
 stanza, identità, scadenza), riconosciuto in un ramo suo che non può
 confondersi con un token del realm — nessun algoritmo nuovo, nessuna chiave in
-più nel giro JWKS, e funziona senza rete. Dura dieci minuti e non si rinnova:
-quando scade, EMStudio chiede il login del nodo come ha sempre fatto.
+più nel giro JWKS, e funziona senza rete. Dura dieci minuti; **la porta della
+stanza la rinnova** a passi di dieci minuti finché la persona è collegata e ha
+ancora un ruolo, fino a otto ore dall'ingresso (1 gennaio 2027, vedi
+`SESSION_MAX_SECONDS` e `ws._renew_session`). Quando scade, EMStudio chiede il
+login del nodo come ha sempre fatto.
 
 ## Che cosa NON è
 
@@ -51,8 +54,25 @@ from typing import Any, Dict, Optional
 
 #: un biglietto vive un minuto: il tempo di un clic, non di una pausa caffè
 TICKET_TTL_SECONDS = 60
-#: la sessione che se ne ottiene dura dieci minuti e non si rinnova
+#: la sessione che se ne ottiene dura dieci minuti. È anche IL PASSO del
+#: rinnovo: rinnovata, vale dieci minuti da quel momento, non di più, così chi
+#: chiude la stanza lascia dietro di sé al più dieci minuti di token vivo.
 SESSION_TTL_SECONDS = 600
+#: IL TETTO DEL RINNOVO: otto ore dall'ingresso (dal riscatto del biglietto).
+#: Decisione di E.D., 30 dicembre 2026, 10:05, sulla proposta della chat
+#: «EMStudio · sviluppo» (punto 2 della nota di quel giorno); costruito il
+#: 1 gennaio 2027. La ragione: la sessione di «Apri con EMStudio» non ha un
+#: refresh token e non deve diventarne uno. Finché la persona lavora nella
+#: stanza con un ruolo, il nodo la tiene viva lui (la porta sa se è dentro e
+#: con che ruolo); otto ore sono una giornata di lavoro, e dopo una giornata
+#: si rientra con un'identità verificata di nuovo, non con una scorciatoia
+#: nata la mattina. Un posto solo: il registro lo applica, la porta lo legge.
+SESSION_MAX_SECONDS = 8 * 3600
+#: quando la porta chiede il passo: quando alla sessione restano meno di
+#: cinque minuti. Con un battito ogni dieci secondi (`presence.BEAT_SECONDS`)
+#: il passo arriva molto prima della fine, e la rilettura dell'ACL che lo
+#: accompagna costa una volta ogni cinque minuti, non a ogni frame.
+SESSION_RENEW_WHEN_LEFT = SESSION_TTL_SECONDS // 2
 #: IL BIGLIETTO DEL COLLEGAMENTO (1 gennaio 2027) vive trenta secondi: fra la
 #: `POST …/ws-ticket` e l'apertura del socket passa una riga di codice della
 #: pagina, non un clic umano. Trenta secondi bastano anche a una rete di campo
@@ -103,6 +123,12 @@ class _Session:
     orcid: Optional[str]
     name: str
     expires_at: float
+    #: un nome interno della sessione, per il rinnovo: la porta lo legge dalle
+    #: pretese (`em_session`) e con lui chiede il passo. Non è il token e non
+    #: apre niente: chi lo conosce non può presentarlo da nessuna parte.
+    sid: str = ""
+    #: l'ora dell'ingresso più il tetto: oltre, nessun passo
+    until: float = 0.0
 
 
 class Tickets:
@@ -150,30 +176,38 @@ class Tickets:
 class Sessions:
     """I token di sessione del nodo nati da un biglietto."""
 
-    def __init__(self, ttl_seconds: int = SESSION_TTL_SECONDS) -> None:
+    def __init__(self, ttl_seconds: int = SESSION_TTL_SECONDS,
+                 max_seconds: int = SESSION_MAX_SECONDS) -> None:
         self.ttl = ttl_seconds
+        self.max = max_seconds
         self._by_digest: Dict[str, _Session] = {}
+        self._by_sid: Dict[str, str] = {}
         self._lock = threading.Lock()
 
     def mint(self, room_id: str, orcid: Optional[str], name: str = "") -> str:
         token = "emh_" + secrets.token_urlsafe(32)
+        now = time.time()
         session = _Session(digest=_digest(token), room_id=room_id, orcid=orcid,
-                           name=name, expires_at=time.time() + self.ttl)
+                           name=name, expires_at=now + self.ttl,
+                           sid=secrets.token_hex(12), until=now + self.max)
         with self._lock:
             self._scadenze()
             self._by_digest[session.digest] = session
+            self._by_sid[session.sid] = session.digest
         return token
 
-    def claims(self, token: str) -> Optional[Dict[str, Any]]:
+    def claims(self, token: str, *,
+               now: Optional[float] = None) -> Optional[Dict[str, Any]]:
         """Le pretese di questo token, nella forma che il resto del nodo legge
         — o `None` se non è uno dei nostri. Il prefisso `emh_` evita perfino di
         calcolare un'impronta per i token del realm, che non ce l'hanno."""
         raw = str(token or "")
         if not raw.startswith("emh_"):
             return None
+        now = time.time() if now is None else now
         with self._lock:
             session = self._by_digest.get(_digest(raw))
-            if session is None or session.expires_at <= time.time():
+            if session is None or session.expires_at <= now:
                 return None
             return {"orcid": session.orcid, "name": session.name,
                     # la stanza per cui vale, letta dalla porta del socket e
@@ -181,13 +215,40 @@ class Sessions:
                     "em_room": session.room_id,
                     # `auth_mode` onesto in `/v1/whoami`
                     "em_auth": "handoff",
+                    # IL RINNOVO (1 gennaio 2027): con che nome la porta chiede
+                    # il passo, e fin dove può arrivare
+                    "em_session": session.sid,
+                    "em_session_until": int(session.until),
                     "exp": int(session.expires_at)}
+
+    def renew(self, sid: str, room_id: str, *,
+              now: Optional[float] = None) -> Optional[float]:
+        """Un passo: la sessione vale `ttl` secondi da adesso, mai oltre il
+        tetto. Torna la scadenza che ha dopo il passo, o None se non c'è più.
+
+        **Non riapre niente**: una sessione già scaduta, sconosciuta o di
+        un'altra stanza torna None e resta com'è. Chi decide SE chiedere il
+        passo (la persona è collegata, ha un ruolo) è la porta della stanza,
+        `ws._renew_session`; qui si applica solo il come, in un posto solo.
+        """
+        now = time.time() if now is None else now
+        with self._lock:
+            digest = self._by_sid.get(str(sid or ""))
+            session = self._by_digest.get(digest) if digest else None
+            if (session is None or session.room_id != room_id
+                    or session.expires_at <= now):
+                return None
+            session.expires_at = max(session.expires_at,
+                                     min(now + self.ttl, session.until))
+            return session.expires_at
 
     def _scadenze(self) -> None:
         now = time.time()
         for digest in [d for d, s in self._by_digest.items()
                        if s.expires_at <= now]:
-            self._by_digest.pop(digest, None)
+            session = self._by_digest.pop(digest, None)
+            if session is not None:
+                self._by_sid.pop(session.sid, None)
 
 
 #: uno per processo, come gli altri registri in memoria di questo nodo

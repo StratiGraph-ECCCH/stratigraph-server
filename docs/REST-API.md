@@ -1655,10 +1655,53 @@ node's sign-in without saying anything, which for an expired ticket would be a
 lie.
 
 What comes back is a **session token of the node**: opaque, kept beside the
-tickets, good for ten minutes, for that room, and not renewable. `/v1/whoami`
-says `auth_mode: "handoff"` and names the node in `attested_by`, so nothing
+tickets, good for ten minutes, for that room. `/v1/whoami` says
+`auth_mode: "handoff"` and names the node in `attested_by`, so nothing
 pretends it was an ordinary sign-in. When it expires the tool asks for the
 node's sign-in as it always has.
+
+### The session lasts while you work, up to eight hours
+
+Decision of E.D., 30 December 2026 (built 1 January 2027). Until then the
+session did not renew, and whoever came in through «Open with EMStudio» read
+«access expired · sign in again» ten minutes later, in the middle of working.
+
+Now **the room's door renews it** while the person is connected to that room
+and still has a role there, in steps of ten minutes, up to **eight hours from
+the redemption**. Nothing changes in the token itself: it is the same string,
+and its expiry moves on the node, so REST calls made with it live as long as
+the connection does.
+
+- **Connected** means the application is sending frames on the room's
+  WebSocket. The `still_here` heartbeat (every ten seconds) is enough; a
+  socket that is open but silent (a frozen tab) renews nothing.
+- **A step** is asked when less than five minutes are left, and it re-reads
+  the room's permissions first. After a step the session is good for ten
+  minutes from that moment, never more, so a person who closes the room leaves
+  at most ten minutes of live token behind. Whoever comes back the next day
+  comes in through a ticket or the sign-in, as before.
+- **A role withdrawn** in the meantime gets no further step: the session ends
+  at its current expiry, and the connection closes with the usual
+  `denied` + 4401 at the next write.
+- **The ceiling** is `handoff_tickets.SESSION_MAX_SECONDS` (eight hours), next
+  to its reason and the date of the decision. At the ceiling the session ends
+  as any other, with the same sentence.
+- **An expired session is never reopened**: a frame that arrives after the
+  expiry does not renew it.
+
+The page needs to know, because a tool computes the token's life from
+`expires_in` and would otherwise say «expired» by its own clock:
+
+    host_info.session         (only for a session born from a ticket; null otherwise)
+      {"renews": true, "step": 600, "until": <epoch seconds>, "expires_in": <seconds>}
+
+    session_renewed           (frame, to that connection, after each step)
+      {"expires_in": <seconds>, "until": <epoch seconds>}
+
+`capabilities.handoff_renewal: true` in `GET /v1/health`. The connection
+ticket (`POST /v1/rooms/{id}/ws-ticket`, below) asked with a session token
+born from «Open with…» still opens the room, and the renewal works on that
+connection too: the ticket carries the session's claims whole.
 
 It is deliberately not a JWT signed by the node: the node's key is Ed25519
 while the token verifier accepts only RS\* and ES\*, and teaching it a new

@@ -1339,6 +1339,12 @@ def health() -> Health:
             # /v1/rooms/{id}/ws-ticket`, poi `…/ws?ticket=`. Una pagina che non
             # vede questa parola usa `?token=`, che resta aperto.
             "ws_ticket": True,
+            # «APRI CON EMSTUDIO» DURA FINCHÉ SI LAVORA (1 gen 2027): la porta
+            # della stanza rinnova la sessione nata dal biglietto d'ingresso a
+            # passi di dieci minuti, fino a otto ore dall'ingresso; ogni passo
+            # arriva come frame `session_renewed`, e `host_info.session` dice
+            # il passo e il tetto (le capacità qui sono solo sì o no)
+            "handoff_renewal": True,
             # I RISCONTRI SULL'AI (1 gen 2027): `POST /v1/ai-feedback`; quali
             # meccanismi il nodo raccoglie adesso lo dice `GET /v1/node`
             "ai_feedback": True,

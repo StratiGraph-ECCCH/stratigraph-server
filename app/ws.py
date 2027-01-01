@@ -140,6 +140,78 @@ def _lapsed(member, *, now: Optional[float] = None) -> bool:
     return (time.time() if now is None else now) >= float(exp)
 
 
+# ── «APRI CON EMSTUDIO» DURA FINCHÉ SI LAVORA (1 gennaio 2027) ───────────────
+#
+# La sessione nata dal biglietto d'ingresso (`handoff_tickets.Sessions`) durava
+# dieci minuti e non si rinnovava: chi entrava così si vedeva «accesso scaduto
+# · rientra» mentre lavorava. Deciso da E.D. il 30 dicembre: il nodo la rinnova
+# finché la persona è collegata alla stanza e ha ancora il ruolo, con un tetto
+# di otto ore dall'ingresso (`handoff_tickets.SESSION_MAX_SECONDS`).
+#
+# Il rinnovo sta QUI, alla porta, perché è l'unico posto del nodo che sa tutte e
+# due le cose nello stesso momento: che la persona c'è (un frame è appena
+# arrivato dall'applicazione, il battito basta) e con che ruolo (`_role_now`,
+# la stessa rilettura dell'ACL del cancello delle scritture). Il registro delle
+# sessioni sa solo il come: un passo di dieci minuti, mai oltre il tetto, mai
+# su una sessione già scaduta.
+
+
+def _session_at_the_door(member) -> Optional[Dict[str, Any]]:
+    """`host_info.session`: il passo e il tetto, o None per un token del realm."""
+    if not member.session_id:
+        return None
+    from . import handoff_tickets as biglietti
+    left = None
+    if member.token_exp is not None:
+        left = max(0, int(float(member.token_exp) - time.time()))
+    return {"renews": True, "step": biglietti.SESSION_TTL_SECONDS,
+            "until": (int(member.session_until)
+                      if member.session_until is not None else None),
+            "expires_in": left}
+
+
+async def _renew_session(room, member, websocket) -> None:
+    """Un passo per la sessione di «Apri con…», se serve e se si può.
+
+    Serve quando le restano meno di `SESSION_RENEW_WHEN_LEFT` secondi; prima
+    non costa niente (un confronto fra due numeri). Si può quando la persona
+    ha ancora un ruolo nella stanza, riletto adesso: un ruolo tolto mentre
+    lavora non riceve il passo successivo, e alla scadenza la porta si chiude
+    con la regola del 4401 di sempre. La sessione già scaduta non si riapre
+    (`Sessions.renew` torna None), e al tetto non si va oltre.
+
+    Dopo un passo, la pagina riceve `session_renewed` con la nuova scadenza:
+    EMStudio calcola la vita del token da `expires_in`, e senza questa parola
+    direbbe «accesso scaduto» col suo orologio anche con la sessione viva.
+    """
+    if not member.session_id or member.token_exp is None or member.dev_mode:
+        return
+    from . import handoff_tickets as biglietti
+    now = time.time()
+    exp = float(member.token_exp)
+    if exp <= now:
+        return
+    if exp - now > biglietti.SESSION_RENEW_WHEN_LEFT:
+        return
+    if member.session_until is not None and exp >= float(member.session_until):
+        return                                  # al tetto: niente più passi
+    if _role_now(room, member) is None:
+        return
+    renewed = biglietti.SESSIONS.renew(member.session_id, room.room_id, now=now)
+    if renewed is None or renewed <= exp:
+        # già al tetto, o scaduta sotto di noi: la scadenza che la porta
+        # conosce resta quella, e la regola del 4401 farà il resto
+        if renewed is not None:
+            member.token_exp = renewed
+        return
+    member.token_exp = renewed
+    await _send(websocket, envelope("session_renewed", {
+        "expires_in": max(0, int(renewed - now)),
+        "until": (int(member.session_until)
+                  if member.session_until is not None else None),
+    }, source="em-server"))
+
+
 # ── LA RETE, E CHI LA STENDE ─────────────────────────────────────────────────
 #
 # `room.snapshot` si chiama da questo modulo e da nessun altro
@@ -633,6 +705,13 @@ async def room_socket(websocket: WebSocket, room_id: str,
                        role=role, dev_mode=bool(claims.get("em_dev_mode")))
     member.token_exp = claims.get("exp")
     member.auth = signature_auth(claims)
+    # LA SESSIONE DI «APRI CON…» (1 gennaio 2027): se il token è nato da un
+    # biglietto d'ingresso, questa porta la rinnova finché la persona c'è
+    # (`_renew_session`). Letta dalle pretese, anche quando si entra col
+    # biglietto del collegamento, che le porta intere.
+    if claims.get("em_session"):
+        member.session_id = str(claims.get("em_session"))
+        member.session_until = claims.get("em_session_until")
 
     # ── the join: who you are, what the room is, what you missed ─────────────
     await _send(websocket, envelope("host_info", {
@@ -696,6 +775,12 @@ async def room_socket(websocket: WebSocket, room_id: str,
                             # porta accetta `?ticket=` da `POST …/ws-ticket`,
                             # e `?token=` resta aperto accanto
                             "ws_ticket": True,
+                            # «APRI CON…» DURA FINCHÉ SI LAVORA (1 gen 2027):
+                            # per una sessione nata dal biglietto d'ingresso,
+                            # che si rinnova, il passo e fin quando; None per
+                            # un token del realm. Ogni passo arriva poi come
+                            # frame `session_renewed`.
+                            "session": _session_at_the_door(member),
                             "layout_limits": _layout_limits(),
                             # CHI TIENE UN `.blend` (31 ott 2026): questa
                             # stanza conosce il verbo `hold`, e quanto dura
@@ -818,6 +903,10 @@ async def _handle(room, member, websocket: WebSocket, message: Dict[str, Any],
     # traffico per un fatto già noto. Una riga, in un posto solo, prima di
     # qualunque smistamento — così non esiste un verbo che si dimentichi.
     member.heard()
+    # …e lo stesso segno di vita tiene viva la sessione di «Apri con…»
+    # (1 gennaio 2027), PRIMA del controllo della scadenza qui sotto: un passo
+    # chiesto quando la sessione vale ancora. Una già scaduta non si riapre.
+    await _renew_session(room, member, websocket)
 
     if kind == "still_here":
         # §1 · IL NODO DICHIARA. Non è una risposta a una domanda del server, ed

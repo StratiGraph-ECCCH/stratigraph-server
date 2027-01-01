@@ -28,6 +28,23 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **«Apri con EMStudio» dura finché si lavora, fino a otto ore** (1 gen 2027, MICRO;
+  decisione di E.D. del 30 dicembre alle 10:05, punto 2 della nota della chat EMStudio).
+  Misurato prima: la sessione nata dal biglietto d'ingresso (`emh_…`, registro in memoria)
+  aveva la scadenza fissata al riscatto, dieci minuti, e il battito non la allungava;
+  mezz'ora di lavoro finiva con `denied` e 4401, e la pagina diceva «accesso scaduto» col
+  suo orologio, calcolato da `expires_in`. Adesso **la porta della stanza la rinnova** a
+  passi di dieci minuti finché la persona è collegata (un frame qualunque, il battito basta)
+  e ha ancora un ruolo (riletto a ogni passo), fino a otto ore dal riscatto. Il tetto sta in
+  un posto solo, `handoff_tickets.SESSION_MAX_SECONDS`, con la ragione e la data. Il token
+  resta lo stesso, la sua scadenza si sposta sul nodo, quindi vale anche per il REST. Ruolo
+  tolto: nessun passo, alla scadenza 4401 come sempre; collegamento caduto o muto: nessun
+  passo; una sessione scaduta non si riapre; chi torna domani rientra come oggi. La pagina
+  lo sa da `host_info.session` (`renews`, `step`, `until`, `expires_in`) e dal frame
+  `session_renewed`; `capabilities.handoff_renewal`. Il biglietto del collegamento chiesto
+  con un token di «Apri con…» apre ancora e il rinnovo vale anche lì. 15 prove nuove
+  (`tests/test_le_otto_ore_di_apri_con_emstudio.py`). REST-API.
+
 - **I riscontri sull'AI: un pollice in su o in giù, e un commento se c'è** (1 gen 2027,
   MICRO, richiesta di E.D. del 29 dicembre, T7.3, WP4). Un posto solo sul nodo
   (`app/ai_feedback.py`, nel registro accanto ai consensi della voce, mai in una stanza) per

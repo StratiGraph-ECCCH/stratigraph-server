@@ -110,6 +110,10 @@ def test_le_capacita_annunciate_corrispondono_a_rotte_che_esistono(spec):
              # il biglietto del collegamento (1 gen 2027): la rotta che lo
              # emette; la porta che lo consuma è il socket, detta in host_info
              "ws_ticket": ("POST", "/v1/rooms/{room_id}/ws-ticket"),
+             # «Apri con EMStudio» dura finché si lavora (1 gen 2027): la
+             # sessione che si rinnova nasce qui; il rinnovo lo fa la porta
+             # del socket, detto in host_info.session
+             "handoff_renewal": ("POST", "/v1/handoff/redeem"),
              # i riscontri sull'AI (1 gen 2027): dove si mandano; per quali
              # meccanismi lo dice la carta del nodo
              "ai_feedback": ("POST", "/v1/ai-feedback"),
