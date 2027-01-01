@@ -112,10 +112,11 @@ def checks(environ: Optional[Dict[str, str]] = None, *, public_base: str = "",
            kc_configured: bool = False, kc_alive: Optional[bool] = None,
            kc_why: str = "", trusted_nodes: int = 0,
            test_people_on: bool = False, node_name: str = "",
-           trial_users: int = 0) -> List[Dict[str, str]]:
+           trial_users: int = 0, managed_by: Optional[str] = None) -> List[Dict[str, str]]:
     """What this node lacks for its kind, as sentences. Levels: `bad` (a rule
     the server enforces, or a real risk), `warn` (it works, but not as the kind
-    needs), `info` (worth knowing)."""
+    needs), `info` (worth knowing). `managed_by` is the card's line (None: not
+    read, nothing said)."""
     k = kind(environ)
     out: List[Dict[str, str]] = []
     # GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027, `app/trial.py`): contati nel
@@ -144,6 +145,12 @@ def checks(environ: Optional[Dict[str, str]] = None, *, public_base: str = "",
                           "gli altri nodi lo conosceranno con un nome generico.",
                           "The node has no name of its own (EM_NODE_NAME) nor a public address: other nodes "
                           "will know it by a generic name."))
+    if managed_by is not None and not managed_by.strip():
+        # chi gestisce il nodo (1 gen 2027, MICRO «le parole e un consiglio»):
+        # `info`, come il nome che manca — la stessa frase del preflight
+        from . import node_card
+        said = node_card.advice(k)
+        out.append(_check("info", "no-manager", said["it"], said["en"]))
     if not kc_configured:
         out.append(_check("warn", "no-kc-admin",
                           "Il server non può gestire gli account di Keycloak (manca EM_KC_ADMIN_URL con le "
@@ -162,7 +169,7 @@ def checks(environ: Optional[Dict[str, str]] = None, *, public_base: str = "",
                           f"Di solito la password dell'amministratore è cambiata e EM_KC_ADMIN_PASSWORD no; "
                           f"ricrea il contenitore, perché un restart riusa le variabili vecchie.",
                           f"The Keycloak credentials are there but Keycloak refuses them ({kc_why}): "
-                          f"this node can create nobody, and the first ORCID sign-in will fail. "
+                          f"this node can create nobody, and the first login with ORCID will fail. "
                           f"Usually the admin password changed and EM_KC_ADMIN_PASSWORD did not; "
                           f"recreate the container, because a restart reuses the old variables."))
     if k == "institutional":

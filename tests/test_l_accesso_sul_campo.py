@@ -371,7 +371,7 @@ def test_offline_password_rifiuta_chi_non_e_mai_entrato_con_ORCID(kc):
     kc.add(A, A, linked=False)
     done = _run("offline-password.sh", A, kc=kc, stdin="Campo-1234\nCampo-1234\n")
     assert done.returncode == 4, done.stderr
-    assert "never signed in with ORCID" in done.stderr
+    assert "never logged in with ORCID" in done.stderr
     assert not [c for c in kc.calls if c[1].endswith("/reset-password")]
 
 

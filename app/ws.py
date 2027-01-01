@@ -699,7 +699,7 @@ async def room_socket(websocket: WebSocket, room_id: str,
         await websocket.close(
             code=code,
             reason=("not a member of this room" if code == 4403
-                    else "this room needs a signed-in member"))
+                    else "this room needs a logged-in member"))
         return
 
     # DECISO PRIMA DI PARLARE, così `host_info` può dirlo e il replay può
@@ -1718,7 +1718,7 @@ async def _say_unreadable(websocket: WebSocket, room_id: str,
             code = access.refusal_code(author)
             await websocket.close(code=code, reason=(
                 "not a member of this room" if code == 4403
-                else "this room needs a signed-in member"))
+                else "this room needs a logged-in member"))
             return
         await _send(websocket, unreadable_frame(room_id, repairer))
         await websocket.close(code=UNREADABLE_CLOSE,

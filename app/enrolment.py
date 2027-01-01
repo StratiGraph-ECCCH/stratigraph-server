@@ -277,7 +277,7 @@ def spend(orcid: str, code: str, then, *, now: Optional[datetime.datetime] = Non
         if entry.get("used_at"):
             raise Refused(409, (
                 f"the enrolment code for {orcid} was already used here on {entry['used_at']}: a "
-                "code works once. Sign in with the password chosen then; if that was not you, "
+                "code works once. Log in with the password chosen then; if that was not you, "
                 "tell the manager of this node now"))
         if int(entry.get("failures") or 0) >= MAX_FAILURES:
             raise Refused(423, (

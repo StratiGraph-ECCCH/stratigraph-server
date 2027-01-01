@@ -209,9 +209,9 @@ def card(environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     e la frase. Nessun numero: quante persone chiedono non è della vetrina."""
     if receives(environ):
         return {"on": True,
-                "it": "Questo nodo riceve le richieste d'accesso: chi entra con ORCID "
+                "it": "Questo nodo riceve le richieste d'accesso: chi accede con ORCID "
                       "e manca dall'elenco può chiedere l'iscrizione.",
-                "en": "This node receives access requests: whoever signs in with "
+                "en": "This node receives access requests: whoever logs in with "
                       "ORCID and is not on its list can ask to be enrolled."}
     return {"on": False}
 

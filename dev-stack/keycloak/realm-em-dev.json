@@ -609,7 +609,7 @@
   },
   "localizationTexts": {
     "en": {
-      "federatedIdentityUnavailableMessage": "The ORCID iD {0} is not accredited on this node. Ask the node manager to add it to the list of accredited iDs, then sign in again.",
+      "federatedIdentityUnavailableMessage": "The ORCID iD {0} is not accredited on this node. Ask the node manager to add it to the list of accredited iDs, then log in again.",
       "rememberMe": "Stay logged in on this computer — tick it only on a computer of your own"
     },
     "it": {

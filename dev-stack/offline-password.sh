@@ -49,7 +49,7 @@ ID="$(kc_user_id "$ORCID")"
 if [[ -z "$ID" ]]; then
     KC_EXIT=3 kc_die "$ORCID has no user on this node: it is not accredited.
   Add it to dev-stack/accredited.yaml and run ./accredit.sh; then the person
-  signs in once with ORCID, and only then the offline password can be given."
+  logs in once with ORCID, and only then the offline password can be given."
 fi
 
 LINKED="$(kc_api GET "/users/$ID/federated-identity" | python3 -c '
@@ -89,7 +89,7 @@ if [[ -z "$LINKED" ]]; then
     if [[ -z "$WAY" ]]; then
         WHY="$(printf '%s' "$RULE" | json_field why)"
         case "$WHY" in
-            "the register of people could not be read"*|"this process sees no register"*) WHY="$ORCID never signed in with ORCID on this node (no link to the identity
+            "the register of people could not be read"*|"this process sees no register"*) WHY="$ORCID never logged in with ORCID on this node (no link to the identity
   provider «${KC_ORCID_IDP}»), and the other way — attested by a trusted institutional
   node — could not be checked: $WHY" ;;
             "") WHY="the register of people gave no answer for $ORCID" ;;
@@ -139,4 +139,4 @@ case "$WAY" in
     declared) BY=" (NOT VERIFIED: reconcile at the first contact with the institutional node)" ;;
     *)        BY="" ;;
 esac
-echo "✔ $ORCID: temporary offline password set$BY. The person changes it at the first sign-in."
+echo "✔ $ORCID: temporary offline password set$BY. The person changes it the first time they log in."

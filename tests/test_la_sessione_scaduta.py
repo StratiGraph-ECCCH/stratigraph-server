@@ -16,7 +16,7 @@ I18N = (ADMIN / "i18n.js").read_text()
 def test_le_due_lingue_hanno_la_frase_e_il_pulsante():
     for chiave in ("console.session.lapsed", "console.session.again"):
         assert len(re.findall(rf'"{re.escape(chiave)}"', I18N)) == 2, chiave
-    assert '"Accedi di nuovo"' in I18N and '"Sign in again"' in I18N
+    assert '"Accedi di nuovo"' in I18N and '"Log in again"' in I18N
 
 
 def test_un_401_prima_rinnova_e_ripete_poi_propone_il_pulsante():

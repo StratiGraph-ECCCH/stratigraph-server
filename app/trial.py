@@ -94,9 +94,9 @@ def _words(n: int, institutional: bool) -> Dict[str, str]:
     en += (" Do not put real data on it, and remove them (delete the person or remove the mark) "
            "before real data or people from outside the project arrive.")
     if institutional:
-        it += (" È un nodo istituzionale: quelle persone, e soltanto quelle, entrano con la "
+        it += (" È un nodo istituzionale: quelle persone, e soltanto quelle, accedono con la "
                "password del nodo invece che con ORCID.")
-        en += (" It is an institutional node: those people, and only them, sign in with the "
+        en += (" It is an institutional node: those people, and only them, log in with the "
                "node's password instead of ORCID.")
     return {"it": it, "en": en}
 

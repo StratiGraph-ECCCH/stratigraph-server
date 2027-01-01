@@ -180,7 +180,7 @@ def plan(state: Dict[str, Any], days: int = DAYS) -> Dict[str, Any]:
         if ours:
             changes.append({"what": "idp-detach", "alias": alias})
             notes.append("the authenticator is not loaded and the ORCID provider pointed at it: "
-                         "detached, because signing in with ORCID comes before remembering")
+                         "detached, because logging in with ORCID comes before remembering")
         notes.append(f"ORCID: the authenticator «{PROVIDER}» is not loaded in this Keycloak, so "
                      "the box does not travel through ORCID yet. Put "
                      "dev-stack/keycloak/providers/em-remember.jar in /opt/keycloak/providers "
@@ -195,7 +195,7 @@ def plan(state: Dict[str, Any], days: int = DAYS) -> Dict[str, Any]:
                              "replaced by the Java one")
         other = (idp.get("postBrokerLoginFlowAlias") or "").strip()
         if other and other != FLOW_ALIAS:
-            notes.append(f"the ORCID provider already runs another flow after sign-in («{other}»): "
+            notes.append(f"the ORCID provider already runs another flow after login («{other}»): "
                          "left as it is. Add the step «EM remember after ORCID» to that flow by "
                          "hand")
         elif not ours:
@@ -263,7 +263,7 @@ def apply(kc: keycloak_admin.KeycloakAdmin, changes: List[Dict[str, Any]]) -> Li
             idp["postBrokerLoginFlowAlias"] = FLOW_ALIAS if c["what"] == "idp-attach" else ""
             status, _ = kc._api("PUT", path, idp)
             _ok(status, "updating the ORCID provider")
-            done.append(("ORCID provider now runs «%s» after sign-in" % FLOW_ALIAS)
+            done.append(("ORCID provider now runs «%s» after login" % FLOW_ALIAS)
                         if c["what"] == "idp-attach" else
                         "ORCID provider detached from the missing authenticator")
     return done

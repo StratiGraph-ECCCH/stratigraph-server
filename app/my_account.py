@@ -328,7 +328,7 @@ def password_here(person: Any) -> Dict[str, Any]:
     orcid = getattr(person, "orcid", None)
     if not gives:
         return {"here": False, "reason": "orcid_only",
-                "it": ("Su questo nodo si entra con ORCID: non dà password sue. La password "
+                "it": ("Su questo nodo si accede con ORCID: non dà password sue. La password "
                        "di ORCID si cambia su orcid.org."),
                 "en": ("On this node people log in with ORCID: it gives no passwords of its "
                        "own. The ORCID password is changed on orcid.org.")}
@@ -347,7 +347,7 @@ def password_here(person: Any) -> Dict[str, Any]:
 def password_refused(reason: str, **extra: Any) -> AccountRefused:
     """Le frasi dei no di `POST /v1/me/password`."""
     words = {
-        "orcid_only": (409, "Su questo nodo si entra con ORCID: la password si cambia su "
+        "orcid_only": (409, "Su questo nodo si accede con ORCID: la password si cambia su "
                             "orcid.org.",
                        "On this node people log in with ORCID: the password is changed on "
                        "orcid.org."),

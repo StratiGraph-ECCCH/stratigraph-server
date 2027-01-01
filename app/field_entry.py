@@ -178,20 +178,20 @@ def declaration(environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         # because a signature is worth the door it came through.
         return {"regime": "trial", "min_length": n, "by_name": False, "trial": True,
                 "trial_users": testers, "trial_min_length": FIELD_MIN_LENGTH,
-                "it": (f"Nodo istituzionale con {testers} utenti di collaudo: si entra con ORCID, "
-                       "e soltanto gli utenti di collaudo entrano con una password del nodo, di "
+                "it": (f"Nodo istituzionale con {testers} utenti di collaudo: si accede con ORCID, "
+                       "e soltanto gli utenti di collaudo accedono con una password del nodo, di "
                        f"almeno {FIELD_MIN_LENGTH} caratteri. Quello che firmano loro è entrato "
                        "da questa porta, non da ORCID."),
-                "en": (f"Institutional node with {testers} trial users: people sign in with "
-                       "ORCID, and only the trial users sign in with a password of the node, of "
+                "en": (f"Institutional node with {testers} trial users: people log in with "
+                       "ORCID, and only the trial users log in with a password of the node, of "
                        f"at least {FIELD_MIN_LENGTH} characters. What they sign came in through "
                        "this door, not through ORCID.")}
     gives = node_kind.gives_field_passwords(environ)
     out = {"regime": "standard" if gives else "orcid", "min_length": n, "by_name": False,
            "it": (f"Le password di questo nodo hanno almeno {n} caratteri." if gives else
-                  "Su questo nodo si entra con ORCID: non dà password sue."),
+                  "Su questo nodo si accede con ORCID: non dà password sue."),
            "en": (f"Passwords on this node have at least {n} characters." if gives else
-                  "On this node people sign in with ORCID: it gives no passwords of its own.")}
+                  "On this node people log in with ORCID: it gives no passwords of its own.")}
     if testers and gives:
         # gli utenti di collaudo hanno il minimo del campo anche qui
         out["trial_users"] = testers
@@ -207,7 +207,7 @@ def preflight_line(environ: Optional[Dict[str, str]] = None) -> str:
     if not is_field(environ):
         return ""
     return (f"FIELD SIGN-IN (EM_NODE_KIND=field): passwords of at least {FIELD_MIN_LENGTH} "
-            f"characters (elsewhere {STANDARD_MIN_LENGTH}), and people may sign in with their "
+            f"characters (elsewhere {STANDARD_MIN_LENGTH}), and people may log in with their "
             "name instead of their iD. Declared on GET /v1/node (sign_in) and in the twinning "
             "receipt: what is signed here came in through this door.")
 
@@ -479,7 +479,7 @@ class SignIn:
     def why_not(self) -> str:
         return ("this node cannot let people in by name yet: it needs EM_FIELD_SIGNIN_CLIENT_ID "
                 "(and EM_FIELD_SIGNIN_CLIENT_SECRET for a confidential client), EM_KC_ADMIN_URL "
-                "and EM_KC_REALM. Sign in with your iD meanwhile, and tell the manager of this node")
+                "and EM_KC_REALM. Log in with your iD meanwhile, and tell the manager of this node")
 
     def _token(self, form: Dict[str, str]) -> Tuple[int, Dict[str, Any]]:
         url = f"{self.base}/realms/{self.realm}/protocol/openid-connect/token"

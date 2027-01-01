@@ -39,8 +39,8 @@ each way of installing a node, is at the top of
 [Running a node](DEPLOYMENT.md#the-one-setting-that-is-the-same-everywhere--em_node_kind).
 
 You can always ask a node what it is. Its **card**, `GET /v1/node` under its
-address (for example `https://em.localhost:8443/em/v1/node`), needs no sign-in
-and says its name, its kind, its version, how people sign in there and whether
+address (for example `https://em.localhost:8443/em/v1/node`), needs no login
+and says its name, its kind, its version, how people log in there and whether
 it has trial users. The console says the same thing in its top bar, and
 *Node health* adds what this kind of node still lacks.
 
@@ -49,16 +49,28 @@ it has trial users. The console says the same thing in its top bar, and
 Every person is an ORCID iD, on every node. What changes from node to node is
 how the node makes sure the iD belongs to the person in front of it.
 
-| node | how a person signs in | what you do first |
+| node | how a person logs in | what you do first |
 |---|---|---|
-| institutional | with ORCID | add the person in *People* before they sign in for the first time |
+| institutional | with ORCID | add the person in *People* before they log in for the first time |
 | field | surname (or iD) and a password the person chooses | make sure they travel with the ticket, then give them their enrolment code or QR card |
 | personal | the node's own password | nothing |
 
+**On the first day of a field or institutional node, write who manages it.**
+In the console, *Node health* → *The node's card* → *Who manages this node*:
+one line, a person or an office. The line starts empty and the node never
+fills it by itself, not even with the operators of its register, because the
+card is public and a name goes there only when somebody writes it knowing
+that. Until it is written the door has no name to give whoever asks for
+access, and on a field node the sentence «not on the list» of the login by
+name points nowhere. The preflight says so as advice
+(`preflight: advice — Nobody has written who manages this node…`) and so does
+*Node health*, among the other advice on the kind of node (`no-manager`);
+neither stops the node. A personal node does not need it.
+
 **On an institutional node** the door is ORCID. The realm lets a person in
 only if an account with their iD already exists, so you add the person in
-*People* first: the node creates the account, and their first ORCID sign-in
-is linked to it. A colleague from outside, invited to a room with a link,
+*People* first: the node creates the account, and the first time they log in
+with ORCID it is linked to it. A colleague from outside, invited to a room with a link,
 needs the same step. The link opens the room, not the node. An institutional
 node gives no field passwords and offers none at its door, with one exception,
 the trial users, described below. The first operator is a special case,
@@ -82,7 +94,7 @@ vouch for their iD when you type it. If the iD is wrong, their work will hang
 on an identity that does not exist, so read the check digit back to them. The
 third way is the reset: in the same *Field* panel you find the person by name
 and give them a temporary password, which they replace with their own at their
-next sign-in. After that, people sign in with their **surname** and their
+next login. After that, people log in with their **surname** and their
 password. Two people with the same surname are told apart by their passwords.
 On a field node a password may be as short as four characters, because it is
 typed on a phone many times a day on the site's own network. The node says so
@@ -91,20 +103,20 @@ nobody mistakes it for a lapse.
 
 The QR that opens the *enrolment page* must not be confused with the QR each
 room shows under *On the phone* in *Your rooms*: that one opens StratiField
-inside the room, for somebody who is already signed in.
+inside the room, for somebody who is already logged in.
 
 ### «Stay logged in on this computer», and the one file it needs
 
-The sign-in page has a box, empty by default: ticked, the session lasts
-fourteen days on that browser, closed or not; «Sign out» ends it. For people
-who sign in with a password this is a setting of the realm and nothing more.
+The login page has a box, empty by default: ticked, the session lasts
+fourteen days on that browser, closed or not; «Log out» ends it. For people
+who log in with a password this is a setting of the realm and nothing more.
 For people who come through ORCID, Keycloak needs **one file** in its
 `/opt/keycloak/providers/` folder, `em-remember.jar`, a small compiled Java
 authenticator that ships with the server (`dev-stack/keycloak/providers/`).
 No preview feature of Keycloak has to be switched on. After putting the file
 there and restarting Keycloak, run `python -m app.stay_logged_in --apply` once
 from the server; if the file is ever missing, the same command detaches it, so
-that signing in with ORCID keeps working, only without the long session. The
+that logging in with ORCID keeps working, only without the long session. The
 node's card says what holds: `sign_in.remember_orcid`. On a house's Keycloak
 the file is the house's to install:
 [the realm's README](../dev-stack/keycloak/README.md) has the commands and the
@@ -114,7 +126,7 @@ clicks.
 
 A field node is not registered with ORCID. It has no fixed address and no
 public domain, and in a trench it usually has no internet either. So it
-**never** offers «Sign in with ORCID», not even when a network is there. This
+**never** offers «Log in with ORCID», not even when a network is there. This
 is the job it was built for, not a broken setting. ORCID checks the iD once, at
 the institutional node. The field node inherits that check through the signed
 ticket and stands as guarantor for the person until the two nodes talk again.
@@ -122,7 +134,7 @@ If something on a field node says that its ORCID provider has no client, that
 is a true sentence about a door that does not exist there, not an alarm.
 The people you added without any check (from the *Field* panel, or by hand
 without a network) are marked «not verified» until the two nodes are
-reconciled. After reconciliation, the ones who have signed in with ORCID at the
+reconciled. After reconciliation, the ones who have logged in with ORCID at the
 institutional node lose the mark by themselves. How that works is in
 [The node's own API](NODE-ADMIN-API.md#verified-not-verified-reconciled-ed-26-dec-2026).
 
@@ -140,7 +152,7 @@ iD.
 The mark gives no power. It is neither a profile nor a role. It only opens a
 weaker door: a trial user's password may be four characters long on any
 node, and on an institutional node the password door, closed to everybody else,
-opens for trial users only. They sign in at the realm's page with their iD and
+opens for trial users only. They log in at the realm's page with their iD and
 that password.
 
 **A weak password on a trial node is a declared choice, and it ends with the
@@ -241,7 +253,9 @@ a Pi it is one command on the machine:
 
     docker exec em-dev-server python -m app.preflight
 
-It writes one line per thing declared and ends with
+It writes one line per thing declared, one line per piece of advice
+(`preflight: advice — …`: today only the empty «Who manages this node»,
+never a reason not to start), and ends with
 `preflight: configuration complete — starting.` On OpenShift it runs by itself
 before the server starts (see `deploy/openshift/README.md`, «The preflight»).
 The preflight reads the configuration and the register as they are *now*,
@@ -314,8 +328,8 @@ institutional node, a person who has never been added in *People* is stopped by
 the realm with a sentence saying their iD is not accredited: add them. A
 password refused on an institutional node by somebody who is not a trial user
 is the rule working as intended. If that person is testing, mark them as a
-trial user. If they are not, they sign in with ORCID. After a restart of the
-dev stack everybody signs in again, because its sign-in sessions do not
+trial user. If they are not, they log in with ORCID. After a restart of the
+dev stack everybody logs in again, because its login sessions do not
 survive a restart.
 
 **The two nodes do not talk.** In *Synchronisation*, press *Knock* next to the
@@ -330,11 +344,11 @@ and at the clock line on the same panel: a window is ignored when the clocks
 are more than ten minutes apart, and the report says so.
 
 **The node looks healthy and creates nobody.** The console works and
-*People* accepts a new person, but their first ORCID sign-in fails, or the
+*People* accepts a new person, but their first login with ORCID fails, or the
 answer says the account could not be made. This is almost always the
 Keycloak administrator credentials the server uses, which are separate from
 Keycloak's own administrator password. Change one without the other and
-nothing complains until somebody tries to sign in. *Node health* tries the
+nothing complains until somebody tries to log in. *Node health* tries the
 credentials and says `kc-admin-refused` when Keycloak refuses them. After you
 correct them, **recreate** the server's container: a plain restart keeps the old
 values. The full story, which once cost a day, is in

@@ -347,7 +347,7 @@ def open_targets(room: str, *, server: Optional[str] = None,
         "tools": {name: _tool_doors(name, link, web, base, room)
                   for name in wanted},
         "carries_token": False,
-        "note": "the link names a place, not a permission: the tool signs in by "
+        "note": "the link names a place, not a permission: the tool logs in by "
                 "itself (OIDC + PKCE) and holds its token in memory. If you are "
                 "not a member of this room yet, ask for an invite link instead — "
                 "that one carries a role.",
@@ -405,7 +405,7 @@ def parse(link: str) -> Dict[str, str]:
         raise HandoffError(
             f"this link carries {', '.join(forbidden)} — a handoff names a place "
             f"and never a permission. Refused so that sending one never starts "
-            f"working: the tool signs in by itself.")
+            f"working: the tool logs in by itself.")
 
     server = (query.get("server") or [""])[0].strip().rstrip("/")
     room = (query.get("room") or [""])[0].strip()

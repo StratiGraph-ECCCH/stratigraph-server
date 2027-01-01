@@ -311,7 +311,7 @@ def test_A_lo_script_senza_registro_dice_quale_strada_non_ha_potuto_guardare(kc)
     kc.add(DARIO, DARIO, linked=False)
     done = _script(DARIO, kc=kc, reg_dir=None)
     assert done.returncode == 4
-    assert "never signed in with ORCID" in done.stderr
+    assert "never logged in with ORCID" in done.stderr
     assert "attested by a trusted institutional" in done.stderr and "EM_PEOPLE_DIR" in done.stderr
     assert not [c for c in kc.calls if c[1].endswith("/reset-password")]
 
@@ -392,7 +392,7 @@ def test_C_la_riconciliazione_riempie_verified_by_e_rilanciata_non_raddoppia(nod
     assert first["reached"] is True, first
     assert first["presented"] == sorted([DARIO, ELENA]) and first["attested"] == []
     assert {w["orcid"] for w in first["waiting"]} == {DARIO, ELENA}
-    assert all("signs in with ORCID" in w["why"] for w in first["waiting"])
+    assert all("logs in with ORCID" in w["why"] for w in first["waiting"])
     assert wire == ["/v1/sync/people"]
 
     # all'istituzionale Elena è «presentata dal campo», una volta sola

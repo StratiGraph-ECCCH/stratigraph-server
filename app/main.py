@@ -373,7 +373,7 @@ long description, which is the reference for what it does and why.
 #: then the rooms and what lives in them, then the services.
 OPENAPI_TAGS = [
     {"name": "meta", "description": "This node: is it up, which versions it "
-     "speaks, what it can do, how to sign in, who you are."},
+     "speaks, what it can do, how to log in, who you are."},
     {"name": "rooms", "description": "Rooms, where a study is worked on: create "
      "and list them, read their document and what changed, write operations, "
      "invitations, and the questions a room answers about itself (who is "
@@ -4534,7 +4534,7 @@ async def start_photogrammetry(request: Request,
         # a 500 from inside a thread is a worse place to learn it
         raise HTTPException(status_code=403,
                             detail="a model with nobody's name on it is a record "
-                                   "nobody can defend: sign in")
+                                   "nobody can defend: log in")
 
     job = pg.JOBS.new(ask.room_id, author=who, mode=ask.mode,
                       auth=signature_auth(authenticator.require_token(request)))
@@ -4797,7 +4797,7 @@ async def place_document(room_id: str, document_id: str, request: Request,
     if who is None and authenticator.settings.enforcing:
         raise HTTPException(status_code=403,
                             detail="a placement with nobody's name on it is a "
-                                   "record nobody can defend: sign in")
+                                   "record nobody can defend: log in")
     from s3dgraphy.editorial import now_iso
 
     declared = {c: v for c, v in
@@ -4954,7 +4954,7 @@ async def start_projection(request: Request,
     if who is None and authenticator.settings.enforcing:
         raise HTTPException(status_code=403,
                             detail="a proposal with nobody's name on it is a "
-                                   "record nobody can defend: sign in")
+                                   "record nobody can defend: log in")
     if not ask.traces and not ask.masks:
         raise HTTPException(status_code=400,
                             detail="a projection needs at least one trace or one mask")
@@ -6507,7 +6507,7 @@ async def apply_ops(room_id: str, body: OpsIn, request: Request) -> OpsOut:
         # from deeper in is a worse place to learn it.
         raise HTTPException(status_code=403,
                             detail="operations with nobody's name on them are a "
-                                   "record nobody can defend: sign in")
+                                   "record nobody can defend: log in")
 
     if not body.ops:
         # Nothing to do, and nothing wrong with asking. Not a 400: an adapter
@@ -7342,7 +7342,7 @@ async def join_by_link(body: JoinIn, request: Request) -> JoinOut:
         raise HTTPException(
             status_code=401,
             detail=("an invitation opens the door; you still have to say who you "
-                    "are. Sign in with ORCID and follow the link again."
+                    "are. Log in with ORCID and follow the link again."
                     if not dev_mode else
                     "this instance has no identities (dev mode, no OIDC): there "
                     "is nobody to add to the room's access list"))
@@ -7968,7 +7968,7 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
             people_module.registry().get(key)):
         raise HTTPException(status_code=409, detail=(
             "this node declares itself institutional, and an institutional node gives no "
-            "field passwords: people sign in with ORCID here. The field password belongs to "
+            "field passwords: people log in with ORCID here. The field password belongs to "
             "the field node, which gives it to the people who leave for the campaign (People, "
             "on that node). If this node really is a field node, declare it: EM_NODE_KIND=field. "
             "If it only stands in for an institutional node (a test node without ORCID), mark "
@@ -10805,7 +10805,7 @@ def node_kind_report(request: Request) -> Dict[str, Any]:
         kc_alive=kc_alive, kc_why=kc_why,
         trusted_nodes=len(transfer_module.trusted()),
         test_people_on=people_module.test_people_switch(), node_name=node_name(),
-        trial_users=_trial_count())
+        trial_users=_trial_count(), managed_by=_card_managed_by())
 
 
 def _trial_count() -> int:
@@ -11731,7 +11731,7 @@ async def twinning_ticket(body: TwinTicketIn, request: Request) -> TwinTicketOut
         else:
             without_code.append({"orcid": orcid, "name": str(row.get("name") or ""),
                                  "why": ("not verified by ORCID on this node: the field cannot "
-                                         "attest them, so no enrolment code. They sign in with "
+                                         "attest them, so no enrolment code. They log in with "
                                          "ORCID here once, and the next ticket brings one")})
     codes = enrolment_module.make(with_code) if with_code else None
     try:
@@ -11895,7 +11895,7 @@ def twinning_accept(body: TwinAcceptIn, request: Request) -> TwinAcceptOut:
         notes.append(f"{enrolled['people']} person(s) can choose their own password here with "
                      f"their one-time enrolment code (POST /v1/enrol), until "
                      f"{enrolled['valid_until']}: they read the code at the institutional node, "
-                     "signed in with ORCID")
+                     "logged in with ORCID")
     if people_out.added or people_out.updated:
         notes.append("passwords never travel: each person chooses theirs here — with the "
                      "enrolment code, or given by hand (POST /v1/admin/people/{orcid}/password, "
@@ -11950,7 +11950,7 @@ def enrol(body: EnrolIn) -> Dict[str, Any]:
     as it was — only a password actually set spends it."""
     if not node_kind_module.gives_field_passwords():
         raise HTTPException(status_code=409, detail=(
-            "this node declares itself institutional: people sign in with ORCID here, and the "
+            "this node declares itself institutional: people log in with ORCID here, and the "
             "enrolment code belongs to the field node"))
     key = accredited_module.normalize(body.orcid) or ""
     if not people_module.valid_orcid(key):
@@ -11991,7 +11991,7 @@ def enrol(body: EnrolIn) -> Dict[str, Any]:
                             issuer=done["from"])
     out: Dict[str, Any] = {"orcid": key, "enrolled": True, "used_at": done["used_at"],
                            "way": done["result"],
-                           "next": ("sign in on this node with your iD and the password you just "
+                           "next": ("log in on this node with your iD and the password you just "
                                     "chose. The code is spent: it works nowhere else")}
     told = trial_module.card()
     if told["on"]:
@@ -12090,7 +12090,7 @@ def field_sign_in(body: FieldSignInIn):
     lift the wait. Reasons in `app/field_entry.py`."""
     if not field_entry_module.is_field():
         raise HTTPException(status_code=409, detail=(
-            "only a field node lets people in by name: here sign in with ORCID, or with your iD "
+            "only a field node lets people in by name: here log in with ORCID, or with your iD "
             "and password at the realm's page"))
     si = field_entry_module.signin()
     if not si.configured():
@@ -12116,7 +12116,7 @@ def field_sign_in(body: FieldSignInIn):
                 f"this node cannot check passwords right now: {exc}")) from None
         if payload.get("error") in ("unauthorized_client", "invalid_client"):
             raise HTTPException(status_code=503, detail=(
-                "the realm refuses this node's sign-in client "
+                "the realm refuses this node's login client "
                 f"({payload.get('error_description') or payload.get('error')}): the manager "
                 "checks EM_FIELD_SIGNIN_CLIENT_ID and its secret, and that the client allows "
                 "direct access grants"))
@@ -12194,7 +12194,7 @@ def field_sign_in(body: FieldSignInIn):
         status, payload = _try(orcid, body.new_password)
         if status != 200 or not payload.get("access_token"):
             raise HTTPException(status_code=502, detail=(
-                "your password is set, and the realm did not let you in with it yet: sign in "
+                "your password is set, and the realm did not let you in with it yet: log in "
                 "again"))
         hits = [(orcid, payload)]
     orcid, payload = hits[0]
@@ -12230,7 +12230,7 @@ def field_sign_in_refresh(body: FieldRefreshIn) -> Dict[str, Any]:
     except keycloak_admin.KeycloakError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     if status != 200 or not payload.get("access_token"):
-        raise HTTPException(status_code=401, detail="the session ended: sign in again")
+        raise HTTPException(status_code=401, detail="the session ended: log in again")
     return field_entry_module.tokens_out(payload)
 
 
@@ -12267,7 +12267,7 @@ def field_enrolment_code(body: FieldCodeIn, request: Request) -> Dict[str, Any]:
     if not field_entry_module.is_field():
         raise HTTPException(status_code=409, detail=(
             "only a field node issues enrolment codes by hand: on an institutional node people "
-            "sign in with ORCID, and the codes come with the twinning ticket"))
+            "log in with ORCID, and the codes come with the twinning ticket"))
     why = field_entry_module.orcid_problem(body.orcid)
     if why:
         raise HTTPException(status_code=400, detail=f"{why}. {field_entry_module.RISK_EN}")
@@ -12290,7 +12290,7 @@ def field_enrolment_code(body: FieldCodeIn, request: Request) -> Dict[str, Any]:
     if not name:
         raise HTTPException(status_code=400, detail=(
             "write the person's name: it is how this node will know them, and how they will "
-            "sign in with their phone"))
+            "log in with their phone"))
     running = [str(e.get("campaign_ends")) for e in twinning_module.accepted().values()
                if e.get("campaign_ends") and not twinning_module.ended(e.get("campaign_ends"))]
     try:
@@ -13032,7 +13032,7 @@ def sync_people(body: Dict[str, Any]) -> Dict[str, Any]:
             people_module.log_event("person.presented", by=f"node:{sender}", orcid=orcid,
                                     **({"how": how} if how else {}))
         out.append({"orcid": orcid, "verified": False, "why": (
-            f"presented at «{me}», not verified there yet: the person signs in with ORCID at "
+            f"presented at «{me}», not verified there yet: the person logs in with ORCID at "
             f"«{me}» (its manager adds them in People if they have no account), or a manager "
             "there corrects the iD; the next reconciliation brings the answer down. "
             + field_entry_module.ACCESS_EN)})
@@ -14638,7 +14638,7 @@ def _tool_errors_said() -> Dict[str, Any]:
             "why_not": ("" if receives else
                         "switched off" if not (problems_module.enabled()
                                                and problems_module.clients_enabled())
-                        else "this node has no sign-in: it could not give anybody "
+                        else "this node has no login: it could not give anybody "
                              "their reports back")}
 
 
@@ -14647,7 +14647,7 @@ def _signed_in_person(request: Request) -> str:
     who = None if principal.get("em_dev_mode") else identity_of(principal)
     if not who:
         raise HTTPException(status_code=401, detail=(
-            "a signed-in person is needed: a report is kept under its sender, "
+            "a logged-in person is needed: a report is kept under its sender, "
             "so that they can take it back"), headers={"WWW-Authenticate": "Bearer"})
     return who
 
@@ -15082,7 +15082,7 @@ def _asker(request: Request) -> Tuple[Dict[str, Any], str, bool]:
     if not orcid:
         raise access_requests_module.RequestRefused(
             403, "no_orcid", "Questo accesso non porta un ORCID iD.",
-            "This sign-in carries no ORCID iD.")
+            "This login carries no ORCID iD.")
     try:
         accredited = (accredited_module.is_accredited(orcid)
                       or people_module.known_by_a_person(people_module.registry().get(orcid)))
@@ -15144,7 +15144,7 @@ def ask_for_access(request: Request, body: AccessRequestIn = Body(...)):
             raise access_requests_module.RequestRefused(
                 403, "not_orcid",
                 "La richiesta si fa dopo l'accesso con ORCID: così il nodo sa che l'iD è tuo.",
-                "A request is made after signing in with ORCID: that is how the node "
+                "A request is made after logging in with ORCID: that is how the node "
                 "knows the iD is yours.")
         if enrolled:
             raise access_requests_module.RequestRefused(
@@ -15544,7 +15544,7 @@ def my_password(body: MyPasswordIn, request: Request):
     out: Dict[str, Any] = {
         "orcid": orcid, "password": "changed", "sessions_closed": True,
         "it": ("La password è cambiata. Le altre sessioni si sono chiuse: altre finestre e "
-               "altri telefoni rientrano con la password nuova."),
+               "altri telefoni accedono di nuovo con la password nuova."),
         "en": ("Your password is changed. Your other sessions are closed: other windows and "
                "phones log in again with the new password."),
     }
@@ -17090,7 +17090,7 @@ ENTRANCES: List[Dict[str, str]] = [
      "what": "the neighbours and their states, reduced — no internal hostname, "
              "no latency. What the front door composes itself from"},
     {"path": "/v1/auth-config", "key": "signin", "needs": "", "page": "",
-     "label": "How to sign in",
+     "label": "How to log in",
      "what": "the realm, the client and the endpoints a browser needs for "
              "OIDC + PKCE. Empty of secrets by construction"},
 ]

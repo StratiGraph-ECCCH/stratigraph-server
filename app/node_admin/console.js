@@ -562,7 +562,7 @@ async function boot() {
     if (result.ok) adoptSession(result);
     // la prova silenziosa che non trova una sessione non è un errore: si
     // mostra la porta, e basta
-    else if (!result.silent) say(`Sign-in did not complete: ${result.error}`, "bad");
+    else if (!result.silent) say(t("session.incomplete", { error: result.error }), "bad");
   }
 
   let me = await whoami();
@@ -601,7 +601,7 @@ async function enter(me) {
   void redrawBar(me.operator === true);
   whoEl.textContent = me.operator
     ? `operator${me.orcid ? " · " + me.orcid : " · dev mode"}`
-    : (me.orcid || "signed in");
+    : (me.orcid || "logged in");
   isOperator = me.operator === true;
   document.body.classList.remove("porta");
   document.body.classList.add("casa");

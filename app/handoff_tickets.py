@@ -157,7 +157,7 @@ class Tickets:
             ticket = self._by_digest.get(digest)
             if ticket is None or ticket.used or ticket.expires_at <= time.time():
                 raise TicketRefused(410, "this ticket is expired, already used "
-                                         "or unknown: sign in to the node")
+                                         "or unknown: log in to the node")
             if ticket.room_id != room_id:
                 # NON lo consumiamo: un biglietto buono speso sulla stanza
                 # sbagliata è un errore del chiamante, e bruciarlo gli

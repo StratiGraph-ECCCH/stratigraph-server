@@ -120,6 +120,55 @@ def managed_by() -> str:
     return managed_by_entry()["text"]
 
 
+# IL CONSIGLIO (1 gen 2027, MICRO «le parole e un consiglio»): la riga nasce
+# vuota e il nodo non la riempie mai da sé, quindi su un nodo da campo o
+# istituzionale appena fatto la porta non ha un nome da dare a chi chiede
+# l'accesso, e la frase «non sei in elenco» dell'ingresso col nome resta senza
+# rimando. Lo dicono, con le stesse parole, il preflight e il controllo del tipo
+# di nodo nella console: un consiglio, mai un errore, mai un avvio impedito.
+# Sul nodo personale non serve: chi lo gestisce è chi lo usa.
+ADVICE_KINDS = ("field", "institutional")
+
+
+def advice(kind: str) -> Dict[str, str]:
+    """`{it, en}`: la frase del consiglio per quel tipo di nodo. Il rimando
+    della frase «non sei in elenco» c'è solo dove c'è l'ingresso col nome, cioè
+    sul campo (`field_entry`)."""
+    if kind == "field":
+        it_why = ("la porta non ha un nome da dare a chi chiede l'accesso, e la frase «non sei in "
+                  "elenco» dell'ingresso col nome resta senza rimando")
+        en_why = ("the door has no name to give whoever asks for access, and the «not on the "
+                  "list» sentence of the login by name points nowhere")
+    else:
+        it_why = "la porta non ha un nome da dare a chi chiede l'accesso"
+        en_why = "the door has no name to give whoever asks for access"
+    return {"it": (f"Nessuno ha scritto chi gestisce questo nodo: {it_why}. Scrivilo nella "
+                   "console, Salute del nodo › La carta del nodo › Chi gestisce questo nodo (una "
+                   "persona o un ufficio)."),
+            "en": (f"Nobody has written who manages this node: {en_why}. Write it in the "
+                   "console, Node health › The node's card › Who manages this node (a person or "
+                   "an office).")}
+
+
+def managed_by_on_disk(environ: Optional[Dict[str, str]] = None) -> str:
+    """La riga come la troverà il server, letta senza il server: dalla stessa
+    cartella in cui il registro delle persone tiene `node-card.json`
+    (`people.people_store_from_env`). Non crea niente; '' se la cartella non è
+    dichiarata (il nodo terrà la carta in memoria, e nascerà vuota) o se il
+    file non c'è o non si legge. Per il preflight, che gira prima del server."""
+    env = dict(environ if environ is not None else os.environ)
+    directory = (env.get("EM_PEOPLE_DIR") or env.get("EM_ACL_DIR")
+                 or env.get("EM_SNAPSHOT_DIR") or "").strip()
+    if not directory:
+        return ""
+    try:
+        data = json.loads((pathlib.Path(directory) / "node-card.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    raw = (data.get("managed_by") or {}) if isinstance(data, dict) else {}
+    return str(raw.get("text") or "").strip() if isinstance(raw, dict) else ""
+
+
 def clean(text: Any) -> str:
     """Una riga: gli a capo e gli spazi ripetuti diventano uno spazio.
     ValueError oltre `MANAGED_BY_MAX` caratteri."""

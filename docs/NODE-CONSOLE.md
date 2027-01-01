@@ -60,6 +60,29 @@ accepted twinning) and has one line, «Who manages this node», that the manager
 writes — a person or an office — with the sentence that the card is public and
 anybody reads it. Empty until written. `GET, PUT /v1/admin/node-card`.
 
+While the line is empty, on a field or institutional node, the same card lists
+the advice `no-manager` with the others on the kind of node (`info`, like the
+missing name): «Nessuno ha scritto chi gestisce questo nodo…» / «Nobody has
+written who manages this node…», with where to write it. On a field node the
+sentence adds that «not on the list», the answer of the login by name, points
+nowhere. It goes away as soon as the line is saved. The preflight says the same
+sentence as `preflight: advice — …`, in both outcomes and never as a reason not
+to start. A personal node is not told (1 Jan 2027, MICRO «le parole e un
+consiglio»).
+
+### The three verbs (1 Jan 2027)
+
+«Verifica la firma» / «Verify the signature» is ORCID alone; «Accedi» / «Log
+in» is the node; «Entra» / «Enter» is a room. Since the MICRO «le parole e un
+consiglio» the whole English console says «Log in» and «Log out» (no «Sign in»,
+«sign-in», «signed in» left in `en`), and the Italian one says «Accedi» and
+«accesso» where it spoke of the node with «Firma», «firmato» or «entrare» (the
+fallback button, the gate, the realm line, the Field panel's reset, the
+enrolment page). «Firma» stays where it means signing the work, «Entra» where
+it means a room. The partners' languages are left empty and fall back to
+English, as always: nobody writes them by hand. `tests/test_le_parole_e_un_consiglio.py`
+keeps `en` free of «sign in».
+
 ## The shape
 
 A module is **three things and nothing else**:

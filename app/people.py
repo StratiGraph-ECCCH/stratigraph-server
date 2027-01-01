@@ -505,11 +505,11 @@ VERIFICATIONS = ("orcid", "attested", "unverified", "corrected", "unknown")
 UNVERIFIED_NOTE = (
     "Not verified: nobody has checked with ORCID that this iD belongs to this person — "
     "this node cannot (a field node never talks to ORCID) and no trusted institutional "
-    "node attests it. It is allowed, and discouraged: the person signs in and works, "
+    "node attests it. It is allowed, and discouraged: the person logs in and works, "
     "and what they sign is theirs and counts like any other signature; but the safe way "
     "is to bring people in the institutional node's package before leaving. At the "
     "first contact with the institutional node, reconcile (POST /v1/admin/people/reconcile): "
-    "either the person signs in with ORCID there and the attestation comes back, or the "
+    "either the person logs in with ORCID there and the attestation comes back, or the "
     "iD is corrected, with a trace in this node's log.")
 
 
@@ -627,7 +627,7 @@ def password_way(orcid: Optional[str], *, linked_here: bool = False,
         # E.D., 1 Jan 2027: on an institutional node the door opens for the
         # TRIAL USERS only — a mark on a person, not a switch of the node
         return None, ("this node declares itself institutional, and an institutional node gives "
-                      "no field passwords: people sign in with ORCID here. A node that only "
+                      "no field passwords: people log in with ORCID here. A node that only "
                       "stands in for an institutional one (a test node without ORCID) gives "
                       "one to the people its manager marks as trial users (POST "
                       f"/v1/admin/people/{key}/trial), and to nobody else")
@@ -648,10 +648,10 @@ def password_way(orcid: Optional[str], *, linked_here: bool = False,
     if person is not None and person.unverified_at:
         return "declared", ""
     field = node_kind.kind(environ) == "field"
-    first = (f"(1) ORCID here: {key} never signed in with ORCID on this node"
+    first = (f"(1) ORCID here: {key} never logged in with ORCID on this node"
              + (" — and a field node never talks to ORCID, so on this node that way is closed."
                 if field else
-                ": the person signs in online with ORCID once, then the password can be given."))
+                ": the person logs in online with ORCID once, then the password can be given."))
     if person is None:
         second = (f"(2) attested by a trusted institutional node: {key} is not in this node's "
                   "register — import the institutional node's signed people package (People → "
@@ -663,7 +663,7 @@ def password_way(orcid: Optional[str], *, linked_here: bool = False,
                   "package from a node that is.")
     else:
         second = (f"(2) attested by a trusted institutional node: no node on this node's trust "
-                  f"list attests {key} — it arrived «to verify». The person signs in with ORCID "
+                  f"list attests {key} — it arrived «to verify». The person logs in with ORCID "
                   "at the institutional node, and the reconciliation brings the attestation here "
                   "(POST /v1/admin/people/reconcile).")
     third = ("If you know who the person is and there is no network, you may still add them "

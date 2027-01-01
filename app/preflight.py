@@ -190,6 +190,23 @@ def declarations(environ: Optional[Dict[str, str]] = None) -> List[str]:
     return [line for line in lines if line]
 
 
+def advice(environ: Optional[Dict[str, str]] = None) -> List[str]:
+    """ADVICE, never a refusal (1 Jan 2027, MICRO «le parole e un consiglio»):
+    said in both outcomes and never counted in `problems()`, so it changes
+    neither the exit code nor whether the pod starts. One piece today: on a
+    field or institutional node, nobody has written who manages it
+    (`node_card`, the card's `managed_by`, read from the volume the server will
+    read). The personal node is left alone."""
+    env = dict(environ if environ is not None else os.environ)
+    from . import node_card, node_kind
+    kind = node_kind.kind(env)
+    if kind not in node_card.ADVICE_KINDS:
+        return []
+    if node_card.managed_by_on_disk(env):
+        return []
+    return [node_card.advice(kind)["en"]]
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     # the modules it imports log their own start-up warnings («DEV MODE — every
     # route OPEN») as they are built; here they would print, before the verdict,
@@ -199,6 +216,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     found = problems()
     for line in declarations():
         print(f"preflight: declared — {line}", file=sys.stderr)
+    for line in advice():
+        print(f"preflight: advice — {line}", file=sys.stderr)
     if found:
         print("preflight: this node will NOT start — "
               f"{len(found)} thing(s) missing from its configuration:",

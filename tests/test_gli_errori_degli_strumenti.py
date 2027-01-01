@@ -116,7 +116,7 @@ def test_un_nodo_senza_accesso_non_riceve(client, registro):
     assert answer.status_code == 404
     assert scritto(registro) == []
     said = client.get("/v1/health").json()["tool_errors"]
-    assert said["receives"] is False and "sign-in" in said["why_not"]
+    assert said["receives"] is False and "login" in said["why_not"]
 
 
 def test_la_variabile_la_spegne(client, registro, whoever, monkeypatch):

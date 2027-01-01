@@ -319,7 +319,7 @@ def test_NO_password_for_an_iD_ORCID_never_verified(be, client, kc):
     answer = client.post(f"/v1/admin/people/{CARLA}/password",
                          json={"password": "tempio-grande-1"}, headers=AUTH)
     assert answer.status_code == 409
-    assert "never signed in with ORCID" in answer.json()["detail"]
+    assert "never logged in with ORCID" in answer.json()["detail"]
 
 
 def test_a_TEST_person_gets_a_password_where_test_people_are_allowed(be, client, kc, monkeypatch):
