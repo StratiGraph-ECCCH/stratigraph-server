@@ -67,6 +67,7 @@ from . import models_catalog as models_module
 from . import phrasebook as phrasebook_module
 from . import phrasebook_feedback as feedback_module
 from . import voice_archive as voice_archive_module
+from . import ai_feedback as ai_feedback_module
 from . import recordings as recordings_module
 from . import my_files as my_files_module
 from . import proposals as proposals_module
@@ -1141,6 +1142,10 @@ class NodeOffers(BaseModel):
     #: nome: il nodo lo DICHIARA, perché una firma vale quanto la porta da cui
     #: è entrata. Lo stesso blocco viaggia nella ricevuta del gemellaggio
     sign_in: Dict[str, Any] = Field(default_factory=dict)
+    #: I RISCONTRI SULL'AI (1 gen 2027, `app/ai_feedback.py`): se il nodo li
+    #: raccoglie, per quali meccanismi, dove si mandano. Un client mostra i
+    #: pollici solo dove il nodo li raccoglie; `mechanisms` vuoto se spento
+    ai_feedback: Dict[str, Any] = Field(default_factory=dict)
 
 
 #: Where the desktop tools come from. Overridable per deployment (`EM_TOOLS_*`)
@@ -1210,7 +1215,17 @@ def node_offers() -> NodeOffers:
         voice=_voice_card(),
         trial=trial_module.card(),
         sign_in=field_entry_module.declaration(),
+        ai_feedback=_ai_feedback_card(),
     )
+
+
+def _ai_feedback_card() -> Dict[str, Any]:
+    """Il blocco `ai_feedback` della carta; una lettura caduta toglie solo lui."""
+    try:
+        return ai_feedback_module.public()
+    except Exception as exc:   # noqa: BLE001
+        _avvio.warning("ai feedback: the settings do not read: %s", exc)
+        return {}
 
 
 def _voice_card() -> Dict[str, Any]:
@@ -1324,6 +1339,9 @@ def health() -> Health:
             # /v1/rooms/{id}/ws-ticket`, poi `…/ws?ticket=`. Una pagina che non
             # vede questa parola usa `?token=`, che resta aperto.
             "ws_ticket": True,
+            # I RISCONTRI SULL'AI (1 gen 2027): `POST /v1/ai-feedback`; quali
+            # meccanismi il nodo raccoglie adesso lo dice `GET /v1/node`
+            "ai_feedback": True,
             # CHI TIENE UN `.blend` (31 ott 2026, MICRO-BLEND-OFFICINA-2): il
             # verbo `hold` e il frame `holds`; detto anche in `host_info.holds`
             "room_holds": True,
@@ -14337,6 +14355,10 @@ class FeedbackOut(BaseModel):
     phrase_id: str = ""
     phrase_known: bool = False
     total: int = 0
+    #: l'id del riscontro nell'archivio unico (`/v1/ai-feedback/{id}` lo
+    #: cambia o lo toglie), e il suo meccanismo
+    id: str = ""
+    mechanism: str = ""
 
 
 @v1.post("/phrasebook/feedback", summary="Say whether a phrase worked in the field", response_model=FeedbackOut, tags=["rooms"])
@@ -14363,26 +14385,30 @@ def phrasebook_feedback(request: Request, body: FeedbackIn = Body(...)) -> Feedb
             detail="a feedback names the phrase: its id (A21, or A21:it) or "
                    "the words that were actually said")
     known = phrasebook_module.phrase_known(said) if said else False
+    # DAL 1 GEN 2027 nell'archivio unico dei riscontri sull'AI, come
+    # `voice.understand`: pseudonimo, e spento se il nodo l'ha spento
     try:
-        feedback_module.add({
+        kept = feedback_module.add({
             "phrase_id": said, "language": (body.language or "").strip(),
             "text": body.text, "worked": body.worked, "note": body.note,
             "room": (body.room or "").strip(), "orcid": who,
-            "tool": body.tool, "engine": body.engine})
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
+            "tool": body.tool, "engine": body.engine}, check_switch=True)
+    except ai_feedback_module.Refused as exc:
+        raise _ai_feedback_refused(exc) from None
     return FeedbackOut(kept=True, phrase_id=said, phrase_known=known,
-                       total=feedback_module.count())
+                       total=feedback_module.count(), id=str(kept.get("id") or ""),
+                       mechanism="voice.understand")
 
 
 @v1.get("/phrasebook/feedback.csv", summary="The field's feedback on the phrasebook, as a CSV for the task force", tags=["rooms"],
-        responses={200: {"description": "a CSV: the phrasebook's columns plus the feedback's, with the ORCID and no names"}})
+        responses={200: {"description": "a CSV: the phrasebook's columns plus the feedback's, with a pseudonymous speaker and no names"}})
 def phrasebook_feedback_csv(request: Request):
     """The phrasebook's columns plus the feedback's, ready for the task force.
 
-    **No names.** The person is their ORCID and nothing else: an iD is a public
-    identifier somebody chose, a name in a CSV travelling between four
-    institutions is another thing. Whoever needs the name resolves it.
+    **No names, no ORCID, no room** (since 1 January 2027): the person is the
+    pseudonymous `speaker` of the voice archive, the same rule. The rows are
+    the `voice.understand` feedback of `/v1/ai-feedback` that name a phrase or
+    the words said.
     """
     from fastapi.responses import Response
 
@@ -14805,6 +14831,259 @@ def voice_archive_export(request: Request, body: VoiceExportIn = Body(...)):
 def voice_archive_exports(request: Request) -> Dict[str, Any]:
     _require_operator(request)
     return {"exports": voice_archive_module.exports()}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# I RISCONTRI SULL'AI — un pollice in su o in giù (E.D., 29 dic 2026; 1 gen 2027)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# Le regole stanno in `app/ai_feedback.py`: un posto solo per ogni meccanismo in
+# cui c'è l'AI, i riscontri del frasario dentro, pseudonimi con la regola
+# dell'archivio audio, fuori dal grafo, la stanza mai nelle esportazioni.
+
+class AiFeedbackIn(BaseModel):
+    """Un riscontro: che cosa si giudica, su o giù, e perché se la persona vuole."""
+
+    #: `voice.transcription`, `voice.understand`, `ask`, `assistant.proposal`,
+    #: `extraction`, `image.reading`
+    mechanism: str
+    #: `up` o `down` (anche `true`/`false`)
+    verdict: Any = None
+    #: facoltativo: un riscontro senza commento vale
+    comment: str = ""
+    #: l'oggetto giudicato: `archive`, `recording`, `transcript_version`,
+    #: `proposals`, `call`, `phrase`, `asset`, `path`, `text`
+    ref: Dict[str, Any] = Field(default_factory=dict)
+    engine: str = ""
+    engine_version: str = ""
+    phrasebook_version: str = ""
+    role: str = ""
+    tool: str = ""
+    language: str = ""
+    room: str = ""
+    #: chi manda: `stratifield/0.9`, `emstudio/…`
+    client: str = ""
+
+
+class AiFeedbackChangeIn(BaseModel):
+    verdict: Any = None
+    comment: Optional[str] = None
+
+
+class AiFeedbackSettingsIn(BaseModel):
+    enabled: Optional[bool] = None
+    mechanisms: Optional[List[str]] = None
+
+
+class AiFeedbackExportIn(BaseModel):
+    #: per chi: `phrasebook-task-force`, `arc`, o le parole di chi esporta
+    purpose: str
+    mechanism: str = ""
+    verdict: str = ""
+    since: str = ""
+    until: str = ""
+    phrase: str = ""
+    #: con gli audio a cui i riscontri si riferiscono (solo quelli con consenso)
+    with_audio: bool = True
+
+
+def _ai_feedback_refused(exc: "ai_feedback_module.Refused") -> HTTPException:
+    return HTTPException(status_code=exc.status, detail=str(exc))
+
+
+def _ai_feedback_operator(request: Request) -> bool:
+    """Un gestore del nodo (o il modo di sviluppo) tocca qualunque riscontro."""
+    try:
+        _require_operator(request)
+        return True
+    except HTTPException:
+        return False
+
+
+@v1.post("/ai-feedback", summary="Say whether what an AI tool did was right: thumb up or down, a comment if you like",
+         status_code=201, tags=["voice"],
+         responses={409: {"description": "the node does not collect feedback on this mechanism now"},
+                    403: {"description": "a room named without a role in it"}})
+async def give_ai_feedback(request: Request, body: AiFeedbackIn = Body(...)) -> Dict[str, Any]:
+    """One feedback on one result of an AI tool: the transcription of a voice,
+    the action the node understood, an answer of `/v1/ask`, an assistant's
+    proposal, an extraction, the reading of an image.
+
+    **The comment is optional**: a thumb without words is a feedback. The
+    person is never written: a pseudonymous `speaker`, the same rule and the
+    same code as the voice archive. The same person on the same object
+    (`mechanism` + `ref`) CHANGES their feedback rather than adding one —
+    `replaced: true` says so. A `ref.call` the node remembers fills the model
+    and the role from the node's own receipt; one it does not is kept and
+    marked (`checks.call_known: false`). A room takes a role in it.
+    """
+    principal = authenticator.require_token(request)
+    who = None if principal.get("em_dev_mode") else identity_of(principal)
+    room_id = (body.room or "").strip()
+    if room_id:
+        room = await _room_to_read(room_id)
+        if authorize(room, _ws._identity(principal) or "",
+                     dev_mode=bool(principal.get("em_dev_mode"))) is None:
+            raise HTTPException(status_code=403, detail=(
+                f"a feedback in the name of {room_id} takes a role in that room"))
+    try:
+        return ai_feedback_module.give(
+            orcid=who, mechanism=body.mechanism, verdict=body.verdict,
+            comment=body.comment, ref=body.ref, engine=body.engine,
+            engine_version=body.engine_version,
+            phrasebook_version=body.phrasebook_version, role=body.role,
+            tool=body.tool, language=body.language, room=room_id,
+            client=body.client)
+    except ai_feedback_module.Refused as exc:
+        raise _ai_feedback_refused(exc) from None
+
+
+@v1.patch("/ai-feedback/{feedback_id}", summary="Change your feedback: the verdict, the comment",
+          tags=["voice"])
+def change_ai_feedback(feedback_id: str, request: Request,
+                       body: AiFeedbackChangeIn = Body(...)) -> Dict[str, Any]:
+    who = _voice_caller(request)
+    try:
+        record = ai_feedback_module.change(
+            feedback_id, who, verdict=body.verdict, comment=body.comment,
+            operator=_ai_feedback_operator(request))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ai_feedback_module.Refused as exc:
+        raise _ai_feedback_refused(exc) from None
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"no feedback {feedback_id!r} here")
+    return record
+
+
+@v1.delete("/ai-feedback/{feedback_id}", summary="Take your feedback back", tags=["voice"])
+def remove_ai_feedback(feedback_id: str, request: Request) -> Dict[str, Any]:
+    who = _voice_caller(request)
+    try:
+        gone = ai_feedback_module.remove(feedback_id, who,
+                                         operator=_ai_feedback_operator(request))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    if not gone:
+        raise HTTPException(status_code=404, detail=f"no feedback {feedback_id!r} here")
+    return {"removed": feedback_id}
+
+
+@v1.get("/me/ai-feedback", summary="The feedback you gave on this node", tags=["voice"])
+def my_ai_feedback(request: Request) -> Dict[str, Any]:
+    who = _voice_caller(request)
+    if not who:
+        raise HTTPException(status_code=400, detail=(
+            "a feedback belongs to somebody: this token names nobody (dev mode)"))
+    held = ai_feedback_module.mine(who)
+    return {"total": len(held), "feedback": held, "pseudonymous": True}
+
+
+@v1.delete("/me/ai-feedback", summary="Delete every feedback you gave on this node, now", tags=["voice"])
+def forget_my_ai_feedback(request: Request) -> Dict[str, Any]:
+    """The deletion on request. Found by the pseudonymous speaker, which the
+    node — and only the node — can make from your iD."""
+    who = _voice_caller(request)
+    if not who:
+        raise HTTPException(status_code=400, detail=(
+            "a feedback belongs to somebody: this token names nobody (dev mode)"))
+    gone = ai_feedback_module.forget(who)
+    return {"forgotten": len(gone), "ids": gone}
+
+
+@v1.get("/admin/ai-feedback", summary="The feedback on the AI tools: the switch, the mechanisms, the picture (operators)",
+        tags=["node"])
+def ai_feedback_admin(request: Request, mechanism: str = "", since: str = "",
+                      until: str = "", room: str = "") -> Dict[str, Any]:
+    _require_operator(request)
+    try:
+        picture = ai_feedback_module.summary(mechanism=mechanism, since=since,
+                                             until=until, room=room)
+    except ai_feedback_module.Refused as exc:
+        raise _ai_feedback_refused(exc) from None
+    return {**ai_feedback_module.settings(), "picture": picture,
+            "known_mechanisms": [
+                {"id": m, "it": ai_feedback_module.MECHANISM_WORDS[m][0],
+                 "en": ai_feedback_module.MECHANISM_WORDS[m][1]}
+                for m in ai_feedback_module.MECHANISMS],
+            "legacy": ai_feedback_module.legacy(),
+            "exports": len([e for e in voice_archive_module.exports()
+                            if e.get("what") == "ai-feedback"]),
+            "pseudonymous": True, "anonymous": False}
+
+
+@v1.get("/admin/ai-feedback/summary", summary="The feedback, counted per mechanism and per version (operators)",
+        tags=["node"])
+def ai_feedback_summary(request: Request, mechanism: str = "", since: str = "",
+                        until: str = "", room: str = "", last: int = 20) -> Dict[str, Any]:
+    _require_operator(request)
+    try:
+        return ai_feedback_module.summary(mechanism=mechanism, since=since,
+                                          until=until, room=room, last=last)
+    except ai_feedback_module.Refused as exc:
+        raise _ai_feedback_refused(exc) from None
+
+
+@v1.put("/admin/ai-feedback", summary="Switch the feedback on or off, and for which mechanisms (operators)",
+        tags=["node"])
+def put_ai_feedback_admin(request: Request, body: AiFeedbackSettingsIn = Body(...)) -> Dict[str, Any]:
+    caller = _require_operator(request)
+    try:
+        ai_feedback_module.set_settings(enabled=body.enabled,
+                                        mechanisms=body.mechanisms, by=caller)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return ai_feedback_admin(request)
+
+
+@v1.get("/admin/ai-feedback/entries", summary="The feedback, newest first (operators)", tags=["node"])
+def ai_feedback_entries(request: Request, mechanism: str = "", verdict: str = "",
+                        speaker: str = "", room: str = "", engine: str = "",
+                        phrase: str = "", since: str = "", until: str = "",
+                        with_comment: bool = False, limit: int = 200) -> Dict[str, Any]:
+    _require_operator(request)
+    try:
+        found = ai_feedback_module.select(
+            mechanism=mechanism, verdict=verdict, speaker=speaker, room=room,
+            engine=engine, phrase=phrase, since=since, until=until,
+            with_comment=with_comment)
+    except ai_feedback_module.Refused as exc:
+        raise _ai_feedback_refused(exc) from None
+    return {"total": len(found), "entries": found[:max(1, min(int(limit), 5000))]}
+
+
+@v1.delete("/admin/ai-feedback/people/{orcid}", summary="Delete every feedback of a person, on their request (operators)",
+           tags=["node"])
+def forget_ai_feedback_for(orcid: str, request: Request) -> Dict[str, Any]:
+    """For whoever asks the node's manager instead of using StratiField."""
+    _require_operator(request)
+    gone = ai_feedback_module.forget(orcid)
+    return {"forgotten": len(gone), "ids": gone}
+
+
+@v1.post("/admin/ai-feedback/export", summary="The feedback and the consented recordings it is about, for the phrasebook task force or ARC (operators)",
+         tags=["node"], responses={200: {"description": "a zip: feedback.csv, feedback.jsonl, README.txt, audio/, audio-manifest.csv"}})
+def ai_feedback_export(request: Request, body: AiFeedbackExportIn = Body(...)):
+    """Pseudonymous, without the room. The recordings go only when their
+    speaker has not withdrawn consent, taken by the voice archive's own export.
+    Written in the voice archive's register of exports (`what: ai-feedback`)."""
+    from fastapi.responses import Response as _Response
+    caller = _require_operator(request)
+    if not (body.purpose or "").strip():
+        raise HTTPException(status_code=400, detail=(
+            "an export says what it is for: phrasebook-task-force, arc, or in words"))
+    try:
+        data, logged = ai_feedback_module.export(
+            by=caller, purpose=body.purpose.strip(), with_audio=body.with_audio,
+            filters={"mechanism": body.mechanism, "verdict": body.verdict,
+                     "since": body.since, "until": body.until, "phrase": body.phrase})
+    except ai_feedback_module.Refused as exc:
+        raise _ai_feedback_refused(exc) from None
+    stamp = logged["at"].replace(":", "").replace("-", "")
+    return _Response(content=data, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="ai-feedback-{stamp}.zip"',
+        "X-EM-Export-Count": str(logged["count"]),
+        "X-EM-Export-Audio": str(len(logged["ids"]))})
 
 
 class ProposalsActIn(BaseModel):

@@ -344,3 +344,12 @@ def _un_orologio_suo(monkeypatch):
     from app import clock as _clock
     monkeypatch.setattr(_clock, "_MEMORY", {})
     yield
+
+
+# I RISCONTRI SULL'AI (1 gen 2027) stanno nel registro del nodo; con le persone
+# in memoria stanno in un dizionario del modulo, che fra una prova e l'altra si
+# svuota — senza, un pollice di una prova si conterebbe nella successiva.
+@_pytest.fixture(autouse=True)
+def _un_registro_dei_riscontri_suo(monkeypatch):
+    from app import ai_feedback as _af
+    monkeypatch.setattr(_af, "_MEMORY", {})

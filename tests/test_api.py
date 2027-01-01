@@ -378,6 +378,18 @@ def test_the_openapi_schema_is_served():
                       ("PUT", "/v1/me/voice-consent"),
                       ("PATCH", "/v1/voice/archive/{entry_id}"),
                       ("DELETE", "/v1/admin/voice-archive/entries/{entry_id}"),
+                      # ── AND THE FEEDBACK ON THE AI TOOLS (1 Jan 2027) ─────
+                      #
+                      # Beside the rooms too (`app/ai_feedback.py`): a thumb says
+                      # how a tool worked, not what is in a unit. The PUT is the
+                      # node's switch; the PATCH and DELETE change or take back
+                      # ONE feedback, by who gave it or by an operator; the two
+                      # other DELETEs are the deletion on a person's request.
+                      ("PUT", "/v1/admin/ai-feedback"),
+                      ("PATCH", "/v1/ai-feedback/{feedback_id}"),
+                      ("DELETE", "/v1/ai-feedback/{feedback_id}"),
+                      ("DELETE", "/v1/me/ai-feedback"),
+                      ("DELETE", "/v1/admin/ai-feedback/people/{orcid}"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

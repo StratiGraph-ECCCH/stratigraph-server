@@ -178,6 +178,11 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `PATCH /v1/voice/archive/{entry_id}` | Complete a kept recording: its transcript, outcome, phrase *(voice)* | yes |
 | `GET /v1/me/voice-consent` | Your consent to keep your voice recordings, and how many are kept *(voice)* | yes |
 | `PUT /v1/me/voice-consent` | Give or withdraw your consent to keep your voice recordings *(voice)* | yes |
+| `POST /v1/ai-feedback` | Say whether what an AI tool did was right: thumb up or down, a comment if you like *(voice)* | yes |
+| `PATCH /v1/ai-feedback/{feedback_id}` | Change your feedback: the verdict, the comment *(voice)* | yes |
+| `DELETE /v1/ai-feedback/{feedback_id}` | Take your feedback back *(voice)* | yes |
+| `GET /v1/me/ai-feedback` | The feedback you gave on this node *(voice)* | yes |
+| `DELETE /v1/me/ai-feedback` | Delete every feedback you gave on this node, now *(voice)* | yes |
 | `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
 | `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
 | `POST /v1/rooms/{room_id}/ws-ticket` | A one-use, thirty-second ticket to open this room's WebSocket without a token in the address *(rooms)* | yes |
@@ -296,6 +301,12 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `POST /v1/admin/voice-archive/purge` | Delete now what has expired, reading the date on each object (operators) *(node)* | yes |
 | `POST /v1/admin/voice-archive/export` | A test set for the phrasebook task force or ARC, from consented recordings only (operators) *(node)* | yes |
 | `GET /v1/admin/voice-archive/exports` | Who exported the voice archive, when, for what (operators) *(node)* | yes |
+| `GET /v1/admin/ai-feedback` | The feedback on the AI tools: the switch, the mechanisms, the picture (operators) *(node)* | yes |
+| `GET /v1/admin/ai-feedback/summary` | The feedback, counted per mechanism and per version (operators) *(node)* | yes |
+| `PUT /v1/admin/ai-feedback` | Switch the feedback on or off, and for which mechanisms (operators) *(node)* | yes |
+| `GET /v1/admin/ai-feedback/entries` | The feedback, newest first (operators) *(node)* | yes |
+| `DELETE /v1/admin/ai-feedback/people/{orcid}` | Delete every feedback of a person, on their request (operators) *(node)* | yes |
+| `POST /v1/admin/ai-feedback/export` | The feedback and the consented recordings it is about, for the phrasebook task force or ARC (operators) *(node)* | yes |
 | `GET /v1/admin/node-kind` | What kind of node this is, and what it lacks for that kind (operators) *(node)* | yes |
 | `GET /v1/admin/trusted-nodes` | The nodes whose people packages this node accepts (operators) *(node)* | yes |
 | `PUT /v1/admin/trusted-nodes/{name}` | Trust another node's packages (operators) *(node)* | yes |

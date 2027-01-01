@@ -792,7 +792,9 @@ def summary() -> Dict[str, Any]:
 def by_phrase(feedback: Iterable[Dict[str, Any]] = ()) -> List[Dict[str, Any]]:
     """Per ogni frase: quanti audio, con quale esito, e quanti riscontri dal
     campo dicono che non ha funzionato. Il legame con `phrasebook_feedback`
-    passa per la FRASE e mai per la riga, che porta l'ORCID."""
+    passa per la FRASE e mai per la riga. (Dal 1 gen 2027 la riga non porta
+    più l'ORCID ma lo stesso parlante di qui, `ai_feedback.py`: la regola resta,
+    perché una frase è quello che si confronta.)"""
     table: Dict[str, Dict[str, Any]] = {}
 
     def row(pid: str) -> Dict[str, Any]:
@@ -885,32 +887,59 @@ def export(*, by: Optional[str], purpose: str, filters: Dict[str, str]) -> Tuple
     parlato — non esce. Uno zip con `manifest.csv`, `manifest.jsonl`,
     `README.txt` e `audio/<id>.<ext>`; e una riga nel registro delle
     esportazioni con chi, quando, per che cosa, e quali schede."""
-    import csv
     chosen = select(consented_only=True, **filters)
     buffer = io.BytesIO()
-    rows = []
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-        for record in chosen:
-            got = audio(str(record["id"]))
-            if got is None:
-                continue
-            name = f"audio/{record['id']}.{_extension(record.get('media_type', ''))}"
-            bundle.writestr(name, got[0])
-            rows.append({**{k: record.get(k, "") for k in EXPORT_COLUMNS}, "file": name})
-        text = io.StringIO()
-        writer = csv.DictWriter(text, fieldnames=list(EXPORT_COLUMNS))
-        writer.writeheader()
-        for r in rows:
-            writer.writerow({k: "" if r.get(k) is None else r.get(k) for k in EXPORT_COLUMNS})
-        bundle.writestr("manifest.csv", text.getvalue())
-        bundle.writestr("manifest.jsonl", "".join(
-            json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+        rows = _bundle(bundle, chosen, manifest="manifest.csv",
+                       jsonl="manifest.jsonl")
         bundle.writestr("README.txt", _export_readme(purpose, len(rows)))
     logged = {"at": _iso(now()), "by": _norm(by) if by else None,
               "purpose": str(purpose or ""), "filters": {k: v for k, v in filters.items() if v},
               "count": len(rows), "ids": [r["id"] for r in rows]}
     _log_export(logged)
     return buffer.getvalue(), logged
+
+
+def _bundle(bundle: "zipfile.ZipFile", chosen: Iterable[Dict[str, Any]], *,
+            manifest: str, jsonl: str = "") -> List[Dict[str, Any]]:
+    """Gli audio di `chosen` in `audio/<id>.<ext>`, e il manifesto. → le righe
+    del manifesto (una per audio che c'era davvero)."""
+    import csv
+    rows = []
+    for record in chosen:
+        got = audio(str(record["id"]))
+        if got is None:
+            continue
+        name = f"audio/{record['id']}.{_extension(record.get('media_type', ''))}"
+        bundle.writestr(name, got[0])
+        rows.append({**{k: record.get(k, "") for k in EXPORT_COLUMNS}, "file": name})
+    text = io.StringIO()
+    writer = csv.DictWriter(text, fieldnames=list(EXPORT_COLUMNS))
+    writer.writeheader()
+    for r in rows:
+        writer.writerow({k: "" if r.get(k) is None else r.get(k) for k in EXPORT_COLUMNS})
+    bundle.writestr(manifest, text.getvalue())
+    if jsonl:
+        bundle.writestr(jsonl, "".join(
+            json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    return rows
+
+
+def bundle_audio(bundle: "zipfile.ZipFile", ids: Iterable[str], *,
+                 manifest: str = "audio-manifest.csv") -> Dict[str, str]:
+    """Per l'esportazione dei riscontri sull'AI (`ai_feedback.export`): gli
+    audio nominati, **solo quelli di chi il consenso non l'ha tolto**, con la
+    stessa regola e lo stesso manifesto di `export`. → `{id: file nello zip}`."""
+    wanted = {str(i) for i in ids if i}
+    out_of = set(withdrawn_speakers())
+    chosen = []
+    for entry_id in sorted(wanted):
+        record = get(entry_id)
+        if record is None or record.get("speaker") in out_of:
+            continue
+        chosen.append(record)
+    rows = _bundle(bundle, chosen, manifest=manifest)
+    return {r["id"]: r["file"] for r in rows}
 
 
 def _export_readme(purpose: str, count: int) -> str:

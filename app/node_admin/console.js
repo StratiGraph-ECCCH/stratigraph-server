@@ -115,11 +115,15 @@ export const api = {
   },
   /** A FILE the node makes (MICRO-DTC8: the register of problems, exported):
    *  fetched with the token here, handed to the browser as a download. The
-   *  module names the path, never touches the token. */
-  async download(path, fallbackName = "download") {
+   *  module names the path, never touches the token. With a `body` it is a
+   *  POST (the exports of the voice archive and of the AI feedback say what
+   *  they are for in a body, 1 Jan 2027). */
+  async download(path, fallbackName = "download", body = undefined) {
     const headers = {};
     if (token) headers.Authorization = `Bearer ${token}`;
-    const answer = await fetch(BASE + path, { headers });
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const answer = await fetch(BASE + path, body === undefined ? { headers }
+      : { method: "POST", headers, body: JSON.stringify(body) });
     if (!answer.ok) throw new Error(`${answer.status} ${await answer.text()}`);
     const said = answer.headers.get("Content-Disposition") || "";
     const name = (said.match(/filename="([^"]+)"/) || [])[1] || fallbackName;

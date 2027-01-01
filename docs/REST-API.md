@@ -2648,6 +2648,33 @@ Settings: `EM_VOICE_ARCHIVE_DIR` (a folder; otherwise the node's bucket with
 the prefix, or `EM_VOICE_ARCHIVE_BUCKET`, or beside the snapshots),
 `EM_VOICE_ARCHIVE_MAX_BYTES` (200 MB).
 
+## Feedback on the AI tools: thumbs up and down (1 Jan 2027)
+
+Asked by E.D. on 29 December 2026. After a transcription, after the action the
+node understood, after an answer of `/v1/ask`, an assistant's proposal, an
+extraction or the reading of an image, the person says **up** or **down**, with
+a comment **if they like**. One store for every mechanism, beside the rooms and
+never in a graph; the phrasebook feedback is its `voice.understand`.
+
+```
+POST   /v1/ai-feedback        {"mechanism": "voice.understand", "verdict": "down",
+                               "comment": "", "ref": {"archive": "va-…", "proposals": ["p_81f2"]}}
+                              → 201 {id, speaker, replaced, checks, …}
+PATCH  /v1/ai-feedback/{id}   {"verdict": "up"}
+DELETE /v1/ai-feedback/{id}
+GET    /v1/me/ai-feedback
+DELETE /v1/me/ai-feedback     the deletion on request
+```
+
+The card (`GET /v1/node` → `ai_feedback`) says whether the node collects and for
+which mechanisms: a client shows the thumbs only there, and a `409` says the
+switch is off. Pseudonymous with the voice archive's rule (the same `speaker`),
+never an ORCID; the room stays on the node and never leaves in an export. The
+same person on the same object changes their thumb rather than adding one. The
+whole contract — mechanisms, `ref`, what the node checks, the picture per
+version, the export with the consented recordings — is
+[docs/AI-FEEDBACK.md](AI-FEEDBACK.md).
+
 ## A study in its room after s3Dgraphy dev253 (29 Dec 2026)
 
 **The room converts the document when it opens it.** s3Dgraphy 1.6.0.dev253
@@ -2897,6 +2924,11 @@ is the complete one. The node console's own routes are told in
 | `PATCH /v1/voice/archive/{entry_id}` | Complete a kept recording: its transcript, outcome, phrase *(voice)* | yes |
 | `GET /v1/me/voice-consent` | Your consent to keep your voice recordings, and how many are kept *(voice)* | yes |
 | `PUT /v1/me/voice-consent` | Give or withdraw your consent to keep your voice recordings *(voice)* | yes |
+| `POST /v1/ai-feedback` | Say whether what an AI tool did was right: thumb up or down, a comment if you like *(voice)* | yes |
+| `PATCH /v1/ai-feedback/{feedback_id}` | Change your feedback: the verdict, the comment *(voice)* | yes |
+| `DELETE /v1/ai-feedback/{feedback_id}` | Take your feedback back *(voice)* | yes |
+| `GET /v1/me/ai-feedback` | The feedback you gave on this node *(voice)* | yes |
+| `DELETE /v1/me/ai-feedback` | Delete every feedback you gave on this node, now *(voice)* | yes |
 | `POST /v1/rooms/{room_id}/handoff-ticket` | A one-minute ticket to open this room in a tool without signing in again *(rooms)* | yes |
 | `POST /v1/handoff/redeem` | Spend an «Open in…» ticket: a token for that room *(rooms)* | — |
 | `GET /v1/rooms` | The rooms you have a role in *(rooms)* | yes |

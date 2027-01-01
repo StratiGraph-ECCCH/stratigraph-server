@@ -51,7 +51,7 @@ cloud in step today (field ↔ cloud synchronisation); and, in Italian, what the
 two Heriverse images still need before they can be published.
 
 **Building a client.** The REST door of a room, the field tools an assistant
-calls on the node's MCP surface, the provisional fake of ARC's speech services,
+calls on the node's MCP surface, the provisional fake of ARC's speech services, the thumbs up and down on what the AI tools did,
 the node's own API, the vocabularies, the snapshots of a Blender file, and the specification of the two
 reading routes.
 
@@ -70,6 +70,7 @@ HERIVERSE-IMMAGINI
 REST-API
 MCP
 ARC-SPEECH-MOCK
+AI-FEEDBACK
 NODE-ADMIN-API
 VOCABULARIES-API
 SCORTA

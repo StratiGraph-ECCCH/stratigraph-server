@@ -28,6 +28,7 @@ import "./modules/trash.js";
 import "./modules/resources.js";
 import "./modules/health.js";
 import "./modules/problems.js";
+import "./modules/ai_feedback.js";
 
 // ── the seams, declared and NOT built ────────────────────────────────────────
 //

@@ -92,6 +92,7 @@ now points one way (module → shell) and `boot()` runs after they have register
 | `storage.js` | `GET /v1/admin/storage`, `GET /v1/admin/assets` | the stores by name, the space of each room, missing containers, orphan digests, and the files one by one |
 | `trash.js` | `GET /v1/admin/trash` | the rooms and files in the trash, until when, and taking them back |
 | `health.js` | `GET /v1/admin/health`, `GET /v1/admin/node-kind` | per-service state with latency, what the bucket holds, the versions in view, and what the node's kind still lacks |
+| `ai_feedback.js` | `GET, PUT /v1/admin/ai-feedback`, `POST /v1/admin/ai-feedback/export` | «AI feedback» (1 Jan 2027): the node's switch and which mechanisms it collects (what the card tells the clients), per mechanism how many thumbs up and down and the share, the trend per version (engine, engine version, phrasebook), the latest comments, and the export for the phrasebook task force or ARC — the feedback, and the recordings it names only where consent is on, without the room. Pseudonymous: a speaker code, never an ORCID (`docs/AI-FEEDBACK.md`) |
 
 ### Declared, and deliberately not built
 

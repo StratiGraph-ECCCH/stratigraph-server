@@ -28,6 +28,31 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **I riscontri sull'AI: un pollice in su o in giù, e un commento se c'è** (1 gen 2027,
+  MICRO, richiesta di E.D. del 29 dicembre, T7.3, WP4). Un posto solo sul nodo
+  (`app/ai_feedback.py`, nel registro accanto ai consensi della voce, mai in una stanza) per
+  ogni meccanismo in cui c'è l'AI: `voice.transcription`, `voice.understand`, `ask`,
+  `assistant.proposal`, `extraction`, `image.reading`. Ogni riscontro porta meccanismo,
+  verdetto, commento facoltativo, il riferimento all'oggetto giudicato (audio archiviato,
+  registrazione, proposte, ricevuta della chiamata, frase, file), motore e versioni, la
+  stanza e la data, e la persona **pseudonima con la regola dell'archivio audio** (lo stesso
+  `speaker`, mai l'ORCID). La stessa persona sullo stesso oggetto cambia il suo pollice, non
+  lo somma; una ricevuta che il nodo ricorda dà modello e ruolo (la parola del nodo), una
+  che non ricorda si tiene e si marca. `POST /v1/ai-feedback`, `PATCH`/`DELETE
+  /v1/ai-feedback/{id}`, `GET`/`DELETE /v1/me/ai-feedback` (la cancellazione su richiesta);
+  per i gestori `GET`/`PUT /v1/admin/ai-feedback` (interruttore e meccanismi),
+  `…/summary` (per meccanismo e per versione), `…/entries`, `DELETE
+  …/people/{orcid}`, `POST …/export` (riscontri senza stanza, più gli audio nominati solo
+  con consenso, presi dall'esportazione dell'archivio e scritti nel suo registro). La carta
+  del nodo dice se e per quali meccanismi (`GET /v1/node` → `ai_feedback`),
+  `capabilities.ai_feedback` in `/v1/health`. Una pagina della console, «Riscontri
+  sull'AI». Niente MCP: il pollice è un gesto di una persona. **I riscontri del frasario
+  stanno dentro**: `POST /v1/phrasebook/feedback` scrive un `voice.understand` (risponde
+  anche con `id`), non chiede più `EM_PHRASEBOOK_DIR`, risponde 409 se il nodo l'ha spento;
+  le righe vecchie di `feedback.jsonl` si importano una volta, pseudonime, e il file resta
+  com'era. **Cambiato rispetto al 15 dicembre**: il CSV per la task force porta `speaker`
+  al posto dell'ORCID e non ha più la colonna della stanza. Il contratto, in inglese, in
+  `docs/AI-FEEDBACK.md`. 25 prove nuove (`tests/test_i_riscontri_sull_ai.py`).
 - **Il biglietto monouso per aprire il collegamento alla stanza, e nessun gettone nei log**
   (1 gen 2027, MICRO, richiesta della chat «EMStudio · sviluppo», punto 1 della nota del 30
   dicembre). Misurato sulla pila di sviluppo con un gettone finto: il nodo scriveva

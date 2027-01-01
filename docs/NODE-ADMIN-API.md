@@ -1403,6 +1403,9 @@ they are listed here so the console's whole API is on one page.
 | `POST /v1/admin/peers/{name}/knock` | The test knock: one signed question with nothing to ask — `reached`, or `why`; and `resolution` (what resolving the address's host answered from this node) with a `hint` when the name does not resolve |
 | `GET /v1/admin/sync/last` | Per room and peer, the last delivery that went through, the last that did not and why, the last pull — in this process's memory since it started, never a register |
 | `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise), and the window at the field's hour (`window: {from, to, tz, outside}`, outside `nothing` or `graph`); the answer says when the next round falls, what it will do, and the first round inside the window |
+| `GET, PUT /v1/admin/ai-feedback` · `GET /v1/admin/ai-feedback/summary` · `GET /v1/admin/ai-feedback/entries` | The feedback on the AI tools (1 Jan 2027): the switch and the mechanisms collected, the picture per mechanism and per version, the feedback one by one — pseudonymous speakers, never an ORCID (`docs/AI-FEEDBACK.md`) |
+| `DELETE /v1/admin/ai-feedback/people/{orcid}` | Every feedback of a person, deleted on their request |
+| `POST /v1/admin/ai-feedback/export` | A zip for the phrasebook task force or ARC: the feedback without the room, and the recordings it names only where the speaker's consent is on; written in the voice archive's register of exports |
 
 ## Where to read more
 
