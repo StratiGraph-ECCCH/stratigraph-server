@@ -149,9 +149,10 @@ secret, can — that is what makes the deletion on request possible, and why
 these data are **pseudonymous, not anonymous**. A comment is free text and may
 say more than it should. Say so on the page where it is written.
 
-The room is kept on the node, to read the picture per excavation. It **never
-leaves** the node in an export: a room and an hour are often enough to say who
-was there.
+The room is kept on the node, to read the picture per excavation, and it
+**leaves with the exports** (decision of E.D., 1 January 2027): without the room
+nobody knows what the feedback is about. The person is still only the
+pseudonymous `speaker`, never the ORCID.
 
 ## 6 · The picture, for the people who run the node
 
@@ -177,7 +178,7 @@ POST /v1/admin/ai-feedback/export
 {"purpose": "phrasebook-task-force", "mechanism": "", "verdict": "",
  "since": "", "until": "", "phrase": "", "with_audio": true}
 → 200 application/zip
-  feedback.csv, feedback.jsonl     one row per feedback, no room, no ORCID
+  feedback.csv, feedback.jsonl     one row per feedback, with its room, no ORCID
   audio/<va-id>.<ext>              the recordings the feedback names
   audio-manifest.csv               the voice archive's manifest for them
   README.txt
@@ -194,7 +195,7 @@ recordings. `purpose` is required. Headers: `X-EM-Export-Count` (feedback),
 `GET /v1/phrasebook/feedback.csv` remains, for the task force's old habit: the
 `voice.understand` feedback that name a phrase or the words said, with the
 phrasebook's columns. Since 1 January 2027 its person column is `speaker`, not
-the ORCID, and it has no room column.
+the ORCID, and it keeps the `room` column.
 
 ## 8 · The phrasebook feedback, inside
 

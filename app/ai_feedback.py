@@ -694,15 +694,15 @@ def public() -> Dict[str, Any]:
 
 EXPORT_COLUMNS = ("id", "mechanism", "verdict", "comment", "engine",
                   "engine_version", "phrasebook_version", "role", "tool",
-                  "language", "at", "changed_at", "speaker", "ref_archive",
+                  "language", "room", "at", "changed_at", "speaker", "ref_archive",
                   "ref_recording", "ref_transcript_version", "ref_proposals",
                   "ref_call", "ref_phrase", "ref_asset", "ref_path", "ref_text",
                   "audio_file")
 
 
 def _export_row(record: Dict[str, Any], audio_file: str = "") -> Dict[str, Any]:
-    """La riga che esce: SENZA la stanza (una stanza più un'ora dicono chi
-    c'era), col parlante e basta."""
+    """La riga che esce: con la stanza (decisione di E.D. del 1 gen 2027:
+    senza non si sa di che cosa si parla), col parlante e mai l'ORCID."""
     ref = record.get("ref") or {}
     row = {k: record.get(k) for k in EXPORT_COLUMNS if not k.startswith("ref_")}
     for key in REF_KEYS:
@@ -758,8 +758,8 @@ def _export_readme(purpose: str, count: int, audio: int) -> str:
         f"purpose: {purpose or '(not said)'}\n"
         f"feedback: {count}\n"
         f"recordings: {audio} (only those kept with consent)\n\n"
-        "These data are PSEUDONYMOUS, NOT ANONYMOUS. No name, no ORCID and no\n"
-        "room is in them; `speaker` is a code made by one node, the same code\n"
+        "These data are PSEUDONYMOUS, NOT ANONYMOUS. No name and no ORCID are\n"
+        "in them; `room` says where it happened, and `speaker` is a code made by one node, the same code\n"
         "in the feedback and in the recordings. A voice identifies who speaks,\n"
         "and a comment is free text: it may say more than it should. Use them\n"
         "only to make the AI tools work and to improve them, do not try to\n"
@@ -771,8 +771,7 @@ def as_phrasebook_csv(known: Iterable[Dict[str, Any]] = ()) -> str:
     """Il CSV della task force del frasario (`GET /v1/phrasebook/feedback.csv`),
     dai riscontri `voice.understand` che nominano una frase o il testo detto.
     Le colonne del frasario più quelle del riscontro; per la persona il
-    PARLANTE (`speaker`) e non più l'ORCID, e niente stanza: la regola
-    dell'archivio."""
+    PARLANTE (`speaker`) e non più l'ORCID; la stanza resta (`room`)."""
     by_id: Dict[str, Dict[str, Any]] = {}
     for phrase in known:
         pid = str(phrase.get("id") or "")
@@ -781,7 +780,7 @@ def as_phrasebook_csv(known: Iterable[Dict[str, Any]] = ()) -> str:
             by_id[f"{pid}:{lang}"] = phrase
             by_id.setdefault(pid, phrase)
     header = ["phrase_id", "language", "family", "tool", "phrase_text",
-              "said_text", "worked", "note", "speaker", "at", "engine",
+              "said_text", "worked", "note", "room", "speaker", "at", "engine",
               "phrasebook_version", "feedback_id"]
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -801,8 +800,8 @@ def as_phrasebook_csv(known: Iterable[Dict[str, Any]] = ()) -> str:
             str(phrase.get("text") or ""), str(ref.get("text") or ""),
             "" if verdict is None else ("yes" if verdict == "up" else "no"),
             str(record.get("comment") or ""),
-            # NIENTE STANZA e niente ORCID: il parlante, come nell'archivio
-            str(record.get("speaker") or ""), str(record.get("at") or ""),
+            # la stanza resta; niente ORCID: il parlante, come nell'archivio
+            str(record.get("room") or ""), str(record.get("speaker") or ""), str(record.get("at") or ""),
             str(record.get("engine") or ""),
             str(record.get("phrasebook_version") or ""), str(record.get("id"))])
     return buffer.getvalue()

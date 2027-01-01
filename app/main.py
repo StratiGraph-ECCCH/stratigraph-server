@@ -14507,12 +14507,13 @@ def phrasebook_feedback(request: Request, body: FeedbackIn = Body(...)) -> Feedb
 
 
 @v1.get("/phrasebook/feedback.csv", summary="The field's feedback on the phrasebook, as a CSV for the task force", tags=["rooms"],
-        responses={200: {"description": "a CSV: the phrasebook's columns plus the feedback's, with a pseudonymous speaker and no names"}})
+        responses={200: {"description": "a CSV: the phrasebook's columns plus the feedback's, with a pseudonymous speaker, the room and no names"}})
 def phrasebook_feedback_csv(request: Request):
     """The phrasebook's columns plus the feedback's, ready for the task force.
 
-    **No names, no ORCID, no room** (since 1 January 2027): the person is the
-    pseudonymous `speaker` of the voice archive, the same rule. The rows are
+    **No names, no ORCID** (since 1 January 2027): the person is the
+    pseudonymous `speaker` of the voice archive, the same rule; the `room` stays
+    (E.D., 1 Jan 2027: without it nobody knows what is being talked about). The rows are
     the `voice.understand` feedback of `/v1/ai-feedback` that name a phrase or
     the words said.
     """
@@ -15170,7 +15171,7 @@ def forget_ai_feedback_for(orcid: str, request: Request) -> Dict[str, Any]:
 @v1.post("/admin/ai-feedback/export", summary="The feedback and the consented recordings it is about, for the phrasebook task force or ARC (operators)",
          tags=["node"], responses={200: {"description": "a zip: feedback.csv, feedback.jsonl, README.txt, audio/, audio-manifest.csv"}})
 def ai_feedback_export(request: Request, body: AiFeedbackExportIn = Body(...)):
-    """Pseudonymous, without the room. The recordings go only when their
+    """Pseudonymous, with the room. The recordings go only when their
     speaker has not withdrawn consent, taken by the voice archive's own export.
     Written in the voice archive's register of exports (`what: ai-feedback`)."""
     from fastapi.responses import Response as _Response

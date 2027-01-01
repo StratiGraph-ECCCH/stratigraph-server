@@ -295,7 +295,7 @@ def test_il_quadro_per_meccanismo_e_per_versione(client, be):
 
 # ── 8 · l'esportazione ───────────────────────────────────────────────────────
 
-def test_l_esportazione_porta_gli_audio_con_consenso_e_nessuna_stanza(client, be):
+def test_l_esportazione_porta_gli_audio_con_consenso_e_la_stanza(client, be):
     _stanza()
     be(ANNA)
     anna_audio = va.keep(FINTO, orcid=ANNA, kind="command")["id"]
@@ -318,7 +318,7 @@ def test_l_esportazione_porta_gli_audio_con_consenso_e_nessuna_stanza(client, be
     assert not any(bruno_audio in n for n in names if n.startswith("audio/"))
     text = bundle.read("feedback.csv").decode()
     rows = list(csv.DictReader(io.StringIO(text)))
-    assert "room" not in rows[0] and "cantiere" not in text
+    assert "room" in rows[0] and "cantiere" in {r["room"] for r in rows}
     assert ANNA not in text and BRUNO not in text
     assert "PSEUDONYMOUS, NOT ANONYMOUS" in bundle.read("README.txt").decode()
     logged = [e for e in va.exports() if e.get("what") == "ai-feedback"]
@@ -345,8 +345,9 @@ def test_le_righe_vecchie_si_importano_pseudonime_e_il_file_resta(client, be, no
     assert feedback_module.count() == 2, "una volta sola"
     csv_text = client.get("/v1/phrasebook/feedback.csv").text
     header = csv_text.splitlines()[0]
-    assert "speaker" in header and "orcid" not in header and "room" not in header
+    assert "speaker" in header and "orcid" not in header and "room" in header
     assert ANNA not in csv_text and va.speaker_of(ANNA) in csv_text
+    assert "cantiere" in csv_text, "la stanza resta nel CSV"
     told = {r["phrase_id"]: r for r in feedback_module.rows()}
     assert told["A21"]["worked"] is False and told["B02"]["worked"] is True
     assert "orcid" not in told["A21"]

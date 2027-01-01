@@ -28,6 +28,7 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **La stanza resta nelle esportazioni dei riscontri sull'AI** (1 gen 2027, MICRO; decisione di E.D. del 1 gennaio, punto 3 del referto: senza la stanza non si sa di che cosa si parla). La colonna `room` torna in `feedback.csv`/`feedback.jsonl` dello zip (`POST /v1/admin/ai-feedback/export`) e in `GET /v1/phrasebook/feedback.csv`; il parlante resta lo pseudonimo, mai l'ORCID. README dello zip, docs/AI-FEEDBACK.md, REST-API, NODE-ADMIN-API, NODE-CONSOLE e prove aggiornati.
 - **La porta di un nodo istituzionale senza ORCID, e le persone tolte** (1 gen 2027, MICRO;
   decisione di E.D. del 1 gennaio, dal collaudo della consegna di Templu Mare al Pi del 29
   dicembre). Misurato prima: un istituzionale in collaudo rifiutava la password da campo

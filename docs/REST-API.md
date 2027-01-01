@@ -2733,7 +2733,7 @@ DELETE /v1/me/ai-feedback     the deletion on request
 The card (`GET /v1/node` → `ai_feedback`) says whether the node collects and for
 which mechanisms: a client shows the thumbs only there, and a `409` says the
 switch is off. Pseudonymous with the voice archive's rule (the same `speaker`),
-never an ORCID; the room stays on the node and never leaves in an export. The
+never an ORCID; the room stays, in the exports too (E.D., 1 Jan 2027). The
 same person on the same object changes their thumb rather than adding one. The
 whole contract — mechanisms, `ref`, what the node checks, the picture per
 version, the export with the consented recordings — is
