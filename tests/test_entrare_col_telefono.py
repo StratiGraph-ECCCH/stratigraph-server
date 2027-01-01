@@ -351,6 +351,8 @@ def test_la_carta_l_auth_config_e_il_preflight_dichiarano_il_regime(campo, monke
         auth = campo["c"].get("/v1/auth-config").json()
     assert carta["regime"] == "field" and carta["min_length"] == 4 and carta["by_name"] is True
     assert "4" in carta["it"] and "4" in carta["en"]
+    assert carta["choose_password_url"] == "/home/enrol.html"
+    assert campo["c"].get(carta["choose_password_url"]).status_code == 200
     assert auth["password_min_length"] == 4 and auth["field_sign_in"] is True
     righe = preflight.declarations({"EM_NODE_KIND": "field"})
     assert any(r.startswith("FIELD SIGN-IN") and "at least 4" in r for r in righe)
@@ -360,6 +362,7 @@ def test_la_carta_l_auth_config_e_il_preflight_dichiarano_il_regime(campo, monke
         carta = campo["c"].get("/v1/node").json()["sign_in"]
         auth = campo["c"].get("/v1/auth-config").json()
     assert carta["regime"] == "orcid" and carta["min_length"] == 8 and not carta["by_name"]
+    assert "choose_password_url" not in carta
     assert auth["password_min_length"] == 8 and auth["field_sign_in"] is False
 
 

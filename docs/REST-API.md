@@ -2905,6 +2905,13 @@ facts a sign-in page needs (`password_min_length`, `field_sign_in`), and the
 twinning receipt carries the same block to the institutional node, which shows
 it per field in `GET /v1/admin/twinning` (`field_sign_in`).
 
+`sign_in.choose_password_url` (1 Jan 2027, E.D.'s decision on the StratiField
+report «le quattro frasi», question 3): the address of the node's page where a
+person on their first time chooses their password — the card page with the QR
+(`/home/enrol.html`), absolute or relative to the node root (today relative).
+Absent when the node gives no passwords (`regime: orcid`) or has no such page.
+The twinning receipt's `sign_in` block does not carry it.
+
 **Stay logged in on this computer** (1 Jan 2027, `app/stay_logged_in.py`). The
 realm's sign-in page carries a box, empty by default: «Resta collegato su
 questo computer — spuntala solo su un computer tuo» / «Stay logged in on this

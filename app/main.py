@@ -1270,7 +1270,7 @@ def node_offers() -> NodeOffers:
         node_class=_node_class_card(),
         voice=_voice_card(),
         trial=trial_module.card(),
-        sign_in={**field_entry_module.declaration(), **stay_module.card()},
+        sign_in=_card_sign_in(),
         ai_feedback=_ai_feedback_card(),
         parent=_card_parent(),
         managed_by=_card_managed_by(),
@@ -11931,6 +11931,18 @@ class EnrolIn(BaseModel):
     code: str
     #: the password the person chooses for THIS node. Never logged, never returned
     password: str
+
+
+def _card_sign_in() -> Dict[str, Any]:
+    """The `sign_in` block of the card. `choose_password_url` (E.D., 1 Jan 2027):
+    where a person on their first time chooses the password — the card page with
+    the QR, relative to the node root. Absent when the node gives no passwords
+    (`orcid` regime) or does not serve that page."""
+    out = {**field_entry_module.declaration(), **stay_module.card()}
+    if out.get("regime") != "orcid" and (_CONSOLE / "enrol.html").is_file() \
+            and _CONSOLE.is_dir():
+        out["choose_password_url"] = "/home/enrol.html"
+    return out
 
 
 @v1_public.post("/enrol", summary="Choose your password on a field node with your one-time enrolment code",
