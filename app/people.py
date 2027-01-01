@@ -146,7 +146,10 @@ class Person:
                  presented_declared_by: Optional[str] = None,
                  presented_declared_at: Optional[str] = None,
                  trial_at: Optional[str] = None, trial_by: Optional[str] = None,
-                 trial_why: Optional[str] = None) -> None:
+                 trial_why: Optional[str] = None,
+                 lang: Optional[str] = None, lang_at: Optional[str] = None,
+                 picture_at: Optional[str] = None,
+                 picture_sha: Optional[str] = None) -> None:
         self.orcid = normalize(orcid) or ""
         self.name = str(name or "").strip()
         self.profile = profile if profile in PROFILES else "user"
@@ -210,12 +213,22 @@ class Person:
         self.trial_at = trial_at or None
         self.trial_by = normalize(trial_by) if trial_by else None
         self.trial_why = str(trial_why).strip() if trial_why else None
+        #: IL MIO ACCOUNT QUI (1 gen 2027, MICRO-angolo-4, `app/my_account.py`):
+        #: la lingua che la persona ha scelto su questo nodo, e quando; la sua
+        #: immagine (i byte stanno accanto al registro, `pictures/<iD>.jpg`),
+        #: quando l'ha messa e l'impronta dei byte. Li scrive solo la persona;
+        #: il gestore può togliere l'immagine, non metterla
+        self.lang = str(lang).strip() if lang else None
+        self.lang_at = lang_at or None
+        self.picture_at = picture_at or None
+        self.picture_sha = picture_sha or None
 
     _FIELDS = ("verified_by", "verified_at", "orcid_verified_at", "unverified_at",
                "unverified_by", "presented_by", "presented_at", "corrected_to",
                "corrected_at", "corrected_by", "name_from", "added_at_sign_in",
                "presented_how", "presented_declared_by", "presented_declared_at",
-               "trial_at", "trial_by", "trial_why")
+               "trial_at", "trial_by", "trial_why",
+               "lang", "lang_at", "picture_at", "picture_sha")
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Person":

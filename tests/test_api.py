@@ -410,6 +410,16 @@ def test_the_openapi_schema_is_served():
                       # request. Beside the register of people, not a study.
                       ("PUT", "/v1/admin/access-requests"),
                       ("DELETE", "/v1/access-request"),
+                      #
+                      # My account here (1 Jan 2027, MICRO-angolo-4,
+                      # `app/my_account.py`): the caller's OWN language and
+                      # picture (PATCH, PUT, DELETE), and the picture an
+                      # operator takes away. Beside the register of people,
+                      # not a study.
+                      ("PATCH", "/v1/me/profile"),
+                      ("PUT", "/v1/me/picture"),
+                      ("DELETE", "/v1/me/picture"),
+                      ("DELETE", "/v1/admin/people/{orcid}/picture"),
                       # ── AND A RESUMABLE UPLOAD (U1, 2026-10-03) ───────────
                       #
                       # The one PATCH, and it is not the PATCH this list forbids.

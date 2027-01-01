@@ -12,8 +12,8 @@
  * `../tools/` (11 novembre 2026).
  */
 import { api, escapeHtml, nodeFacts, register, show } from "../console.js";
-import { ROLE_WORD, button, head, toast } from "../kit.js";
-import { LOCALE, t } from "../i18n.js";
+import { PROFILE_WORD, ROLE_WORD, button, head, toast } from "../kit.js";
+import { LOCALE, LOCALE_NAMES, setLocale, t } from "../i18n.js";
 import { openRoom } from "./rooms.js";
 
 let home = null;    // questa sezione, per ridisegnarla quando la stanza si chiude
@@ -93,6 +93,10 @@ async function render(root) {
       <p>${gone.map((r) => escapeHtml(r.title || r.room_id)).join(" — ")}</p>`;
     root.appendChild(more);
   }
+
+  //: IL MIO ACCOUNT QUI (1 gen 2027, MICRO-angolo-4): sotto le stanze, come
+  //: nella scrivania — nome e profilo, lingua, immagine, password, esci
+  if (me.orcid) await accountBox(root);
 }
 
 /** La frase del nodo nella lingua di chi legge. */
@@ -136,6 +140,121 @@ async function accessBox(root) {
       } catch (error) { toast(said(error.payload) || error.message, "bad"); }
     }));
   }
+  root.appendChild(box);
+}
+
+/** IL MIO ACCOUNT QUI (1 gen 2027, MICRO-angolo-4, `app/my_account.py`).
+ *  Il nodo dice che cosa si può cambiare (`GET /v1/me/profile`): il nome si
+ *  legge con la frase che dice da dove viene; lingua e immagine sono della
+ *  persona; la password solo dove il nodo ne dà di sue (`password.here`). */
+async function accountBox(root) {
+  let me;
+  try { me = await api.get("/me/profile"); } catch { return; }
+  const box = document.createElement("section");
+  box.className = "k-card h-account";
+  box.id = "h-account";
+  const profileWord = PROFILE_WORD()[me.profile] || me.profile;
+  const initials = (me.name || me.orcid).split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((w) => w[0].toUpperCase()).join("");
+  const langs = (me.languages || []).map((code) =>
+    `<option value="${escapeHtml(code)}" ${code === me.lang ? "selected" : ""}>${escapeHtml(LOCALE_NAMES[code] || code)}</option>`).join("");
+  const pw = me.password || {};
+  box.innerHTML = `<h2 style="margin:0">${escapeHtml(t("account.title"))}</h2>
+    <div class="h-account-who">
+      <span class="h-account-face" data-face aria-hidden="true">${escapeHtml(initials)}</span>
+      <div><strong data-name>${escapeHtml(me.name || me.orcid)}</strong> · <span data-profile>${escapeHtml(profileWord)}</span>
+        <div class="k-faint">${escapeHtml(me.orcid)}</div>
+        <div class="k-faint" data-name-words>${escapeHtml(said(me.name_words))}</div></div>
+    </div>
+    <label class="k-form h-account-row">${escapeHtml(t("account.lang"))}
+      <select data-lang><option value="">${escapeHtml(t("account.lang.none"))}</option>${langs}</select></label>
+    <p class="k-faint" data-lang-offer hidden></p>
+    <div class="h-account-row" data-picture-row>
+      <label class="k-form">${escapeHtml(t("account.picture"))}
+        <input type="file" data-picture accept="image/png,image/jpeg,image/webp"></label>
+      <p class="k-faint">${escapeHtml(t("account.picture.note", { side: me.picture?.side || 256 }))}</p>
+    </div>
+    <form class="k-form h-account-pw" data-password ${pw.here ? "" : "hidden"}>
+      <h3 style="margin:0">${escapeHtml(t("account.password"))}</h3>
+      <label>${escapeHtml(t("account.password.current"))}<input name="current" type="password" autocomplete="current-password" required></label>
+      <label>${escapeHtml(t("account.password.new", { min: pw.min_length || 8 }))}<input name="new" type="password" autocomplete="new-password" minlength="${Number(pw.min_length) || 8}" required></label>
+      <div data-pw-acts></div>
+      <p class="k-faint" role="status" data-pw-said></p>
+    </form>
+    <p class="k-faint" data-password-elsewhere ${pw.here ? "hidden" : ""}>${escapeHtml(said(pw))}</p>
+    <div data-acts></div>`;
+  const again = () => void show(home);
+  const face = box.querySelector("[data-face]");
+  if (me.picture?.set) {
+    api.picture("/me/picture").then((url) => {
+      if (!url) return;
+      face.textContent = "";
+      face.style.backgroundImage = `url("${url}")`;
+      face.dataset.picture = "set";
+    }).catch(() => {});
+  }
+  // la lingua: si salva sul nodo; se è diversa da quella della pagina, si
+  // PROPONE — lo schermo è di questo computer, decide chi legge
+  const offer = box.querySelector("[data-lang-offer]");
+  const offerLang = (code) => {
+    offer.hidden = !code || code === LOCALE;
+    offer.innerHTML = "";
+    if (offer.hidden) return;
+    offer.append(t("account.lang.offer", { lang: LOCALE_NAMES[code] || code }) + " ");
+    offer.appendChild(button(t("account.lang.use"), () => setLocale(code, () => window.location.reload())));
+  };
+  offerLang(me.lang);
+  box.querySelector("[data-lang]").addEventListener("change", async (event) => {
+    try {
+      const got = await api.request("PATCH", "/me/profile", { lang: event.target.value || null });
+      toast(t("account.lang.saved"));
+      offerLang(got.lang);
+    } catch (error) { toast(said(error.payload) || error.message, "bad"); }
+  });
+  box.querySelector("[data-picture]").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      await api.sendFile("/me/picture", file);
+      toast(t("account.picture.saved"));
+      again();
+    } catch (error) { toast(said(error.payload) || error.message, "bad"); }
+  });
+  const acts = box.querySelector("[data-acts]");
+  if (me.picture?.set) {
+    acts.appendChild(button(t("account.picture.remove"), async () => {
+      try {
+        await api.del("/me/picture");
+        toast(t("account.picture.removed"));
+        again();
+      } catch (error) { toast(said(error.payload) || error.message, "bad"); }
+    }));
+  }
+  if (!me.picture?.here) box.querySelector("[data-picture-row]").hidden = true;
+  const out = document.getElementById("casa-out");
+  if (out) acts.appendChild(button(t("account.signOut"), () => out.click()));
+  const form = box.querySelector("[data-password]");
+  const pwSaid = box.querySelector("[data-pw-said]");
+  form.querySelector("[data-pw-acts]").appendChild(button(t("account.password.go"), () => form.requestSubmit(), "pri"));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    pwSaid.textContent = "";
+    pwSaid.dataset.reason = "";
+    const data = Object.fromEntries(new FormData(form));
+    try {
+      const got = await api.post("/me/password", { current: data.current, new: data.new });
+      form.reset();
+      pwSaid.dataset.reason = "changed";
+      pwSaid.textContent = said(got);
+      if (!api.adoptTokens(got) && out) {
+        pwSaid.append(" ");
+        pwSaid.appendChild(button(t("account.password.again"), () => out.click()));
+      }
+    } catch (error) {
+      pwSaid.dataset.reason = error.payload?.reason || "";
+      pwSaid.textContent = said(error.payload) || error.message;
+    }
+  });
   root.appendChild(box);
 }
 

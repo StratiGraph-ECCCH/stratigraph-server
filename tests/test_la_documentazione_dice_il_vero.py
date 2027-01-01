@@ -121,7 +121,12 @@ def test_le_capacita_annunciate_corrispondono_a_rotte_che_esistono(spec):
              # i soli ruoli sulla pubblica /v1/node
              "node_models": ("GET", "/v1/models"),
              # gli errori degli strumenti, col consenso (MICRO-DTC9)
-             "tool_errors": ("POST", "/v1/problems/report")}
+             "tool_errors": ("POST", "/v1/problems/report"),
+             # il mio account qui (1 gen 2027, MICRO-angolo-4): il profilo,
+             # l'immagine, la propria password
+             "my_account": ("GET", "/v1/me/profile"),
+             "my_account_picture": ("PUT", "/v1/me/picture"),
+             "my_account_password": ("POST", "/v1/me/password")}
     #: …e quelle del SOCKET, che OpenAPI non descrive (23 ott 2026: i frame
     #: `layout`): legate alla rotta websocket, che deve esserci
     del_socket = {"room_layout": "/v1/rooms/{room_id}/ws",

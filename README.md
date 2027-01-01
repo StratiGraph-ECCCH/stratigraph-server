@@ -142,6 +142,13 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/node/class` | Which class of machine this node runs on, and what to expect *(meta)* | — |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
 | `GET /v1/whoami` | Who this token says you are *(meta)* | yes |
+| `GET /v1/me/profile` | Your account here: name, language, picture, and whether you may change your password *(meta)* | yes |
+| `PATCH /v1/me/profile` | Change your language, or take your picture away *(meta)* | yes |
+| `PUT /v1/me/picture` | Put your picture: PNG, JPEG or WebP, at most 1 MB; the node re-encodes it *(meta)* | yes |
+| `DELETE /v1/me/picture` | Take your picture away *(meta)* | yes |
+| `GET /v1/me/picture` | Your picture on this node (JPEG, 256 px) *(meta)* | yes |
+| `GET /v1/people/{orcid}/picture` | A person's picture on this node (JPEG, 256 px), for whoever holds a token here *(meta)* | yes |
+| `POST /v1/me/password` | Change your own password on this node (where the node gives passwords) *(meta)* | yes |
 | `GET /v1/access-request` | Your request for access to this node, and whether you may make one *(meta)* | yes |
 | `POST /v1/access-request` | Ask for access to this institutional node (after signing in with ORCID) *(meta)* | yes |
 | `DELETE /v1/access-request` | Withdraw your request for access to this node *(meta)* | yes |
@@ -313,6 +320,7 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `GET /v1/admin/node-kind` | What kind of node this is, and what it lacks for that kind (operators) *(node)* | yes |
 | `GET /v1/admin/node-card` | Who manages this node and whose child it is, as the public card says it (operators) *(node)* | yes |
 | `PUT /v1/admin/node-card` | Write who manages this node, on the public card (operators) *(node)* | yes |
+| `DELETE /v1/admin/people/{orcid}/picture` | Take a person's picture away (operators) *(node)* | yes |
 | `GET /v1/admin/access-requests` | The requests for access to this node (operators) *(node)* | yes |
 | `PUT /v1/admin/access-requests` | Receive access requests, or stop (operators) *(node)* | yes |
 | `POST /v1/admin/access-requests/{orcid}/accept` | Accept a request: the person joins the register with the profile chosen (operators) *(node)* | yes |

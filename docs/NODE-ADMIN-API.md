@@ -81,6 +81,36 @@ card. Every change goes in the node's event log (`node.managed_by_set`, with
 first; the card carries the first. In the console: Node Health, «The node's
 card», with the sentence that the card is public.
 
+## A person's own account, and their picture
+
+(1 Jan 2027, MICRO-angolo-4, `app/my_account.py`.) Every person the register
+knows reads and changes their own account (`/v1/me/profile`, `/v1/me/picture`,
+`/v1/me/password`, `docs/REST-API.md`): language and picture are theirs, the
+name follows where it came from (the one you wrote in People stays yours to
+change), and where the node gives passwords of its own they change their
+password themselves, with the current one, the node's minimum and the same
+wait as the entrance by name. A changed password closes every session of the
+person, as yours does (`POST /v1/admin/people/{orcid}/password`).
+
+The manager **takes a picture away** — an unsuitable one, or on request — and
+never puts one:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -X DELETE $NODE/v1/admin/people/0000-0001-0000-4001/picture
+```
+
+```json
+{"orcid": "0000-0001-0000-4001", "removed": true}
+```
+
+A person taken off the node (`DELETE /v1/admin/people/{orcid}`) loses the
+picture too. Pictures live beside the register, one file per person
+(`pictures/<iD>.jpg`, 256 px JPEG re-encoded without metadata), readable by the
+node's process only; the register keeps `lang`, `lang_at`, `picture_at` and
+`picture_sha`. The log (`GET /v1/admin/log`): `person.lang_set`,
+`person.picture_set`, `person.picture_removed` (by the person or by you),
+`person.password_changed` — never a password, never the picture.
+
 ## Access requests
 
 (1 Jan 2027, MICRO-angolo-3.) On an institutional node, whoever signs in with
@@ -1610,6 +1640,7 @@ they are listed here so the console's whole API is on one page.
 | `GET /v1/admin/sync/last` | Per room and peer, the last delivery that went through, the last that did not and why, the last pull — in this process's memory since it started, never a register |
 | `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise), and the window at the field's hour (`window: {from, to, tz, outside}`, outside `nothing` or `graph`); the answer says when the next round falls, what it will do, and the first round inside the window |
 | `GET, PUT /v1/admin/node-card` | Who manages this node (one free line, public on `GET /v1/node` as `managed_by`) and whose child it is (`parent`, `parents`, from the accepted twinnings) |
+| `DELETE /v1/admin/people/{orcid}/picture` | Take a person's picture away (1 Jan 2027): the manager removes, never puts; a person taken off the node loses it too |
 | `GET, PUT /v1/admin/access-requests` · `POST /v1/admin/access-requests/{orcid}/accept` · `POST /v1/admin/access-requests/{orcid}/close` | The access requests to an institutional node (1 Jan 2027): the switch (off by default), the list (waiting first), accept with a profile (the same act as adding the person in People), close with an optional line; deleted after 90 days waiting, 30 after the outcome |
 | `GET, PUT /v1/admin/ai-feedback` · `GET /v1/admin/ai-feedback/summary` · `GET /v1/admin/ai-feedback/entries` | The feedback on the AI tools (1 Jan 2027): the switch and the mechanisms collected, the picture per mechanism and per version, the feedback one by one — pseudonymous speakers, never an ORCID (`docs/AI-FEEDBACK.md`) |
 | `DELETE /v1/admin/ai-feedback/people/{orcid}` | Every feedback of a person, deleted on their request |

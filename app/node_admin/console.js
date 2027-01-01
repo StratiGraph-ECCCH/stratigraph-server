@@ -113,6 +113,50 @@ export const api = {
   async del(path, body) {
     return request("DELETE", path, body);
   },
+  /** Il verbo che gli altri non coprono (`PATCH /v1/me/profile`). */
+  async request(method, path, body) {
+    return request(method, path, body);
+  },
+  /** IL MIO ACCOUNT QUI (1 gen 2027, MICRO-angolo-4): un'immagine del nodo
+   *  letta col gettone — un `<img src>` non lo porta — e data alla pagina come
+   *  indirizzo locale. `null` quando il nodo risponde 404. */
+  async picture(path) {
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const answer = await fetch(BASE + path, { headers });
+    if (answer.status === 404) return null;
+    if (!answer.ok) throw new Error(`${answer.status} GET ${path}`);
+    return URL.createObjectURL(await answer.blob());
+  },
+  /** …e un file mandato così com'è (`PUT /v1/me/picture`): il corpo è il file,
+   *  il formato lo legge il nodo dai primi byte. */
+  async sendFile(path, file) {
+    const headers = { Accept: "application/json",
+                      "Content-Type": file.type || "application/octet-stream" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const answer = await fetch(BASE + path, { method: "PUT", headers, body: file });
+    const payload = await answer.json().catch(() => null);
+    if (!answer.ok) {
+      const error = new Error(payload?.detail || `${answer.status} PUT ${path}`);
+      error.status = answer.status;
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  },
+  /** La sessione nuova che il nodo apre dopo una password cambiata (`POST
+   *  /v1/me/password`): le altre si sono chiuse, questa continua. Vero se il
+   *  nodo l'ha data; il gettone resta affare di questo file. */
+  adoptTokens(got) {
+    if (!got || !got.access_token) return false;
+    // rinnovabile solo dal nodo da campo (`refresh_at`): altrove il gettone
+    // vale fino alla sua scadenza, poi la porta chiede di accedere di nuovo
+    if (got.refresh_at) fieldSession = true;
+    adoptSession({ token: got.access_token,
+                   refresh_token: got.refresh_at ? got.refresh_token : "",
+                   expires_in: got.expires_in });
+    return true;
+  },
   /** A FILE the node makes (MICRO-DTC8: the register of problems, exported):
    *  fetched with the token here, handed to the browser as a download. The
    *  module names the path, never touches the token. With a `body` it is a

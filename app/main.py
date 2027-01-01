@@ -85,6 +85,7 @@ from . import twinning as twinning_module
 from . import enrolment as enrolment_module
 from . import trial as trial_module
 from . import field_entry as field_entry_module
+from . import my_account as _my_account_module
 from .access import Acl, Group, Role, may_assign, parse_role
 from .access import describe as acl_describe
 from .corpus import (CORPUS_STORE, RESIDENT, canonical_digest, may_read_whole,
@@ -1447,6 +1448,12 @@ def health() -> Health:
             # GLI ERRORI DEGLI STRUMENTI, COL CONSENSO (MICRO-DTC9): il
             # dettaglio — giorni, campi, tetti — è in `tool_errors`
             "tool_errors": _tool_reports_open(),
+            # IL MIO ACCOUNT QUI (1 gen 2027, MICRO-angolo-4, `app/my_account.py`):
+            # `GET`/`PATCH /v1/me/profile` ovunque; l'immagine dove c'è Pillow;
+            # la propria password dove il nodo dà password sue e sa provarle
+            "my_account": True,
+            "my_account_picture": _my_account_module.pillow_ok(),
+            "my_account_password": _my_account_module.password_door(),
         },
         # read at call time: the constant is defined with the ops door below
         limits={"ops_batch_max": OPS_BATCH_MAX,
@@ -7894,6 +7901,10 @@ def node_remove_person(orcid: str, request: Request) -> PersonRemoved:
     if existing and existing.profile == "super" and _super_count(register) <= 1:
         raise HTTPException(status_code=409, detail="this is the last super-administrator of the node")
     removed = reg.remove(key)
+    # il mio account qui (1 gen 2027): una persona tolta perde anche l'immagine
+    from . import my_account as my_account_module
+    if my_account_module.PICTURES.remove(key):
+        people_module.log_event("person.picture_removed", by=caller, orcid=key)
     left, owned = [], []
     for room_id, acl in _all_acls().items():
         if acl.owner == key:
@@ -14910,6 +14921,370 @@ def withdraw_access_request(request: Request):
     except access_requests_module.RequestRefused as exc:
         return _refused(exc)
     return _access_view(orcid, enrolled)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# IL MIO ACCOUNT QUI (1 gen 2027, MICRO-angolo-4) — i propri dati e la propria
+# password. Le regole sono in `app/my_account.py`.
+# ══════════════════════════════════════════════════════════════════════════════
+
+_ACCOUNT_REFUSALS = {
+    400: {"description": "`reason`: unknown_language, unknown_field, not_a_picture, "
+                         "picture_too_large, too_short, same_as_before"},
+    401: {"description": "`reason`: wrong_password (the current password is another)"},
+    403: {"description": "`reason`: no_orcid, not_enrolled"},
+    404: {"description": "`reason`: not_in_register, no_picture"},
+    409: {"description": "`reason`: no_identity (dev mode), name_from_orcid, name_by_manager, "
+                         "orcid_only, first_time"},
+    413: {"description": "`reason`: picture_too_big (over 1 MB)"},
+    429: {"description": "`reason`: too_many; `retry_after` seconds, as at the entrance"},
+    501: {"description": "`reason`: no_pictures_here (Pillow is missing)"},
+    503: {"description": "`reason`: not_ready (the node cannot check passwords now)"},
+}
+
+
+def _account_refused(exc: "my_account_module.AccountRefused") -> JSONResponse:
+    headers = ({"Retry-After": str(exc.extra["retry_after"])}
+               if exc.extra.get("retry_after") else None)
+    return JSONResponse(status_code=exc.status, content=exc.body(), headers=headers)
+
+
+def _me_person(request: Request, *, writing: bool = False
+               ) -> Tuple[Dict[str, Any], str, Optional["people_module.Person"], bool]:
+    """`(principal, orcid, person, enrolled)` di chi parla del SUO account. Serve
+    un iD; per scrivere, una persona del registro, iscritta qui."""
+    from . import my_account as my_account_module
+    principal = authenticator.require_token(request)
+    if principal.get("em_dev_mode"):
+        raise my_account_module.AccountRefused(
+            409, "no_identity",
+            "Il nodo è in modo sviluppo: nessuna identità, nessun account.",
+            "This node runs in dev mode: no identity, no account.")
+    orcid = identity_of(principal)
+    if not orcid:
+        raise my_account_module.AccountRefused(
+            403, "no_orcid", "Questo accesso non porta un ORCID iD.",
+            "This log-in carries no ORCID iD.")
+    try:
+        person = people_module.registry().get(orcid)
+        accredited = (accredited_module.is_accredited(orcid)
+                      or people_module.known_by_a_person(person))
+    except (OSError, ValueError, accredited_module.AccreditedListError):
+        person, accredited = None, False
+    if person is not None and person.corrected_to:
+        person = None
+    enrolled = _enrolled(principal, orcid, accredited)
+    if writing and person is None:
+        raise my_account_module.AccountRefused(
+            404, "not_in_register",
+            "Il registro di questo nodo non ti conosce ancora: il tuo account qui comincia "
+            "quando chi gestisce il nodo ti aggiunge.",
+            "This node's register does not know you yet: your account here begins when "
+            "whoever manages the node adds you.")
+    if writing and not enrolled:
+        raise my_account_module.AccountRefused(
+            403, "not_enrolled",
+            "Su questo nodo non sei ancora iscritto: il tuo account qui comincia quando chi "
+            "gestisce il nodo ti accoglie.",
+            "You are not enrolled on this node yet: your account here begins when whoever "
+            "manages the node lets you in.")
+    return principal, orcid, person, enrolled
+
+
+def _me_view(principal: Dict[str, Any], orcid: str,
+             person: Optional["people_module.Person"], enrolled: bool) -> Dict[str, Any]:
+    from . import my_account as my_account_module
+    managed_by = _card_managed_by()
+    name_from = person.name_from if person else None
+    has_picture = bool(person and person.picture_at
+                       and my_account_module.PICTURES.get(orcid) is not None)
+    if person is not None and person.name:
+        name = person.name
+    else:
+        name = str(principal.get("name") or "")
+    return {
+        "orcid": orcid,
+        "name": name,
+        "name_from": name_from,
+        #: il nome qui non si cambia: lo dice da dove viene e chi lo cambia
+        "name_editable": False,
+        "name_words": my_account_module.name_words(name_from, managed_by),
+        "profile": people_module.profile_of(principal),
+        "enrolled": enrolled,
+        "in_register": person is not None,
+        "lang": person.lang if person else None,
+        "lang_at": person.lang_at if person else None,
+        "languages": list(my_account_module.LANGUAGES),
+        "picture": {
+            "set": has_picture,
+            "at": person.picture_at if has_picture else None,
+            "sha": person.picture_sha if has_picture else None,
+            "url": "/v1/me/picture" if has_picture else None,
+            "here": my_account_module.pillow_ok(),
+            "max_bytes": my_account_module.PICTURE_MAX_BYTES,
+            "side": my_account_module.PICTURE_SIDE,
+            "formats": list(my_account_module.PICTURE_FORMATS),
+        },
+        "password": (my_account_module.password_here(person) if person is not None
+                     else {"here": False, "reason": "not_in_register"}),
+        "managed_by": managed_by,
+    }
+
+
+@v1.get("/me/profile", summary="Your account here: name, language, picture, and whether you may change your password",
+        tags=["meta"], responses=_ACCOUNT_REFUSALS)
+def my_profile(request: Request):
+    """What this node keeps about you, and what you may change here. The name
+    follows where it came from (`name_from`): ORCID's is read-only, the one a
+    manager wrote is changed by the manager — `name_words` says which, in it
+    and en. `password.here` says whether this node gives passwords of its own to
+    you (field and personal nodes, trial users), with the minimum."""
+    from . import my_account as my_account_module
+    try:
+        principal, orcid, person, enrolled = _me_person(request)
+    except my_account_module.AccountRefused as exc:
+        return _account_refused(exc)
+    return _me_view(principal, orcid, person, enrolled)
+
+
+@v1.patch("/me/profile", summary="Change your language, or take your picture away",
+          tags=["meta"], responses=_ACCOUNT_REFUSALS)
+def my_profile_change(request: Request, body: Dict[str, Any] = Body(...)):
+    """`{"lang": "it"}` (or null for none), `{"picture": null}` to take the
+    picture away. A `name` different from the one here is refused with the
+    reason (`name_from_orcid` · `name_by_manager`); the same name passes. The
+    picture itself arrives with `PUT /v1/me/picture`."""
+    from . import my_account as my_account_module
+    try:
+        principal, orcid, person, enrolled = _me_person(request, writing=True)
+        assert person is not None
+        unknown = sorted(set(body) - {"name", "lang", "picture"})
+        if unknown:
+            raise my_account_module.AccountRefused(
+                400, "unknown_field",
+                f"Qui si cambiano la lingua e l'immagine; non: {', '.join(unknown)}.",
+                f"Here you change your language and your picture; not: {', '.join(unknown)}.")
+        if "name" in body and str(body.get("name") or "").strip() != person.name:
+            raise my_account_module.refuse_name(person.name_from, _card_managed_by())
+        if "picture" in body and body["picture"] is not None:
+            raise my_account_module.AccountRefused(
+                400, "picture_elsewhere",
+                "L'immagine si manda con PUT /v1/me/picture; qui si toglie, con null.",
+                "The picture is sent with PUT /v1/me/picture; here it is taken away, with null.")
+        if "lang" in body:
+            lang = my_account_module.check_lang(body.get("lang"))
+            if lang != person.lang:
+                person.lang, person.lang_at = lang, people_module._now()
+                people_module.registry().put(person)
+                people_module.log_event("person.lang_set", by=orcid, orcid=orcid, lang=lang)
+        if "picture" in body:
+            person = _forget_picture(orcid, person, by=orcid)
+    except my_account_module.AccountRefused as exc:
+        return _account_refused(exc)
+    return _me_view(principal, orcid, person, enrolled)
+
+
+def _forget_picture(orcid: str, person: Optional["people_module.Person"], *,
+                    by: Optional[str]) -> Optional["people_module.Person"]:
+    from . import my_account as my_account_module
+    had = my_account_module.PICTURES.remove(orcid)
+    if person is not None and (person.picture_at or person.picture_sha):
+        person.picture_at = person.picture_sha = None
+        person = people_module.registry().put(person)
+        had = True
+    if had:
+        people_module.log_event("person.picture_removed", by=by, orcid=orcid)
+    return person
+
+
+@v1.put("/me/picture", summary="Put your picture: PNG, JPEG or WebP, at most 1 MB; the node re-encodes it",
+        tags=["meta"], responses=_ACCOUNT_REFUSALS,
+        openapi_extra={"requestBody": {"required": True, "content": {
+            "image/png": {"schema": {"type": "string", "format": "binary"}},
+            "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+            "image/webp": {"schema": {"type": "string", "format": "binary"}}}}})
+async def my_picture_put(request: Request):
+    """The body is the file itself (`curl --data-binary @me.jpg`). The format is
+    read from its first bytes, not from `Content-Type`. The node keeps a 256 px
+    square JPEG, re-encoded: no metadata survives (no EXIF, no position)."""
+    from . import my_account as my_account_module
+    try:
+        principal, orcid, person, enrolled = _me_person(request, writing=True)
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > my_account_module.PICTURE_MAX_BYTES:
+            raise my_account_module.too_big()
+        chunks, size = [], 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > my_account_module.PICTURE_MAX_BYTES:
+                raise my_account_module.too_big()
+            chunks.append(chunk)
+        jpeg = my_account_module.reencode(b"".join(chunks))
+        my_account_module.PICTURES.put(orcid, jpeg)
+        person = people_module.registry().get(orcid) or person
+        person.picture_at = people_module._now()
+        person.picture_sha = my_account_module.fingerprint(jpeg)
+        person = people_module.registry().put(person)
+        people_module.log_event("person.picture_set", by=orcid, orcid=orcid,
+                                bytes=len(jpeg))
+    except my_account_module.AccountRefused as exc:
+        return _account_refused(exc)
+    return _me_view(principal, orcid, person, enrolled)
+
+
+@v1.delete("/me/picture", summary="Take your picture away", tags=["meta"],
+           responses=_ACCOUNT_REFUSALS)
+def my_picture_delete(request: Request):
+    """One gesture, and the file is gone from this node."""
+    from . import my_account as my_account_module
+    try:
+        principal, orcid, person, enrolled = _me_person(request, writing=True)
+        person = _forget_picture(orcid, person, by=orcid)
+    except my_account_module.AccountRefused as exc:
+        return _account_refused(exc)
+    return _me_view(principal, orcid, person, enrolled)
+
+
+def _picture_response(orcid: str, request: Request):
+    from . import my_account as my_account_module
+    person = people_module.registry().get(orcid)
+    jpeg = my_account_module.PICTURES.get(orcid) if person and person.picture_at else None
+    if jpeg is None:
+        return JSONResponse(status_code=404, content={
+            "detail": "no picture for this person on this node", "reason": "no_picture",
+            "it": "Su questo nodo questa persona non ha un'immagine.",
+            "en": "This person has no picture on this node."})
+    tag = f'"{person.picture_sha or my_account_module.fingerprint(jpeg)}"'
+    headers = {"ETag": tag, "Cache-Control": "private, no-cache",
+               "X-Content-Type-Options": "nosniff"}
+    if request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=jpeg, media_type=my_account_module.PICTURE_MEDIA_TYPE,
+                    headers=headers)
+
+
+@v1.get("/me/picture", summary="Your picture on this node (JPEG, 256 px)", tags=["meta"],
+        responses={404: {"description": "`reason`: no_picture"}})
+def my_picture_get(request: Request):
+    from . import my_account as my_account_module
+    try:
+        _p, orcid, _person, _e = _me_person(request)
+    except my_account_module.AccountRefused as exc:
+        return _account_refused(exc)
+    return _picture_response(orcid, request)
+
+
+@v1.get("/people/{orcid}/picture", summary="A person's picture on this node (JPEG, 256 px), for whoever holds a token here",
+        tags=["meta"], responses={404: {"description": "`reason`: no_picture"}})
+def person_picture_get(orcid: str, request: Request):
+    """So that the people present in a room recognise each other. Any token of
+    THIS node reads it; never public, never on the node's card."""
+    authenticator.require_token(request)
+    key = accredited_module.normalize(orcid) or ""
+    return _picture_response(key, request)
+
+
+@v1.delete("/admin/people/{orcid}/picture", summary="Take a person's picture away (operators)",
+           tags=["node"])
+def node_remove_picture(orcid: str, request: Request) -> Dict[str, Any]:
+    """An operator takes a picture away — an unsuitable one, or on request. The
+    manager never PUTS a picture: it belongs to the person."""
+    caller = _require_operator(request)
+    key = accredited_module.normalize(orcid) or ""
+    from . import my_account as my_account_module
+    had = my_account_module.PICTURES.get(key) is not None
+    person = people_module.registry().get(key)
+    had = had or bool(person and person.picture_at)
+    _forget_picture(key, person, by=caller)
+    return {"orcid": key, "removed": had}
+
+
+class MyPasswordIn(BaseModel):
+    #: the password you use here now. Never logged, never returned
+    current: str
+    #: the one you choose. Never logged, never returned
+    new: str
+
+
+@v1.post("/me/password", summary="Change your own password on this node (where the node gives passwords)",
+         tags=["meta"], responses=_ACCOUNT_REFUSALS)
+def my_password(body: MyPasswordIn, request: Request):
+    """Only where this node gives passwords of its own (field and personal
+    nodes), or to a trial user. Asks for the current one, uses the minimum the
+    node declares for you, and the SAME wait as the entrance by name: a wrong
+    current password counts as a wrong password there. Changed, every session
+    of yours closes — other windows, other phones — and the node opens a new
+    one for you with the new password (`access_token`, `refresh_token`; on a
+    field node renewed at `POST /v1/field-sign-in/refresh`)."""
+    from . import my_account as my_account_module
+    refused = my_account_module.password_refused
+    try:
+        _principal, orcid, person, _enrolled = _me_person(request, writing=True)
+        info = my_account_module.password_here(person)
+        if not info["here"]:
+            raise refused("orcid_only")
+        if not info.get("ready"):
+            raise refused("not_ready")
+        waits = field_entry_module.WAITS
+        left = waits.left(orcid)
+        if left:
+            raise refused("too_many", retry_after=left)
+        least = int(info["min_length"])
+        if keycloak_admin.password_problem(body.new, orcid=orcid):
+            raise refused("too_short", min_length=least)
+        if body.new == body.current:
+            raise refused("same_as_before")
+        si = field_entry_module.signin()
+        kc = keycloak_admin.admin()
+        try:
+            status, payload = si.grant(orcid, body.current)
+        except keycloak_admin.KeycloakError:
+            raise refused("not_ready") from None
+        if payload.get("error") in ("unauthorized_client", "invalid_client"):
+            raise refused("not_ready")
+        temporary = field_entry_module.must_choose(payload)
+        if not (status == 200 and payload.get("access_token")) and not temporary:
+            if _has_password_here(orcid) is False:
+                raise refused("first_time")
+            wait, free = waits.fail(orcid)
+            if wait:
+                people_module.log_event("person.field_wait", by=None, orcid=orcid,
+                                        seconds=waits.left(orcid))
+                raise refused("wrong_password", seconds=wait, retry_after=wait)
+            raise refused("wrong_password", tries_left=free)
+        try:
+            user = kc.user(orcid)
+            if user is None:
+                raise refused("first_time")
+            # `set_password` closes every session of the person (1 Jan 2027)
+            kc.set_password(user["id"], body.new, temporary=False)
+            if temporary:
+                kc.clear_update_password(user["id"])
+        except keycloak_admin.KeycloakError:
+            raise refused("not_ready") from None
+        waits.clear(orcid)
+        people_module.log_event("person.password_changed", by=orcid, orcid=orcid, via="me")
+    except my_account_module.AccountRefused as exc:
+        return _account_refused(exc)
+    out: Dict[str, Any] = {
+        "orcid": orcid, "password": "changed", "sessions_closed": True,
+        "it": ("La password è cambiata. Le altre sessioni si sono chiuse: altre finestre e "
+               "altri telefoni rientrano con la password nuova."),
+        "en": ("Your password is changed. Your other sessions are closed: other windows and "
+               "phones log in again with the new password."),
+    }
+    try:
+        status, payload = si.grant(orcid, body.new)
+    except keycloak_admin.KeycloakError:
+        status, payload = 0, {}
+    if status == 200 and payload.get("access_token"):
+        out.update(field_entry_module.tokens_out(payload))
+        if field_entry_module.is_field():
+            out["refresh_at"] = "POST /v1/field-sign-in/refresh"
+    else:
+        out["it"] += " Accedi di nuovo anche qui."
+        out["en"] += " Log in again here too."
+    return out
 
 
 @v1.get("/rooms/{room_id}/open", summary="How to open this room in a tool, without typing anything", response_model=HandoffOut, tags=["rooms"])

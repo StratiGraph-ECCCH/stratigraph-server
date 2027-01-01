@@ -2788,6 +2788,88 @@ an account in Keycloak. A stranger is stopped by Keycloak before the node sees
 them, and gets no token to ask with. Today the request reaches the people who
 have an account in the realm and are missing from the node's register.
 
+**My account here: your own data and your own password** (1 Jan 2027,
+MICRO-angolo-4, `app/my_account.py`). Until then only the manager changed a
+password (`POST /v1/admin/people/{orcid}/password`), or the person the first
+time (`/v1/enrol`, `must_choose`); name, language and picture were not the
+person's data. Now whoever holds a token of the node reads and changes their
+own:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" $NODE/v1/me/profile
+curl -s -H "Authorization: Bearer $TOKEN" -X PATCH $NODE/v1/me/profile \
+  -H 'Content-Type: application/json' -d '{"lang": "it"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X PUT $NODE/v1/me/picture \
+  -H 'Content-Type: image/jpeg' --data-binary @me.jpg
+curl -s -H "Authorization: Bearer $TOKEN" -X DELETE $NODE/v1/me/picture
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $NODE/v1/me/password \
+  -H 'Content-Type: application/json' -d '{"current": "…", "new": "…"}'
+```
+
+```json
+{"orcid": "0000-0001-0000-4001", "name": "Mario Rossi", "name_from": "hand",
+ "name_editable": false,
+ "name_words": {"from": "hand", "changed_by": "manager",
+   "it": "Il tuo nome qui l'ha scritto chi gestisce il nodo: lo cambia lui, in Persone.",
+   "en": "Your name here was written by whoever manages the node: they change it, in People."},
+ "profile": "user", "enrolled": true, "in_register": true,
+ "lang": "it", "lang_at": "2027-01-01T17:00:00+00:00",
+ "languages": ["en", "it", "ro", "el", "es", "pl"],
+ "picture": {"set": true, "at": "2027-01-01T17:01:00+00:00", "sha": "3f9a…",
+   "url": "/v1/me/picture", "here": true, "max_bytes": 1048576, "side": 256,
+   "formats": ["png", "jpeg", "webp"]},
+ "password": {"here": true, "ready": true, "min_length": 4},
+ "managed_by": "Ufficio scavi CNR-ISPC"}
+```
+
+- **The name follows where it came from** (`name_from`, 28 Dec 2026): ORCID's
+  is read-only here and changes on orcid.org, read again at the next ORCID
+  sign-in; the one a manager wrote (or one without a source: a package, the
+  accredited list) is changed by the manager, in People. `PATCH` with a
+  different `name` is `409 name_from_orcid` or `409 name_by_manager`, with the
+  sentence; the same name passes, so a client may send the whole profile.
+- **The language** is one of the console's (`languages`), or `null`; kept
+  with its date (`lang_at`). Clients PROPOSE it, the person decides: the screen
+  belongs to the computer.
+- **The picture** is the file itself in the body of `PUT /v1/me/picture`: PNG,
+  JPEG or WebP, read from its first bytes (not from `Content-Type`), at most
+  1 MB (`413 picture_too_big`, checked before anything is decoded); more than
+  40 million pixels is `400 picture_too_large`, anything else `400
+  not_a_picture`. The node **re-encodes** it: turned upright by the camera's
+  orientation, cropped to the centre square, 256 px, written as a JPEG with no
+  metadata at all (no EXIF, no position, no camera, no date); transparency
+  becomes white. `GET /v1/me/picture` and `GET /v1/people/{orcid}/picture`
+  answer `image/jpeg` with an `ETag` (the fingerprint, `304` on
+  `If-None-Match`) and `Cache-Control: private, no-cache`, to **whoever holds
+  a token of this node** — the people present in a room recognise each other;
+  never public, never on the card. `DELETE /v1/me/picture` or `PATCH
+  {"picture": null}` takes it away in one gesture. Without Pillow the door is
+  `501 no_pictures_here` and the capability says false.
+- **The password**, only where the node gives passwords of its own (field and
+  personal nodes) or to a trial user — elsewhere `409 orcid_only`: the ORCID
+  password changes on orcid.org. It asks for the current one (tried on the
+  node's direct grant, as the entrance by name does), uses the minimum the node
+  declares for you (`too_short`, with `min_length`), and the **same wait** as
+  the entrance by name: a wrong current password counts as a wrong password
+  there, and a wait that started there holds here (`401 wrong_password`, with
+  `tries_left` or `retry_after`; `429 too_many` with `Retry-After`). A person
+  without a password here yet is `409 first_time` (the card's code, or the
+  manager); the same password again is `400 same_as_before`; a node that cannot
+  check now is `503 not_ready`, and the password stays as it was. Changed,
+  **every session of the person closes** (other windows, other phones) and the
+  answer carries a new one for whoever changed it (`access_token`,
+  `refresh_token`, `expires_in`; on a field node `refresh_at: POST
+  /v1/field-sign-in/refresh`). The log says `person.password_changed`, never
+  the password.
+- Every refusal carries `reason`, `it`, `en` and `detail`. Writing needs an iD
+  the register knows and enrolled (`404 not_in_register`, `403
+  not_enrolled`); dev mode is `409 no_identity`. The log keeps
+  `person.lang_set`, `person.picture_set` (the size), `person.picture_removed`.
+- `GET /v1/health` says `capabilities.my_account`, `my_account_picture`
+  (Pillow is there) and `my_account_password` (the node gives passwords and can
+  check them now). The node console shows all of it on «Your rooms», under the
+  rooms: «My account here».
+
 **The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
 `sign_in`: `{"regime": "field" | "standard" | "orcid" | "trial", "min_length", "by_name",
 "it", "en"}` (`trial`, with `"trial": true`, `trial_users` and
@@ -3122,6 +3204,10 @@ is the complete one. The node console's own routes are told in
 | `GET /v1/auth-config` | How to sign in to this node: realm, client and endpoints *(meta)* | — |
 | `GET /v1/node` | What this node offers: its services and where they live *(meta)* | — |
 | `GET, PUT /v1/admin/node-card` | Who manages this node (one line on the public card) and whose child it is *(node)* | operator |
+| `GET, PATCH /v1/me/profile` | Your account here: name (read-only, with where it came from), language, picture, whether you may change your password *(meta)* | yes |
+| `GET, PUT, DELETE /v1/me/picture` | Your picture: PNG, JPEG or WebP, at most 1 MB, re-encoded by the node to a 256 px JPEG without metadata *(meta)* | yes |
+| `GET /v1/people/{orcid}/picture` | A person's picture on this node, for whoever holds a token here *(meta)* | yes |
+| `POST /v1/me/password` | Change your own password, where the node gives passwords: the current one, the minimum, the same wait as the entrance *(meta)* | yes |
 | `GET, POST, DELETE /v1/access-request` | Your request for access to this institutional node: read it, make it (after an ORCID sign-in), withdraw it *(meta)* | yes |
 | `GET, PUT /v1/admin/access-requests` · `POST /v1/admin/access-requests/{orcid}/accept` · `…/close` | The access requests: the switch, the list, accept with a profile, close with a line *(node)* | operator |
 | `GET /v1/health` | Liveness, versions and what this node can do *(meta)* | — |
