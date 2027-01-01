@@ -1007,11 +1007,34 @@ class Transport:
             words.update(told.get("words") or {})
         return {"stamps": stamps, "words": words}, ""
 
-    def reconcile_people(self, people: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
+    def reconcile_people(self, people: List[Dict[str, Any]],
+                         **travel: Any) -> Tuple[Dict[str, Any], str]:
         """Le persone non verificate di questo nodo, presentate al pari (E.D.,
         26 dic 2026). La risposta è una busta firmata (`transfer.ATTEST`): chi
-        chiama la apre e ci crede solo se viene da un nodo fidato."""
-        return self._json("/v1/sync/people", transfer.RECONCILE, 60, people=people)
+        chiama la apre e ci crede solo se viene da un nodo fidato.
+
+        `travel` (1 gen 2027, `app/travelling.py`): le righe della persona che
+        viaggia (`travel`, `travel_ids`), nella stessa busta; un pari di prima
+        le ignora."""
+        return self._json("/v1/sync/people", transfer.RECONCILE, 60, people=people, **travel)
+
+    def person_picture(self, orcid: str, sha: str,
+                       jpeg_b64: Optional[str] = None) -> Tuple[Dict[str, Any], str]:
+        """L'immagine di una persona che viaggia, una per richiesta e per ultima
+        (1 gen 2027): con `jpeg_b64` la dà, senza la chiede. La risposta è una
+        busta firmata dal pari chiamato (`transfer.PICTURE_BACK`)."""
+        fields: Dict[str, Any] = {"orcid": orcid, "sha": sha}
+        if jpeg_b64:
+            fields["jpeg"] = jpeg_b64
+        answer, why = self._json("/v1/sync/people/picture", transfer.PICTURE, 60, **fields)
+        if why:
+            return {}, why
+        good, why, payload = transfer.opened_from(answer, transfer.PICTURE_BACK, self.name)
+        if not good:
+            return {}, f"the answer was not taken: {why}"
+        if payload.get("orcid") != orcid or payload.get("sha") != sha:
+            return {}, "the answer is not for the picture asked: not taken"
+        return payload, ""
 
     # ── il ritiro (E.D., 27 dic 2026): il campo chiama e si porta a casa ─────
 

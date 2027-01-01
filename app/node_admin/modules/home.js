@@ -173,6 +173,7 @@ async function accountBox(root) {
       <label class="k-form">${escapeHtml(t("account.picture"))}
         <input type="file" data-picture accept="image/png,image/jpeg,image/webp"></label>
       <p class="k-faint">${escapeHtml(t("account.picture.note", { side: me.picture?.side || 256 }))}</p>
+      ${me.picture?.arriving ? `<p class="k-faint" data-picture-arriving>${escapeHtml(t("account.picture.arriving"))}</p>` : ""}
     </div>
     <form class="k-form h-account-pw" data-password ${pw.here ? "" : "hidden"}>
       <h3 style="margin:0">${escapeHtml(t("account.password"))}</h3>

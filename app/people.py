@@ -149,7 +149,13 @@ class Person:
                  trial_why: Optional[str] = None,
                  lang: Optional[str] = None, lang_at: Optional[str] = None,
                  picture_at: Optional[str] = None,
-                 picture_sha: Optional[str] = None) -> None:
+                 picture_sha: Optional[str] = None,
+                 lang_from: Optional[str] = None, lang_boot: Optional[str] = None,
+                 picture_from: Optional[str] = None, picture_boot: Optional[str] = None,
+                 picture_by: Optional[str] = None,
+                 picture_wait_sha: Optional[str] = None,
+                 picture_wait_at: Optional[str] = None,
+                 picture_wait_from: Optional[str] = None) -> None:
         self.orcid = normalize(orcid) or ""
         self.name = str(name or "").strip()
         self.profile = profile if profile in PROFILES else "user"
@@ -222,13 +228,31 @@ class Person:
         self.lang_at = lang_at or None
         self.picture_at = picture_at or None
         self.picture_sha = picture_sha or None
+        #: LA PERSONA CHE VIAGGIA (1 gen 2027, MICRO-angolo-5, `app/travelling.py`):
+        #: il nodo dove la persona ha fatto il cambio (`*_from`) e la macchina
+        #: accesa allora (`*_boot`, il `boot_id` di Linux: se cambia, l'ora di
+        #: quel dato è di un orologio che non c'è più). `picture_at` senza
+        #: `picture_sha` è un'immagine TOLTA, con la sua data: viaggia quanto
+        #: una messa. `picture_by: manager` — l'ha tolta il gestore: vale qui e
+        #: non viaggia. `picture_wait_*` — l'immagine annunciata da un altro
+        #: nodo, i cui byte non sono ancora arrivati
+        self.lang_from = lang_from or None
+        self.lang_boot = lang_boot or None
+        self.picture_from = picture_from or None
+        self.picture_boot = picture_boot or None
+        self.picture_by = picture_by if picture_by == "manager" else None
+        self.picture_wait_sha = picture_wait_sha or None
+        self.picture_wait_at = picture_wait_at or None
+        self.picture_wait_from = picture_wait_from or None
 
     _FIELDS = ("verified_by", "verified_at", "orcid_verified_at", "unverified_at",
                "unverified_by", "presented_by", "presented_at", "corrected_to",
                "corrected_at", "corrected_by", "name_from", "added_at_sign_in",
                "presented_how", "presented_declared_by", "presented_declared_at",
                "trial_at", "trial_by", "trial_why",
-               "lang", "lang_at", "picture_at", "picture_sha")
+               "lang", "lang_at", "picture_at", "picture_sha",
+               "lang_from", "lang_boot", "picture_from", "picture_boot", "picture_by",
+               "picture_wait_sha", "picture_wait_at", "picture_wait_from")
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Person":

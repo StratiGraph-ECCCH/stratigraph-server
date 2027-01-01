@@ -2870,6 +2870,26 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST $NODE/v1/me/password \
   check them now). The node console shows all of it on «Your rooms», under the
   rooms: «My account here».
 
+**The travelling person: language and picture between centre and field** (1 Jan
+2027, MICRO-angolo-5, `app/travelling.py`). What you choose on one node follows
+you to its twin: the language and the picture travel in the same signed
+envelope as the people (`docs/NODE-ADMIN-API.md`, «A package of people» and
+«Verified, not verified, reconciled»), at every synchronisation round. What
+you see in your account:
+
+- `GET /v1/me/profile` adds `lang_from` (the node where you chose the
+  language), `picture.from` (where you put the picture) and `picture.arriving`
+  (a newer picture chosen on another node whose bytes arrive with the next
+  round: until then the previous one stays).
+- **Whoever changed last wins** — you, on whichever node, with the date and the
+  node beside it; dates are brought to the receiving node's clock. A manager
+  who takes your picture away does it on their node only. The name keeps its
+  own rules (`name_from`): it does not travel over the one written here.
+- **Taking your picture away travels** as far as putting one: the node keeps
+  the date of the removal (`picture.set: false`), and the other node removes it
+  too at the next round.
+- Passwords, tokens and e-mail stay on each node, as before.
+
 **The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
 `sign_in`: `{"regime": "field" | "standard" | "orcid" | "trial", "min_length", "by_name",
 "it", "en"}` (`trial`, with `"trial": true`, `trial_users` and
@@ -3207,6 +3227,8 @@ is the complete one. The node console's own routes are told in
 | `GET, PATCH /v1/me/profile` | Your account here: name (read-only, with where it came from), language, picture, whether you may change your password *(meta)* | yes |
 | `GET, PUT, DELETE /v1/me/picture` | Your picture: PNG, JPEG or WebP, at most 1 MB, re-encoded by the node to a 256 px JPEG without metadata *(meta)* | yes |
 | `GET /v1/people/{orcid}/picture` | A person's picture on this node, for whoever holds a token here *(meta)* | yes |
+| `POST, GET /v1/admin/people/travel` | The travelling person: exchange languages and pictures with a trusted node now, and the last exchange per peer *(node)* | operator |
+| `POST /v1/sync/people/picture` | The picture of a travelling person, given or taken one per request, after everything else *(node)* | a signed envelope |
 | `POST /v1/me/password` | Change your own password, where the node gives passwords: the current one, the minimum, the same wait as the entrance *(meta)* | yes |
 | `GET, POST, DELETE /v1/access-request` | Your request for access to this institutional node: read it, make it (after an ORCID sign-in), withdraw it *(meta)* | yes |
 | `GET, PUT /v1/admin/access-requests` · `POST /v1/admin/access-requests/{orcid}/accept` · `…/close` | The access requests: the switch, the list, accept with a profile, close with a line *(node)* | operator |

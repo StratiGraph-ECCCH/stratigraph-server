@@ -19,8 +19,12 @@ verified this iD». That is a trust decision, and it was made like this:
    field arrive «to verify».
 
 What a package carries per person: iD, name, the proposed profile, whether the
-sending node attests ORCID verified the iD, the groups. Nothing else: no
-password, no token, no e-mail.
+sending node attests ORCID verified the iD, the groups — and, from 1 Jan 2027
+(MICRO-angolo-5, `app/travelling.py`), the language and the picture the person
+chose, each with its date and the node it was chosen on, with the picture bytes
+after the people (`pictures`). Nothing else: no password, no token, no e-mail.
+The version stays 1: a node of before reads the fields it knows and ignores
+the others.
 
 The room roles travel with the rooms (that is the synchronisation of studies,
 `docs/SYNC-FIELD-TO-CLOUD.md`), not here; the groups do travel, because a grant
@@ -53,6 +57,11 @@ VERSION = 1
 #: attestation and the field believes it only from a node on its trust list.
 RECONCILE = "em-people-reconcile"
 ATTEST = "em-people-attest"
+#: The picture of a travelling person, one per request, after everything else
+#: (1 Jan 2027, `app/travelling.py`): the field gives the bytes the
+#: institutional node is waiting for, or takes the ones it is waiting for.
+PICTURE = "em-people-picture"
+PICTURE_BACK = "em-people-picture-back"
 
 _lock = threading.Lock()
 
@@ -277,6 +286,10 @@ def check(package: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
 
 
 def build(*, sender: str, by: Optional[str], rooms: List[str], people: List[Dict[str, Any]],
-          groups: List[Dict[str, Any]]) -> Dict[str, Any]:
-    return sign({"format": FORMAT, "version": VERSION, "from": sender, "made_at": _now(),
-                 "made_by": by, "rooms": sorted(rooms), "people": people, "groups": groups})
+          groups: List[Dict[str, Any]],
+          pictures: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    payload = {"format": FORMAT, "version": VERSION, "from": sender, "made_at": _now(),
+               "made_by": by, "rooms": sorted(rooms), "people": people, "groups": groups}
+    if pictures:
+        payload["pictures"] = pictures      # the bytes, after the people (angolo-5)
+    return sign(payload)

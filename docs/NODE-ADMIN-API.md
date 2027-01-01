@@ -111,6 +111,21 @@ node's process only; the register keeps `lang`, `lang_at`, `picture_at` and
 `person.picture_set`, `person.picture_removed` (by the person or by you),
 `person.password_changed` — never a password, never the picture.
 
+**The picture and the language travel** (1 Jan 2027, MICRO-angolo-5,
+`app/travelling.py`): with the package and at every reconciliation and
+synchronisation round (below, «A package of people» and «Verified, not
+verified, reconciled»). Whoever changed last *by the person* wins, with the
+date and the node of origin (`lang_from`, `picture_from`). **When you take a
+picture away, it stays away on your node** — a picture from the other node that
+is older than your gesture does not come back over it — but your gesture does
+not travel: on the other node nobody asked to take it away. A picture the
+person puts after your gesture counts again, here and there. The register adds
+`lang_from`, `picture_from`, `picture_by` (`manager` after your gesture), the
+`*_boot` of the machine, and `picture_wait_*` while a picture's bytes are on
+their way. The log: `person.lang_arrived`, `person.picture_arrived`,
+`person.picture_removed` with `by: node:<peer>` and `origin`, and `clock:
+not_known` when the hour of a change could not be known.
+
 ## Access requests
 
 (1 Jan 2027, MICRO-angolo-3.) On an institutional node, whoever signs in with
@@ -418,7 +433,15 @@ second time — not an error.
 optionally, other iDs) whose people should travel. The package holds the
 owners, members and team members of those rooms, and for each person: iD,
 name, the profile *proposed*, whether this node attests that ORCID verified the
-iD, the groups. **No password, no token.** It is signed with the node's key.
+iD, the groups — and, since 1 Jan 2027, the language and the picture the
+person chose (`lang: {value, at, from}`, `picture: {sha, at, from}`; a picture
+taken away by the person is `sha: null` with its date), with the bytes of the
+pictures after the people (`pictures: {iD: base64 JPEG}`, at most 4 MB in all:
+the others arrive at the first synchronisation). **No password, no token, no
+e-mail.** It is signed with the node's key; the version stays `1`, and a node
+of before imports it ignoring the new fields (tried with v1.6.0-dev.182). The
+import answers `travel` with the counts (`lang`, `picture`, `removed`,
+`waiting`, `unknown_clock`).
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -563,6 +586,30 @@ Run again, nothing doubles: an attested person is no longer presented, a
 correction is not applied twice, the institutional node keeps one record per iD.
 A peer that does not answer, or an answer not signed by a trusted node, is
 `"reached": false` with the sentence, and nothing changes.
+
+**The travelling person in the same envelope** (1 Jan 2027, MICRO-angolo-5).
+The field also sends the language and picture lines of every person it has
+(`travel`, `travel_ids`); the institutional node takes the ones that win, and
+answers with its own for the same iDs and the pictures it now waits for
+(`want`). Then, **last and one per request**, the pictures
+(`POST /v1/sync/people/picture`, signed both ways): the field gives the ones
+awaited there and takes the ones awaited here. A line that drops during the
+pictures leaves everything else written; the pictures wait for the next round.
+The answer carries `travel`: `arrived` (what changed here), `sent_there`,
+`skew_seconds` (how far the other clock was, travel included, taken away from
+its dates; under 2 s it counts as zero), `pictures: {given, taken, why}`. A
+change written before the machine restarted (Linux `boot_id` changed: a Pi
+without a clock battery wakes at any hour) has an hour nobody knows: it is
+sent as `clock: "unknown"`, dated at its arrival, and said so. An
+institutional node of before answers without lines: `old_peer: true`, with the
+sentence, and the rest of the round is done.
+
+Every automatic round and every twinning round (`POST
+/v1/admin/twinning/peers/{peer}/round`, which now answers `people` too) ends
+with the same exchange; outside the window only the short lines go, the
+pictures wait for a full round. By hand: `POST /v1/admin/people/travel` with
+`{"peer": "<institutional>"}`; `GET /v1/admin/people/travel` shows the last
+exchange with each peer (in this process's memory).
 
 **Correcting an iD** — `POST /v1/admin/people/{orcid}/correct` with
 `{"to": "<right iD>"}`, on either node. The roles in the rooms, the ownerships
@@ -1641,6 +1688,7 @@ they are listed here so the console's whole API is on one page.
 | `GET, PUT /v1/admin/sync/auto` | The automatic delivery to a peer: on or off, which rooms, how often (every 300 seconds unless told otherwise), and the window at the field's hour (`window: {from, to, tz, outside}`, outside `nothing` or `graph`); the answer says when the next round falls, what it will do, and the first round inside the window |
 | `GET, PUT /v1/admin/node-card` | Who manages this node (one free line, public on `GET /v1/node` as `managed_by`) and whose child it is (`parent`, `parents`, from the accepted twinnings) |
 | `DELETE /v1/admin/people/{orcid}/picture` | Take a person's picture away (1 Jan 2027): the manager removes, never puts; a person taken off the node loses it too |
+| `POST, GET /v1/admin/people/travel` | The travelling person (1 Jan 2027): exchange languages and pictures with a trusted node now; the last exchange per peer |
 | `GET, PUT /v1/admin/access-requests` · `POST /v1/admin/access-requests/{orcid}/accept` · `POST /v1/admin/access-requests/{orcid}/close` | The access requests to an institutional node (1 Jan 2027): the switch (off by default), the list (waiting first), accept with a profile (the same act as adding the person in People), close with an optional line; deleted after 90 days waiting, 30 after the outcome |
 | `GET, PUT /v1/admin/ai-feedback` · `GET /v1/admin/ai-feedback/summary` · `GET /v1/admin/ai-feedback/entries` | The feedback on the AI tools (1 Jan 2027): the switch and the mechanisms collected, the picture per mechanism and per version, the feedback one by one — pseudonymous speakers, never an ORCID (`docs/AI-FEEDBACK.md`) |
 | `DELETE /v1/admin/ai-feedback/people/{orcid}` | Every feedback of a person, deleted on their request |

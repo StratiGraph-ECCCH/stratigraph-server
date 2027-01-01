@@ -10440,8 +10440,12 @@ async def _auto_sync_round(now: Optional[Any] = None) -> List[Dict[str, Any]]:
     aside = delivery_module.window_yields(frame) if window.get("on") else ""
     if mode == "nothing":
         # outside the window nothing heavy leaves — but the access lane does
-        # (1 Jan 2027): a role taken away is tiny and is about safety
-        return await _access_round(policy["rooms"], policy["peer"])
+        # (1 Jan 2027): a role taken away is tiny and is about safety; and so
+        # do the short lines of the travelling person, without the pictures
+        done = await _access_round(policy["rooms"], policy["peer"])
+        if not any("did not answer" in str(r.get("why") or "") for r in done):
+            await _travel_in_round(policy["peer"], pictures=False)
+        return done
     out = []
     for room_id in policy["rooms"]:
         try:
@@ -10455,8 +10459,25 @@ async def _auto_sync_round(now: Optional[Any] = None) -> List[Dict[str, Any]]:
         out.append(report)
         _sync_failed(report, policy["peer"], how="automatic")
         if not report.get("peer_reached", True) and report.get("why"):
-            break                         # il pari non risponde: il resto aspetta il giro dopo
+            return out                    # il pari non risponde: il resto aspetta il giro dopo
+    await _travel_in_round(policy["peer"], pictures=(mode == "all"))
     return out
+
+
+async def _travel_in_round(peer: str, *, pictures: bool) -> None:
+    """La persona che viaggia (1 gen 2027) in coda al giro: le righe corte, poi
+    le immagini se il giro è pieno. Un giro non cade per questo: il resoconto
+    resta in `_TRAVEL_LAST` e nel registro del processo."""
+    from starlette.concurrency import run_in_threadpool
+    try:
+        report = await run_in_threadpool(lambda: _travel_round(peer, pictures=pictures))
+    except Exception as exc:              # noqa: BLE001 — un giro non abbatte il nodo
+        report = {"peer": peer, "reached": False, "why": f"{type(exc).__name__}: {exc}"}
+        _TRAVEL_LAST[peer] = report
+    logging.getLogger("stratigraph.sync").info(
+        "people travel %s: reached=%s arrived=%s pictures=%s why=%s", peer,
+        report.get("reached"), report.get("arrived"), report.get("pictures"),
+        report.get("why", ""))
 
 
 async def _access_round(room_ids: List[str], peer: str) -> List[Dict[str, Any]]:
@@ -10578,6 +10599,10 @@ class ImportOut(BaseModel):
     to_verify: List[str] = Field(default_factory=list)
     groups_created: List[str] = Field(default_factory=list)
     groups_already_here: List[str] = Field(default_factory=list)
+    #: la persona che viaggia (1 gen 2027): quante lingue e immagini sono
+    #: arrivate col pacchetto, quante immagini tolte, quante aspettano i byte
+    #: (`waiting`), quante date avevano un orologio non noto (`unknown_clock`)
+    travel: Dict[str, int] = Field(default_factory=dict)
     notes: List[str] = Field(default_factory=list)
 
 
@@ -11401,6 +11426,7 @@ def _people_package(room_ids: List[str], named: List[str], caller: Optional[str]
             wanted.add(key)
     register = people_module.registry().all()
     kc = keycloak_admin.admin()
+    from . import travelling as travelling_module
     rows = []
     for orcid in sorted(wanted):
         person = register.get(orcid)
@@ -11414,9 +11440,15 @@ def _people_package(room_ids: List[str], named: List[str], caller: Optional[str]
                                  or (person.profile if person else "user")),
                      "verified": verified, "test": people_module.is_test_orcid(orcid),
                      "groups": sorted(g.id for g in group_map.values() if g.has(orcid))})
+        # la persona che viaggia (1 gen 2027): la lingua e l'immagine che ha
+        # scelto, con data e nodo d'origine (`app/travelling.py`)
+        chosen = travelling_module.row_of(person) if person and not person.corrected_to else None
+        if chosen:
+            rows[-1].update({k: v for k, v in chosen.items() if k != "orcid"})
     teams = [group_map[g].as_dict() for g in sorted(team_ids) if g in group_map]
     package = transfer_module.build(sender=node_name() or "this-node", by=caller,
-                                    rooms=list(room_ids), people=rows, groups=teams)
+                                    rooms=list(room_ids), people=rows, groups=teams,
+                                    pictures=travelling_module.pictures_for(rows))
     people_module.log_event("transfer.export", by=caller, rooms=list(room_ids), people=len(rows))
     return package
 
@@ -11528,6 +11560,19 @@ def _import_people(body: ImportIn, caller: Optional[str], *,
             continue
         registry_g.put(Group(gid, g.get("name") or gid, g.get("members") or [], owner=g.get("owner")))
         out.groups_created.append(gid)
+    # la persona che viaggia (1 gen 2027): lingua e immagine, dopo le persone e
+    # i gruppi; le immagini per ultime. Solo per chi è entrato adesso
+    from . import travelling as travelling_module
+    taken = set(out.added) | set(out.updated)
+    travel = travelling_module.take_rows(
+        [p for p in (body.package.get("people") or []) if isinstance(p, dict)],
+        sender=view.sender, pictures=body.package.get("pictures") or {}, only=taken,
+        by=caller)
+    out.travel = travelling_module.summary(travel)
+    out.notes.extend(travel["notes"])
+    if travel["waiting"]:
+        out.notes.append(f"{len(travel['waiting'])} pictures announced and not in the package: "
+                         "they arrive at the first synchronisation with the sending node")
     if not kc.configured():
         out.notes.append("Keycloak is not reachable from the server: accounts are created by dev-stack/accredit.sh")
     if out.to_verify:
@@ -12481,8 +12526,11 @@ async def twinning_round(peer: str, request: Request,
         _sync_failed(report, peer, how="twinning round")
         reports.append(report)
         if not report.get("peer_reached", True) and report.get("why") and not report.get("pull"):
-            break
-    return {"peer": peer, "rooms": reports}
+            return {"peer": peer, "rooms": reports}
+    # la persona che viaggia (1 gen 2027): in coda al giro, le immagini per ultime
+    from starlette.concurrency import run_in_threadpool
+    travel = await run_in_threadpool(lambda: _travel_round(peer, pictures=(mode == "all")))
+    return {"peer": peer, "rooms": reports, "people": travel}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -12642,6 +12690,9 @@ class ReconcileOut(BaseModel):
     corrected: List[CorrectOut] = Field(default_factory=list)
     #: still not verified, each with what is awaited
     waiting: List[Dict[str, str]] = Field(default_factory=list)
+    #: la persona che viaggia (1 gen 2027, `app/travelling.py`): lingue e
+    #: immagini scambiate nella stessa busta, e le immagini per ultime
+    travel: Dict[str, Any] = Field(default_factory=dict)
     notes: List[str] = Field(default_factory=list)
 
 
@@ -12690,7 +12741,9 @@ def node_reconcile_people(body: ReconcileIn, request: Request) -> ReconcileOut:
                          "the rest at the next run")
         rows = rows[:MAX_RECONCILE]
     out.presented = [r["orcid"] for r in rows]
-    answer, why = peers_module.Transport(body.peer, sender=node_name()).reconcile_people(rows)
+    answer, why = peers_module.Transport(body.peer, sender=node_name()).reconcile_people(
+        rows, **_travel_fields(register))
+    received = _utc_now()
     if why:
         out.why = why
         return out
@@ -12750,7 +12803,159 @@ def node_reconcile_people(body: ReconcileIn, request: Request) -> ReconcileOut:
         people_module.log_event("people.reconcile", by=caller, peer=body.peer,
                                 presented=len(out.presented), attested=len(out.attested),
                                 corrected=len(out.corrected), waiting=len(out.waiting))
+    out.travel = _travel_after(payload, body.peer, received=received, pictures=True)
     return out
+
+
+# ── la persona che viaggia (1 gen 2027, MICRO-angolo-5, `app/travelling.py`) ──
+#
+# Lingua e immagine viaggiano nella busta della riconciliazione: il campo manda
+# le sue righe (`travel`) e gli iD che ha (`travel_ids`), l'istituzionale prende
+# quelle che vincono e risponde con le sue per gli stessi iD, e dice quali
+# immagini aspetta (`want`). Poi, per ultime, le immagini una per richiesta
+# (`POST /v1/sync/people/picture`). Il campo chiama: a ogni riconciliazione, a
+# ogni giro di sincronizzazione (automatico e del gemellaggio) e a mano
+# (`POST /v1/admin/people/travel`).
+
+#: l'ultimo viaggio delle persone con ciascun pari, per chi guarda
+_TRAVEL_LAST: Dict[str, Dict[str, Any]] = {}
+
+#: la frase di un pari che non conosce ancora la persona che viaggia
+OLD_TRAVEL = ("«{peer}» does not carry the travelling person yet (it is older than 1 Jan 2027): "
+              "languages and pictures stay where they are, the rest of the round is done")
+
+
+def _utc_now():
+    import datetime as _dt
+    return _dt.datetime.now(_dt.timezone.utc)
+
+
+def _travel_fields(register: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    from . import travelling as travelling_module
+    register = register if register is not None else people_module.registry().all()
+    alive = [p for _, p in sorted(register.items()) if not p.corrected_to]
+    return {"travel": travelling_module.rows_of(alive),
+            "travel_ids": [p.orcid for p in alive][:travelling_module.MAX_ROWS]}
+
+
+def _travel_after(payload: Dict[str, Any], peer: str, *, received: Any,
+                  pictures: bool) -> Dict[str, Any]:
+    """Le righe che il pari ha risposto, riportate all'orologio di qui, poi le
+    immagini (se `pictures`). → il resoconto, anche in `_TRAVEL_LAST`."""
+    from . import travelling as travelling_module
+    report: Dict[str, Any] = {"peer": peer, "at": travelling_module.now()}
+    if "travel" not in payload:
+        report.update(reached=True, old_peer=True, why=OLD_TRAVEL.format(peer=peer))
+        _TRAVEL_LAST[peer] = report
+        return report
+    skew = travelling_module.skew_of(payload.get("made_at"), received)
+    done = travelling_module.take_rows(payload.get("travel") or [], sender=peer, skew=skew)
+    report.update(reached=True, skew_seconds=skew, arrived=travelling_module.summary(done),
+                  sent_there=dict(payload.get("travel_done") or {}), notes=done["notes"])
+    if done["unknown_clock"]:
+        report["notes"].append(
+            f"{len(done['unknown_clock'])} changes written before «{peer}» restarted: their hour "
+            "is not known, and they are dated at their arrival here")
+    if pictures:
+        report["pictures"] = _pictures_lane(peer, list(payload.get("want") or []))
+    else:
+        report["pictures"] = {"given": [], "taken": [],
+                              "why": "outside the window only the short lines travel: the "
+                                     "pictures wait for the next full round"}
+    _TRAVEL_LAST[peer] = report
+    return report
+
+
+def _pictures_lane(peer: str, want: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Per ultime, una per richiesta: le immagini che il pari aspetta da qui,
+    poi quelle che qui si aspettano da lui. Alla prima che non passa si ferma:
+    il resto è già arrivato, e le immagini aspettano il giro dopo."""
+    import base64 as _b64
+
+    from . import my_account as my_account_module
+    from . import travelling as travelling_module
+    transport = peers_module.Transport(peer, sender=node_name())
+    reg = people_module.registry()
+    out: Dict[str, Any] = {"given": [], "taken": [], "why": ""}
+
+    def stop(why: str) -> Dict[str, Any]:
+        old = " answered 404" in why or " answered 405" in why
+        out["why"] = (f"«{peer}» does not take the pictures of the travelling person yet (it is "
+                      "older than 1 Jan 2027): the pictures stay where they are") if old else why
+        return out
+
+    for w in want[:travelling_module.MAX_ROWS]:
+        orcid = people_module.normalize((w or {}).get("orcid"))
+        sha = str((w or {}).get("sha") or "")
+        person = reg.get(orcid) if orcid else None
+        jpeg = my_account_module.PICTURES.get(orcid) if person else None
+        if not (person and jpeg and person.picture_sha == sha
+                and my_account_module.fingerprint(jpeg) == sha):
+            continue
+        told, why = transport.person_picture(orcid, sha, _b64.b64encode(jpeg).decode())
+        if why:
+            return stop(why)
+        if told.get("taken"):
+            out["given"].append(orcid)
+    for w in travelling_module.waiting(reg.all().values()):
+        told, why = transport.person_picture(w["orcid"], w["sha"])
+        if why:
+            return stop(why)
+        person = reg.get(w["orcid"])
+        jpeg = travelling_module.decode(told.get("jpeg")) if told.get("jpeg") else None
+        if person is not None and jpeg is not None and travelling_module.take_bytes(
+                person, w["sha"], jpeg, by=f"node:{peer}"):
+            out["taken"].append(w["orcid"])
+        elif person is not None and told.get("gone"):
+            # il pari non ha più quell'immagine: qui resta quella di prima, e la
+            # prossima riga del pari dirà che cosa vale adesso
+            person.picture_wait_sha = person.picture_wait_at = person.picture_wait_from = None
+            reg.put(person)
+    return out
+
+
+def _travel_round(peer: str, *, pictures: bool = True) -> Dict[str, Any]:
+    """Il viaggio delle persone da solo: la busta della riconciliazione senza
+    nessuno da presentare, con le righe della persona che viaggia."""
+    answer, why = peers_module.Transport(peer, sender=node_name()).reconcile_people(
+        [], **_travel_fields())
+    received = _utc_now()
+    if why:
+        report: Dict[str, Any] = {"peer": peer, "reached": False, "why": why}
+        _TRAVEL_LAST[peer] = report
+        return report
+    good, why, payload = transfer_module.opened_from(answer, transfer_module.ATTEST, peer)
+    me = node_name() or "this-node"
+    if good and str(payload.get("to") or "") != me:
+        good, why = False, f"the answer is addressed to «{payload.get('to')}», not to this node"
+    if not good:
+        report = {"peer": peer, "reached": False, "why": f"the answer was not taken: {why}"}
+        _TRAVEL_LAST[peer] = report
+        return report
+    return _travel_after(payload, peer, received=received, pictures=pictures)
+
+
+class TravelIn(BaseModel):
+    #: the institutional node, as this node knows it (trust list and address)
+    peer: str
+
+
+@v1.post("/admin/people/travel", summary="Exchange the travelling people's languages and pictures with a trusted node now (operators)",
+         tags=["node"])
+def node_people_travel(body: TravelIn, request: Request) -> Dict[str, Any]:
+    """What every synchronisation round does at its end, now and by hand: this
+    node's people's languages and pictures go to the peer, the peer's come
+    back; whoever changed last by the person wins; pictures last, one per
+    request. Nothing of a password, a token or an e-mail travels."""
+    _require_operator(request)
+    return _travel_round(body.peer)
+
+
+@v1.get("/admin/people/travel", summary="The last exchange of the travelling people with each peer (operators)",
+        tags=["node"])
+def node_people_travel_last(request: Request) -> Dict[str, Any]:
+    _require_operator(request)
+    return {"peers": dict(_TRAVEL_LAST)}
 
 
 @v1_public.post("/sync/people", summary="A trusted field node presents the people it could not verify",
@@ -12831,7 +13036,64 @@ def sync_people(body: Dict[str, Any]) -> Dict[str, Any]:
             f"«{me}» (its manager adds them in People if they have no account), or a manager "
             "there corrects the iD; the next reconciliation brings the answer down. "
             + field_entry_module.ACCESS_EN)})
-    return transfer_module.sealed(transfer_module.ATTEST, me, to=sender, people=out)
+    if "travel" not in payload and "travel_ids" not in payload:
+        return transfer_module.sealed(transfer_module.ATTEST, me, to=sender, people=out)
+    # la persona che viaggia (1 gen 2027): le righe del campo, riportate al mio
+    # orologio con la sua `made_at`; la risposta porta le mie per gli stessi iD
+    from . import travelling as travelling_module
+    theirs = [r for r in (payload.get("travel") or []) if isinstance(r, dict)]
+    done = travelling_module.take_rows(theirs, sender=sender,
+                                   skew=travelling_module.skew_of(payload.get("made_at")))
+    ids = {people_module.normalize(o) for o in (payload.get("travel_ids") or [])}
+    ids |= {people_module.normalize(r.get("orcid")) for r in theirs}
+    here = [p for p in (reg.get(o) for o in sorted(i for i in ids if i)) if p is not None]
+    offered = {people_module.normalize(r.get("orcid")): (r.get("picture") or {}).get("sha")
+               for r in theirs}
+    want = [{"orcid": p.orcid, "sha": p.picture_wait_sha} for p in here
+            if p.picture_wait_sha and offered.get(p.orcid) == p.picture_wait_sha]
+    return transfer_module.sealed(transfer_module.ATTEST, me, to=sender, people=out,
+                                  travel=travelling_module.rows_of(here), want=want,
+                                  travel_done=travelling_module.summary(done))
+
+
+@v1_public.post("/sync/people/picture", summary="A trusted field node gives or takes the picture of a travelling person",
+                tags=["node"], responses={403: {"description": "not signed by a node on the trust list"}})
+def sync_person_picture(body: Dict[str, Any]) -> Dict[str, Any]:
+    """One picture per request, after everything else (1 Jan 2027,
+    `app/travelling.py`). With `jpeg` the field GIVES the bytes this node is
+    waiting for (taken only if the fingerprint is the one announced and the bytes
+    are a 256 px JPEG); without, it TAKES the picture this node has with that
+    fingerprint — or hears `gone`. The answer is a signed envelope."""
+    import base64 as _b64
+
+    from . import my_account as my_account_module
+    from . import travelling as travelling_module
+    good, why, payload = transfer_module.opened(body, transfer_module.PICTURE)
+    if not good:
+        raise HTTPException(status_code=403, detail=why)
+    _twinning_door(payload)
+    sender = str(payload.get("from") or "")
+    me = node_name() or "this-node"
+    orcid = people_module.normalize(payload.get("orcid")) or ""
+    sha = str(payload.get("sha") or "")
+    reg = people_module.registry()
+    person = reg.get(orcid) if orcid else None
+    answer: Dict[str, Any] = {"orcid": payload.get("orcid"), "sha": payload.get("sha")}
+    if person is None or person.corrected_to:
+        return transfer_module.sealed(transfer_module.PICTURE_BACK, me, to=sender, gone=True,
+                                      **answer)
+    if "jpeg" in payload:
+        jpeg = travelling_module.decode(payload.get("jpeg"))
+        taken = bool(jpeg) and travelling_module.take_bytes(person, sha, jpeg,
+                                                            by=f"node:{sender}")
+        return transfer_module.sealed(transfer_module.PICTURE_BACK, me, to=sender,
+                                      taken=taken, **answer)
+    jpeg = my_account_module.PICTURES.get(orcid) if person.picture_sha == sha else None
+    if jpeg is None or my_account_module.fingerprint(jpeg) != sha:
+        return transfer_module.sealed(transfer_module.PICTURE_BACK, me, to=sender, gone=True,
+                                      **answer)
+    return transfer_module.sealed(transfer_module.PICTURE_BACK, me, to=sender,
+                                  jpeg=_b64.b64encode(jpeg).decode(), **answer)
 
 
 # ── the one exception: a room nobody can manage any more ─────────────────────
@@ -14996,7 +15258,7 @@ def _me_view(principal: Dict[str, Any], orcid: str,
     from . import my_account as my_account_module
     managed_by = _card_managed_by()
     name_from = person.name_from if person else None
-    has_picture = bool(person and person.picture_at
+    has_picture = bool(person and person.picture_sha
                        and my_account_module.PICTURES.get(orcid) is not None)
     if person is not None and person.name:
         name = person.name
@@ -15014,11 +15276,17 @@ def _me_view(principal: Dict[str, Any], orcid: str,
         "in_register": person is not None,
         "lang": person.lang if person else None,
         "lang_at": person.lang_at if person else None,
+        #: il nodo dove la persona l'ha scelta (la persona che viaggia, 1 gen 2027)
+        "lang_from": person.lang_from if person else None,
         "languages": list(my_account_module.LANGUAGES),
         "picture": {
             "set": has_picture,
             "at": person.picture_at if has_picture else None,
             "sha": person.picture_sha if has_picture else None,
+            "from": person.picture_from if has_picture else None,
+            #: un'immagine annunciata da un altro nodo, i cui byte arrivano al
+            #: prossimo giro: fino ad allora vale quella di prima
+            "arriving": bool(person and person.picture_wait_sha),
             "url": "/v1/me/picture" if has_picture else None,
             "here": my_account_module.pillow_ok(),
             "max_bytes": my_account_module.PICTURE_MAX_BYTES,
@@ -15074,22 +15342,28 @@ def my_profile_change(request: Request, body: Dict[str, Any] = Body(...)):
         if "lang" in body:
             lang = my_account_module.check_lang(body.get("lang"))
             if lang != person.lang:
-                person.lang, person.lang_at = lang, people_module._now()
+                from . import travelling as travelling_module
+                travelling_module.mark_lang(person, lang, node_name() or "")
                 people_module.registry().put(person)
                 people_module.log_event("person.lang_set", by=orcid, orcid=orcid, lang=lang)
         if "picture" in body:
-            person = _forget_picture(orcid, person, by=orcid)
+            person = _forget_picture(orcid, person, by=orcid, by_manager=False)
     except my_account_module.AccountRefused as exc:
         return _account_refused(exc)
     return _me_view(principal, orcid, person, enrolled)
 
 
 def _forget_picture(orcid: str, person: Optional["people_module.Person"], *,
-                    by: Optional[str]) -> Optional["people_module.Person"]:
+                    by: Optional[str], by_manager: bool) -> Optional["people_module.Person"]:
+    """La persona toglie la sua immagine, o la toglie il gestore. Resta una
+    data senza impronta (la persona che viaggia, 1 gen 2027): quella della
+    persona viaggia quanto un'immagine messa; quella del gestore vale qui e ferma
+    le immagini più vecchie che arrivano da fuori (`app/travelling.py`)."""
     from . import my_account as my_account_module
+    from . import travelling as travelling_module
     had = my_account_module.PICTURES.remove(orcid)
-    if person is not None and (person.picture_at or person.picture_sha):
-        person.picture_at = person.picture_sha = None
+    if person is not None and (person.picture_sha or person.picture_wait_sha or had):
+        travelling_module.mark_removed(person, node_name() or "", by_manager=by_manager)
         person = people_module.registry().put(person)
         had = True
     if had:
@@ -15122,8 +15396,9 @@ async def my_picture_put(request: Request):
         jpeg = my_account_module.reencode(b"".join(chunks))
         my_account_module.PICTURES.put(orcid, jpeg)
         person = people_module.registry().get(orcid) or person
-        person.picture_at = people_module._now()
-        person.picture_sha = my_account_module.fingerprint(jpeg)
+        from . import travelling as travelling_module
+        travelling_module.mark_picture(person, my_account_module.fingerprint(jpeg),
+                                       node_name() or "")
         person = people_module.registry().put(person)
         people_module.log_event("person.picture_set", by=orcid, orcid=orcid,
                                 bytes=len(jpeg))
@@ -15139,7 +15414,7 @@ def my_picture_delete(request: Request):
     from . import my_account as my_account_module
     try:
         principal, orcid, person, enrolled = _me_person(request, writing=True)
-        person = _forget_picture(orcid, person, by=orcid)
+        person = _forget_picture(orcid, person, by=orcid, by_manager=False)
     except my_account_module.AccountRefused as exc:
         return _account_refused(exc)
     return _me_view(principal, orcid, person, enrolled)
@@ -15148,7 +15423,7 @@ def my_picture_delete(request: Request):
 def _picture_response(orcid: str, request: Request):
     from . import my_account as my_account_module
     person = people_module.registry().get(orcid)
-    jpeg = my_account_module.PICTURES.get(orcid) if person and person.picture_at else None
+    jpeg = my_account_module.PICTURES.get(orcid) if person and person.picture_sha else None
     if jpeg is None:
         return JSONResponse(status_code=404, content={
             "detail": "no picture for this person on this node", "reason": "no_picture",
@@ -15194,8 +15469,8 @@ def node_remove_picture(orcid: str, request: Request) -> Dict[str, Any]:
     from . import my_account as my_account_module
     had = my_account_module.PICTURES.get(key) is not None
     person = people_module.registry().get(key)
-    had = had or bool(person and person.picture_at)
-    _forget_picture(key, person, by=caller)
+    had = had or bool(person and person.picture_sha)
+    _forget_picture(key, person, by=caller, by_manager=True)
     return {"orcid": key, "removed": had}
 
 
