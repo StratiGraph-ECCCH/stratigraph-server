@@ -639,10 +639,22 @@ function showSignIn() {
     main.innerHTML = orcidReady
       ? `<span class="porta-orcid" aria-hidden="true">iD</span><span>${escapeHtml(t("porta.orcid"))}</span>`
       : `<span>${escapeHtml(t("porta.account"))}</span>`;
+    // RESTA COLLEGATO (1 gen 2027, MICRO-angolo-6, `app/stay_logged_in.py`).
+    // Keycloak ricorda la sessione soltanto quando la casella arriva col
+    // modulo della password; chi va dritto a ORCID la sua pagina non la vede.
+    // La casella allora sta qui, PRIMA del passaggio, vuota, e viaggia come
+    // `em_remember=1`: il nodo la offre solo quando il realm la porta
+    // attraverso ORCID (`remember_param` in `/v1/auth-config`). Per la
+    // password resta quella della pagina del realm.
+    const remember = orcidReady && authConfig.remember_param && authConfig.remember_days
+      ? rememberBox(authConfig.remember_days) : null;
     main.addEventListener("click", () => void oidc.signIn(authConfig,
-      { hint: orcidReady ? authConfig.orcid_idp : "" }));
+      { hint: orcidReady ? authConfig.orcid_idp : "",
+        remember: remember ? { param: authConfig.remember_param,
+                               on: remember.querySelector("input").checked } : null }));
     if (realmBelow) realmLine = main;
     else ways.appendChild(main);
+    if (remember && !realmBelow) ways.appendChild(remember);
     // LA SECONDA PORTA NON STA DOVUNQUE (19 dic 2026, E.D.). La password del
     // nodo esiste perché sul campo non c'è rete; un nodo istituzionale, che
     // vive per essere raggiungibile, non la offre e non la dà. La regola NON si
@@ -709,6 +721,26 @@ function showSignIn() {
   foot.appendChild(advanced);
   box.appendChild(foot);
   panel.appendChild(box);
+}
+
+/** La casella «Resta collegato su questo computer», vuota di fabbrica, con
+ *  la riga che dice dove spuntarla (E.D., 1 gen 2027). */
+function rememberBox(days) {
+  const wrap = document.createElement("div");
+  wrap.className = "porta-remember";
+  const label = document.createElement("label");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.id = "porta-remember";
+  box.checked = false;
+  const words = document.createElement("span");
+  words.textContent = t("porta.remember");
+  label.append(box, words);
+  const why = document.createElement("p");
+  why.className = "porta-remember-why";
+  why.textContent = t("porta.rememberWhy", { days });
+  wrap.append(label, why);
+  return wrap;
 }
 
 /** «Esci»: chiude la sessione del realm, non solo questa scheda. */

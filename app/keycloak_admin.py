@@ -78,10 +78,16 @@ class KeycloakAdmin:
         return f"{self.base} realm {self.realm} ({how})"
 
     def _request(self, method: str, url: str, *, form: Optional[Dict[str, str]] = None,
-                 body: Any = None, token: Optional[str] = None) -> Tuple[int, Any]:
+                 body: Any = None, token: Optional[str] = None,
+                 text: Optional[str] = None) -> Tuple[int, Any]:
         data = None
         headers = {"Accept": "application/json"}
-        if form is not None:
+        if text is not None:
+            # le frasi del realm (`/localization/{lingua}/{chiave}`) vogliono
+            # testo nudo, non JSON (resta collegato, 1 gen 2027)
+            data = text.encode("utf-8")
+            headers["Content-Type"] = "text/plain; charset=utf-8"
+        elif form is not None:
             data = urllib.parse.urlencode(form).encode()
             headers["Content-Type"] = "application/x-www-form-urlencoded"
         elif body is not None:
@@ -149,9 +155,10 @@ class KeycloakAdmin:
             return False, f"Keycloak did not answer ({exc})"
         return True, "answers"
 
-    def _api(self, method: str, path: str, body: Any = None) -> Tuple[int, Any]:
+    def _api(self, method: str, path: str, body: Any = None, *,
+             text: Optional[str] = None) -> Tuple[int, Any]:
         url = f"{self.base}/admin/realms/{self.realm}{path}"
-        return self._request(method, url, body=body, token=self._login())
+        return self._request(method, url, body=body, token=self._login(), text=text)
 
     # ── users ────────────────────────────────────────────────────────────────
 
@@ -210,7 +217,25 @@ class KeycloakAdmin:
         status, _ = self._api("PUT", f"/users/{existing['id']}", {**existing, "enabled": enabled})
         if status not in (200, 204):
             raise KeycloakError(f"changing access for {orcid} failed (HTTP {status})", status)
+        if not enabled:
+            # un account spento non entra più, ma le sue sessioni restano nel
+            # realm (misurato su 24.0.4): riacceso, tornerebbero buone anche
+            # quelle lunghe. Si chiudono qui (resta collegato, 1 gen 2027)
+            self.end_sessions(existing["id"])
         return True
+
+    def end_sessions(self, user_id: str) -> None:
+        """Chiude TUTTE le sessioni della persona nel realm, comprese quelle
+        lunghe di «Resta collegato su questo computer» (E.D., 1 gen 2027).
+
+        Misurato su Keycloak 24.0.4 il 1 gennaio 2027: `reset-password` da
+        solo lascia vive le sessioni aperte (un browser riaperto rientrava
+        senza password), `POST /users/{id}/logout` le toglie tutte e il
+        refresh token smette di valere (`invalid_grant`). Si chiama dopo ogni
+        password cambiata e quando una persona viene tolta."""
+        status, _ = self._api("POST", f"/users/{user_id}/logout")
+        if status not in (200, 204):
+            raise KeycloakError(f"closing the person's sessions failed (HTTP {status})", status)
 
     def set_password(self, user_id: str, password: str, *, temporary: bool = True) -> None:
         status, payload = self._api("PUT", f"/users/{user_id}/reset-password",
@@ -221,6 +246,12 @@ class KeycloakAdmin:
             raise KeycloakError("Keycloak refused the password"
                                 + (f": {why}" if why else " (the realm's password policy may want more)"),
                                 status)
+        # una password nuova chiude le sessioni di prima, su ogni computer
+        # (resta collegato, 1 gen 2027): chi la conosceva non resta dentro
+        try:
+            self.end_sessions(user_id)
+        except KeycloakError as exc:
+            raise KeycloakError(f"the password is set, and {exc}", exc.status) from None
 
     def remove_password(self, user_id: str) -> int:
         """Toglie le password dell'account (E.D., 1 gen 2027): quando un utente di
@@ -237,6 +268,8 @@ class KeycloakAdmin:
             if status not in (200, 204):
                 raise KeycloakError(f"removing the password failed (HTTP {status})", status)
             gone += 1
+        if gone:
+            self.end_sessions(user_id)
         return gone
 
     def clear_update_password(self, user_id: str) -> None:

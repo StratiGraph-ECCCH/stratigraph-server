@@ -1,0 +1,9 @@
+{
+  "authenticators": [
+    {
+      "name": "EM remember after ORCID",
+      "fileName": "em-remember.js",
+      "description": "Carries the door's Stay logged in on this computer (em_remember=1) through the external provider"
+    }
+  ]
+}

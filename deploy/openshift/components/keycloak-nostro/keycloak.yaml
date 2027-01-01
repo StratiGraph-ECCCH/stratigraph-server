@@ -25,7 +25,10 @@ spec:
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:24.0.4
-          args: ["start-dev", "--import-realm", "--http-port=8080"]
+          # `--features=scripts`: l'autenticatore di «Resta collegato» dopo
+          # ORCID (1 gen 2027, `app/stay_logged_in.py`), dal ConfigMap
+          # facoltativo `stratigraph-kc-providers` montato sotto
+          args: ["start-dev", "--import-realm", "--http-port=8080", "--features=scripts"]
           ports:
             - name: http
               containerPort: 8080
@@ -70,6 +73,12 @@ spec:
             - name: realm
               mountPath: /opt/keycloak/data/import
               readOnly: true
+            # la cartella intera, non il file con subPath: con il ConfigMap
+            # assente un subPath diventa una CARTELLA col nome del jar, e
+            # Keycloak non parte («Is a directory», visto su 24.0.4)
+            - name: providers
+              mountPath: /opt/keycloak/providers
+              readOnly: true
           resources:
             requests:
               cpu: 100m
@@ -80,6 +89,14 @@ spec:
         - name: realm
           configMap:
             name: stratigraph-realm
+        # facoltativo: senza, Keycloak parte e la casella vale per la password
+        # soltanto. Si crea con
+        #   oc create configmap stratigraph-kc-providers \
+        #     --from-file=em-remember.jar=dev-stack/keycloak/providers/em-remember.jar
+        - name: providers
+          configMap:
+            name: stratigraph-kc-providers
+            optional: true
 ---
 apiVersion: v1
 kind: Service

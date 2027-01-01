@@ -122,6 +122,101 @@ The re-import mints **new realm keys**: every token issued before it stops
 verifying. That is expected, and it is why a room that suddenly answers 4401
 right after a realm change is not a bug — ask for a token again.
 
+## Resta collegato su questo computer — the long session (2027-01-01)
+
+E.D., 1 January 2027: «mi sto deloggando su una macchina con un browser che sto
+usando io». Measured on 24.0.4 before the change: the realm declared nothing
+about sessions, so Keycloak's factory values held — 30 minutes idle
+(`ssoSessionIdleTimeout` 1800), 10 hours at most (`ssoSessionMaxLifespan`
+36000), «Remember me» off, and `KEYCLOAK_IDENTITY` a browser-session cookie:
+closed the browser, gone.
+
+What the realm file now says, and nothing else:
+
+| key | value | why |
+|---|---|---|
+| `rememberMe` | `true` | the box on the sign-in page, **empty by default** |
+| `ssoSessionIdleTimeoutRememberMe`, `ssoSessionMaxLifespanRememberMe` | `1209600` | ticked, the session lasts 14 days, browser closed or not (the cookie gets `Max-Age=1209600`) |
+| `localizationTexts.{it,en}.rememberMe` | «Resta collegato su questo computer — spuntala solo su un computer tuo» / «Stay logged in on this computer — tick it only on a computer of your own» | Keycloak 24's page draws ONE escaped label for the box, so the line «tick it only on a computer of your own» lives inside it |
+
+The normal session and every token lifespan are untouched: without the box,
+everything is as before; with it, access tokens still last 900 s on
+`em-console`, and the refresh token lives as long as the session (14 days
+instead of 1800 s).
+
+**ORCID.** Keycloak ignores the box on the external provider's road (measured:
+the ORCID button is a link, the box never travels, the session is born short).
+So the door shows the box **before** leaving for ORCID and, ticked, adds
+`em_remember=1` to the request; Keycloak keeps extra request parameters as
+client notes (`client_request_param_em_remember`), and a four-line JavaScript
+authenticator, `providers/em-remember.jar` (sources in `providers/em-remember/`,
+rebuilt byte for byte by `providers/build_em_remember.py`), run by the flow
+`em remember after orcid` that the ORCID provider runs after every sign-in
+(`postBrokerLoginFlowAlias`), sets the note the password form would have set.
+Keycloak 24 loads a JavaScript provider only with the **preview feature
+`scripts`**: the compose file starts Keycloak with `--features=scripts` and
+mounts the jar.
+
+**Why that flow is NOT in this file.** Measured: a realm imported with that flow
+and without the jar imports cleanly and then **breaks every ORCID sign-in**
+(`IDENTITY_PROVIDER_POST_LOGIN_ERROR`). So the flow is attached by the
+repeatable step below, and only where Keycloak has loaded the authenticator; if
+one day it is attached and the authenticator is gone, the same step detaches it.
+
+**Signing out** ends the long session on that browser (the realm expires the
+cookies). **A new password** set by the node and **a person removed** end ALL
+the person's sessions, long ones included: `reset-password` alone leaves them
+open (measured), so the server calls `POST /users/{id}/logout` after it
+(`app/keycloak_admin.py`, `end_sessions`).
+
+### The repeatable step, for a realm that already exists
+
+A realm is imported once. `python -m app.stay_logged_in` brings the setting to
+an existing realm through the admin API — realm keys, the two labels, the flow
+and the ORCID provider's post-login flow — and never touches people, passwords
+or sessions. Without `--apply` it only looks and says what it would change.
+It uses the server's own Keycloak credentials (`EM_KC_ADMIN_*`); they must be
+allowed to change the realm (`manage-realm`), not only users.
+
+**The Mac's dev node** (the server container mounts `app/`):
+
+```bash
+# 1 · the box for passwords, now, without restarting anything
+docker exec -w /srv/em-server em-dev-server python -m app.stay_logged_in --apply
+# 2 · the box through ORCID: Keycloak with the jar and --features=scripts.
+#     This Keycloak has no data volume: recreating it re-imports the realm
+#     (people made in the console are lost, see below). When you decide to:
+cd dev-stack && docker compose --env-file .env.dev -f docker-compose.dev.yml \
+  up -d --force-recreate --no-build keycloak
+docker exec -w /srv/em-server em-dev-server python -m app.stay_logged_in --apply
+```
+
+**A field node** (`fcn-up.sh`, Keycloak data on the `keycloak_field_data`
+volume, so people and passwords survive a recreate): after `git pull`,
+
+```bash
+./fcn-up.sh                                   # recreates Keycloak with the jar and the feature
+docker exec -w /srv/em-server em-dev-server python -m app.stay_logged_in --apply
+```
+
+**The CNR node** (its Keycloak is run by the house; instructions only):
+
+1. add `em-remember.jar` to `/opt/keycloak/providers/` and start Keycloak with
+   `--features=scripts` (or `kc.sh build --features=scripts` on an optimized
+   image). Without this step the box works for passwords only, and that is safe;
+2. run the step with an account allowed to manage the realm:
+   `EM_KC_ADMIN_URL=https://…/auth EM_KC_REALM=<realm> EM_KC_ADMIN_USER=… EM_KC_ADMIN_PASSWORD=… python -m app.stay_logged_in --apply`;
+3. or by hand in the admin console: *Realm settings → Sessions*: «SSO Session
+   Idle Remember Me» and «SSO Session Max Remember Me» 14 days; *Login*:
+   «Remember me» on; *Localization → Realm overrides*: `rememberMe` in `it` and
+   `en` with the two labels above; *Authentication*: a new flow `em remember
+   after orcid` with the step «EM remember after ORCID» set to *Required*;
+   *Identity providers → orcid*: «Post login flow» = `em remember after orcid`.
+
+What the node then declares: `GET /v1/node` → `sign_in.remember_days: 14`,
+`sign_in.remember_orcid: true`. The proof on a throwaway Keycloak, with a real
+Chrome closed and reopened: `dev-stack/smoke_resta_collegato.py`.
+
 ## Re-importing the realm after you change it — no `--wipe` needed
 
 MEASURED 2026-08-29, because "import happens once" had become folklore here and

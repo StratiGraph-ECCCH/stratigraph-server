@@ -62,6 +62,7 @@ from . import clock as clock_module
 from . import accredited as accredited_module
 from . import people as people_module
 from . import keycloak_admin
+from . import stay_logged_in as stay_module
 from . import ambiente as ambiente_module
 from . import models_catalog as models_module
 from . import phrasebook as phrasebook_module
@@ -835,6 +836,15 @@ class AuthConfig(BaseModel):
     #: blocco della carta — `{on, count}`, e le frasi quando `on` — perché anche
     #: la porta del nodo e l'editor lo dipingano rosso. Il numero, mai i nomi
     trial: Dict[str, Any] = Field(default_factory=lambda: {"on": False, "count": 0})
+    #: RESTA COLLEGATO (1 gen 2027, MICRO-angolo-6, `app/stay_logged_in.py`):
+    #: quanti giorni dura la sessione con la casella «Resta collegato su questo
+    #: computer» (0: nessuna casella; null: il nodo non legge il realm)…
+    remember_days: Optional[int] = None
+    #: …e il parametro che una porta aggiunge alla richiesta quando la casella,
+    #: messa PRIMA del passaggio a ORCID, è spuntata (`em_remember`, valore
+    #: `1`). Vuoto quando il realm non porta la casella attraverso ORCID: la
+    #: porta allora non la mostra accanto a ORCID
+    remember_param: str = ""
 
 
 @v1_public.get("/auth-config", summary="How to sign in to this node: realm, client and endpoints", response_model=AuthConfig, tags=["meta"])
@@ -881,7 +891,17 @@ def auth_config() -> AuthConfig:
         field_sign_in=field_entry_module.is_field() and field_entry_module.signin().configured(),
         password_min_length=field_entry_module.min_length(),
         trial=trial_module.card(),
+        **_remember_for_doors(issuer),
     )
+
+
+def _remember_for_doors(issuer: str) -> Dict[str, Any]:
+    """`remember_days` e `remember_param` per `/v1/auth-config`."""
+    if not issuer:
+        return {"remember_days": None, "remember_param": ""}
+    said = stay_module.card()
+    return {"remember_days": said["remember_days"],
+            "remember_param": stay_module.PARAM if said["remember_orcid"] else ""}
 
 
 #: the return of EMStudio desktop, registered on `em-console` in the dev realm
@@ -1153,7 +1173,12 @@ class NodeOffers(BaseModel):
     #: su un nodo standard che ne ha). Su un nodo
     #: da campo le password hanno almeno 4 caratteri e si entra anche col
     #: nome: il nodo lo DICHIARA, perché una firma vale quanto la porta da cui
-    #: è entrata. Lo stesso blocco viaggia nella ricevuta del gemellaggio
+    #: è entrata. Lo stesso blocco viaggia nella ricevuta del gemellaggio.
+    #: RESTA COLLEGATO (1 gen 2027, MICRO-angolo-6, `app/stay_logged_in.py`):
+    #: qui soltanto, non nella ricevuta, anche `remember_days` (quanti giorni
+    #: dura la sessione con la casella spuntata; 0 senza casella; null quando
+    #: il nodo non legge il realm) e `remember_orcid` (se la casella passa
+    #: anche per ORCID, col parametro `em_remember=1`)
     sign_in: Dict[str, Any] = Field(default_factory=dict)
     #: I RISCONTRI SULL'AI (1 gen 2027, `app/ai_feedback.py`): se il nodo li
     #: raccoglie, per quali meccanismi, dove si mandano. Un client mostra i
@@ -1238,7 +1263,7 @@ def node_offers() -> NodeOffers:
         node_class=_node_class_card(),
         voice=_voice_card(),
         trial=trial_module.card(),
-        sign_in=field_entry_module.declaration(),
+        sign_in={**field_entry_module.declaration(), **stay_module.card()},
         ai_feedback=_ai_feedback_card(),
         parent=_card_parent(),
         managed_by=_card_managed_by(),

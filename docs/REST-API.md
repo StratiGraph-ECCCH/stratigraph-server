@@ -2752,6 +2752,36 @@ facts a sign-in page needs (`password_min_length`, `field_sign_in`), and the
 twinning receipt carries the same block to the institutional node, which shows
 it per field in `GET /v1/admin/twinning` (`field_sign_in`).
 
+**Stay logged in on this computer** (1 Jan 2027, `app/stay_logged_in.py`). The
+realm's sign-in page carries a box, empty by default: «Resta collegato su
+questo computer — spuntala solo su un computer tuo» / «Stay logged in on this
+computer — tick it only on a computer of your own». Ticked, the realm session
+lasts **14 days**, also with the browser closed; empty, everything is as before
+(30 minutes idle, 10 hours at most, Keycloak's factory values). Access tokens
+keep their lifespans (900 s on `em-console`); with the box ticked the refresh
+token lives as long as the session. Signing out ends it on that browser; a new
+password set by the node and a person removed end **all** the person's
+sessions (`POST /users/{id}/logout` on the realm, because Keycloak's
+`reset-password` alone leaves them open — measured on 24.0.4). Keycloak does
+not carry the box through an external provider, so a page that sends people
+straight to ORCID shows the box **before** leaving and, ticked, adds
+`em_remember=1` to the authorization request; a small authenticator in the
+flow the realm runs after every ORCID sign-in carries it to the session. The
+node declares what its realm does: `GET /v1/node` → `sign_in.remember_days`
+(14; 0 when the realm has no box; `null` when the node cannot read its realm)
+and `sign_in.remember_orcid` (the box travels through ORCID); `GET
+/v1/auth-config` → `remember_days` and `remember_param` (`"em_remember"`, empty
+when the box does not travel through ORCID: then the door shows it only on the
+realm's password page). The twinning receipt does not carry them. The name
+sign-in of a field node (`POST /v1/field-sign-in`) is unchanged. An existing
+realm gets all this with `python -m app.stay_logged_in --apply` (see
+`dev-stack/keycloak/README.md`).
+
+```bash
+curl -s $NODE/v1/node | jq '.sign_in | {remember_days, remember_orcid}'
+curl -s $NODE/v1/auth-config | jq '{remember_days, remember_param}'
+```
+
 **Signing in by name on a field node.** `POST /v1/field-sign-in`, no token,
 `{"who": "Rossi", "password": "…"}`: the node finds the people of its register
 whose name holds every word written (no case, no accents, whole words) and

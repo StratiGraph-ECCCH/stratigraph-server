@@ -102,7 +102,7 @@ function base64url(bytes) {
  * The caller is responsible for trying it AT MOST ONCE per door: a redirect loop
  * is worse than a refusal. (Same ring, same trap, as EMStudio's `trySilentSignIn`.)
  */
-export async function signIn(config, { silent = false, hint = "" } = {}) {
+export async function signIn(config, { silent = false, hint = "", remember = null } = {}) {
   const verifier = randomVerifier();
   const challenge = await challengeFor(verifier);
   const state = randomVerifier();
@@ -136,6 +136,9 @@ export async function signIn(config, { silent = false, hint = "" } = {}) {
   // DRITTI A ORCID (31 ott 2026, la porta del nodo): il realm salta la sua
   // pagina e manda al fornitore che il nodo dichiara in `orcid_idp`
   if (hint) url.searchParams.set("kc_idp_hint", hint);
+  // RESTA COLLEGATO (1 gen 2027): la casella della porta, spuntata, passa il
+  // parametro che il nodo dichiara (`remember_param`); vuota, niente
+  if (remember && remember.on && remember.param) url.searchParams.set(remember.param, "1");
   window.location.assign(url.toString());
 }
 

@@ -353,6 +353,11 @@ body.porta #panel { display: flex; justify-content: center; align-items: center;
 .porta-ways { display: flex; flex-direction: column; gap: 10px; }
 .porta-main { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; padding: 0 24px; border-radius: 12px; border: 0; background: var(--sg-accent); color: var(--sg-surface); font: inherit; font-weight: 600; font-size: 1.06rem; cursor: pointer; }
 .porta-orcid { width: 24px; height: 24px; border-radius: 50%; background: var(--sg-surface); color: var(--sg-info-ink); display: inline-grid; place-items: center; font-size: .62rem; font-weight: 700; }
+/* resta collegato (1 gen 2027): la casella sotto «Accedi con ORCID», vuota */
+.porta-remember { display: flex; flex-direction: column; gap: 4px; padding: 2px 4px; }
+.porta-remember label { display: flex; align-items: center; gap: 10px; font-size: .98rem; cursor: pointer; }
+.porta-remember input { width: 18px; height: 18px; accent-color: var(--sg-accent); }
+.porta-remember-why { margin: 0 0 0 28px; font-size: .86rem; color: var(--sg-muted); line-height: 1.45; }
 .porta-local { align-self: center; background: none; border: 0; color: var(--sg-info-ink); text-decoration: underline; font: inherit; font-size: .95rem; padding: 10px 6px; cursor: pointer; }
 .porta-quiet { display: flex; flex-wrap: wrap; gap: 8px 24px; border-top: 1px solid var(--sg-line); padding-top: 18px; }
 .porta-quiet a { padding: 6px 0; color: var(--sg-info-ink); }

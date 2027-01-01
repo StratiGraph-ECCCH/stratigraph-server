@@ -603,6 +603,14 @@ services:
       - start-dev
       - --import-realm
       - --http-port=8080
+      # RESTA COLLEGATO ANCHE PASSANDO DA ORCID (1 gen 2027, MICRO-angolo-6).
+      # Keycloak 24 carica un autenticatore in JavaScript solo con la funzione
+      # d'anteprima `scripts` (misurato su 24.0.4: senza, il jar c'è e il
+      # realm non lo vede). Il jar è montato sotto, fra i volumi. Il flusso che
+      # lo usa NON sta nel realm: lo aggancia `python -m app.stay_logged_in
+      # --apply`, perché un realm con quel flusso e senza il jar rompe
+      # l'accesso con ORCID (misurato). Vedi `app/stay_logged_in.py`.
+      - --features=scripts
     environment:
       KEYCLOAK_ADMIN: "${KEYCLOAK_ADMIN}"
       KEYCLOAK_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD}"
@@ -674,6 +682,9 @@ services:
       # parameter: redirect_uri» dopo che TLS, CA e Keycloak hanno funzionato.
       # Misurato sul Pi il 7 settembre 2026.
       - ${REALM_FILE:-./keycloak/realm-em-dev.json}:/opt/keycloak/data/import/realm-em-dev.json:ro
+      # l'autenticatore di «Resta collegato» dopo ORCID: due file di testo in
+      # un jar, fatto da `keycloak/providers/build_em_remember.py`
+      - ./keycloak/providers/em-remember.jar:/opt/keycloak/providers/em-remember.jar:ro
     healthcheck:
       # Keycloak 24 has no curl in the image; this is the shell's own /dev/tcp
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && echo -e 'GET /auth/realms/em-dev HTTP/1.1\\nHost: localhost\\nConnection: close\\n\\n' >&3 && cat <&3 | head -1 | grep -q '200'"]

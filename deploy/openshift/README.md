@@ -37,6 +37,21 @@ whose house gives identity and storage but no database.
 | documents' database | `EM_DOCUMENTS_HOST`, `EM_DOCUMENTS_DB` + user/password in the Secret | `components/postgres-nostro` — or **none**: revisions then live on the volume |
 | public address | the Route `host` + `EM_PUBLIC_BASE` | the router's generated name |
 
+**Stay logged in on this computer** (1 Jan 2027). The realm's sign-in page has
+a box, empty by default; ticked, the session lasts 14 days, browser closed or
+not. `components/keycloak-nostro` starts Keycloak with `--features=scripts` and
+mounts the optional ConfigMap `stratigraph-kc-providers`, which carries the
+small authenticator that makes the box travel through ORCID:
+
+    oc create configmap stratigraph-kc-providers \
+      --from-file=em-remember.jar=dev-stack/keycloak/providers/em-remember.jar
+
+then, once, from the server pod: `python -m app.stay_logged_in --apply`.
+Without the ConfigMap Keycloak starts all the same and the box works on the
+password page only. With the house's Keycloak (`overlays/casa`) the same two
+steps are the house's to take: `dev-stack/keycloak/README.md`, «Resta
+collegato», has the commands and the clicks.
+
 Not in these manifests: the node's neighbours (catalogue, field assistant,
 IIIF, photogrammetry engine). They are separate images, the server only *points*
 at them (`EM_CATALOG_INTERNAL`, …, all optional), and a node without them is a
