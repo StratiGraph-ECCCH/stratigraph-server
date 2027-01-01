@@ -117,6 +117,9 @@ P2="$(ask "again: ")"
 # 2026, `app/field_entry.py`): la stessa regola del server, dichiarata là
 MIN_LEN=8
 [[ "$(kc_env_of EM_NODE_KIND "")" == field ]] && MIN_LEN=4
+# …e 4 per un utente di collaudo su ogni nodo (E.D., 1 gen 2027,
+# `field_entry.min_length_for`): la password debole è della persona
+[[ "$WAY" == trial || "$WAY" == test ]] && MIN_LEN=4
 [[ ${#P1} -ge $MIN_LEN ]] || KC_EXIT=2 kc_die "at least $MIN_LEN characters: nothing changed"
 
 # The password goes through stdin (a here-string is a shell builtin), so it is in

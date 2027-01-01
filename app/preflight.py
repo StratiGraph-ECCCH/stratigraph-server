@@ -176,15 +176,17 @@ def problems(environ: Optional[Dict[str, str]] = None) -> List[str]:
 
 def declarations(environ: Optional[Dict[str, str]] = None) -> List[str]:
     """What the node DECLARES about itself that is not a refusal, said by the
-    preflight in both outcomes: the trial mode (E.D., 29 Dec 2026,
-    `app/trial.py`) — weak passwords by choice, which nobody may forget — and
+    preflight in both outcomes: the TRIAL USERS (E.D., 1 Jan 2027,
+    `app/trial.py`) — counted in the register the environment names, weak
+    passwords by choice, which nobody may forget — with the retired
+    `EM_NODE_TRIAL` said aloud when it is still set, and
     the field node's sign-in regime (`app/field_entry.py`): passwords of four
     characters and the sign-in by name, declared."""
     env = dict(environ if environ is not None else os.environ)
     from . import field_entry, trial
     # il regime d'accesso del nodo da campo (E.D., 29 dic 2026): password di
     # almeno 4 caratteri e ingresso col nome, dichiarati come il collaudo
-    lines = [trial.preflight_line(env), field_entry.preflight_line(env)]
+    lines = [*trial.preflight_lines(env), field_entry.preflight_line(env)]
     return [line for line in lines if line]
 
 

@@ -222,6 +222,23 @@ class KeycloakAdmin:
                                 + (f": {why}" if why else " (the realm's password policy may want more)"),
                                 status)
 
+    def remove_password(self, user_id: str) -> int:
+        """Toglie le password dell'account (E.D., 1 gen 2027): quando un utente di
+        collaudo smette di esserlo su un istituzionale, la porta si chiude anche
+        nel realm, non solo nel server. → quante ne ha tolte."""
+        status, payload = self._api("GET", f"/users/{user_id}/credentials")
+        if status != 200:
+            raise KeycloakError(f"reading the account's credentials failed (HTTP {status})", status)
+        gone = 0
+        for cred in payload or []:
+            if cred.get("type") != "password" or not cred.get("id"):
+                continue
+            status, _ = self._api("DELETE", f"/users/{user_id}/credentials/{cred['id']}")
+            if status not in (200, 204):
+                raise KeycloakError(f"removing the password failed (HTTP {status})", status)
+            gone += 1
+        return gone
+
     def clear_update_password(self, user_id: str) -> None:
         """Toglie l'azione «aggiorna la password» dopo che la persona ne ha
         scelta una sua (l'ingresso col nome, 29 dic 2026): la password
@@ -261,9 +278,12 @@ MIN_PASSWORD = 8
 
 
 def password_problem(password: Optional[str],
-                     environ: Optional[Dict[str, str]] = None) -> Optional[str]:
+                     environ: Optional[Dict[str, str]] = None,
+                     orcid: Optional[str] = None) -> Optional[str]:
+    """Con `orcid`, il minimo di quella persona: un utente di collaudo ha quello
+    del campo su ogni nodo (E.D., 1 gen 2027, `field_entry.min_length_for`)."""
     from . import field_entry
-    least = field_entry.min_length(environ)
+    least = field_entry.min_length_for(orcid, environ) if orcid else field_entry.min_length(environ)
     if not password or len(password) < least:
         return f"a password of at least {least} characters"
     return None

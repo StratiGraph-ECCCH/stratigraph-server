@@ -8,7 +8,9 @@ password a mano su ogni nodo è «complicato e non pensato». Due cose:
    sul campo, per scegliersi la password, e poi non vale più; scaduto non vale;
    la guardia del biglietto continua a rifiutare password, hash e token;
 2. **il modo collaudo** — dichiarato (`EM_NODE_TRIAL`) e visibile nei tre posti:
-   la console, il preflight, la carta del nodo.
+   la console, il preflight, la carta del nodo. Dal 1 gennaio 2027 non è più un
+   modo: sono utenti di collaudo contati nel registro, visti negli stessi posti
+   (`app/trial.py`).
 
 Tutti i valori qui sono FINTI e dichiarati tali: nessuna password vera di
 nessuno. Le «password» delle prove si chiamano `finta-…`.
@@ -302,23 +304,37 @@ def test_il_campo_rifiuta_un_biglietto_con_un_blocco_che_non_ha_la_forma(tre):
         assert transfer.trusted() == {} and enrolment._load() == {}
 
 
-# ── 5 · il modo collaudo, nei tre posti ──────────────────────────────────────
+# ── 5 · il collaudo, nei tre posti ───────────────────────────────────────────
+#
+# Riscritte il 1 gennaio 2027 (`tests/test_gli_utenti_di_collaudo.py`): il
+# collaudo non è più un modo dichiarato da `EM_NODE_TRIAL`, sono utenti di
+# collaudo contati nel registro. Si vede negli stessi posti, e per la stessa
+# ragione: nessuno se lo deve dimenticare acceso.
 
-def test_il_modo_collaudo_si_vede_sulla_carta_del_nodo(tre, monkeypatch):
+def _un_utente_di_collaudo(orcid=CARLA):
+    persona = people_module.registry().get(orcid) or people_module.Person(orcid, "Carla", "user")
+    persona.trial_at, persona.trial_why = people_module._now(), "collaudo (finto)"
+    people_module.registry().put(persona)
+
+
+def test_gli_utenti_di_collaudo_si_vedono_sulla_carta_del_nodo(tre, monkeypatch):
     c = tre["c"]
-    assert c.get("/v1/node").json()["trial"] == {"on": False}
-    monkeypatch.setenv(trial.VAR, "1")
+    monkeypatch.setattr(people_module, "PEOPLE_STORE", people_module.InMemoryPeopleStore())
+    assert c.get("/v1/node").json()["trial"] == {"on": False, "count": 0}
+    monkeypatch.setenv(trial.VAR, "1")           # la variabile di prima non accende niente
+    assert c.get("/v1/node").json()["trial"] == {"on": False, "count": 0}
+    _un_utente_di_collaudo()
     carta = c.get("/v1/node").json()["trial"]
-    assert carta["on"] is True and carta["set_by"] == "EM_NODE_TRIAL"
-    assert "modo collaudo" in carta["it"] and "non metterci dati veri" in carta["it"]
-    assert "deboli per scelta" in carta["it"] and "trial mode" in carta["en"]
+    assert carta["on"] is True and carta["count"] == 1 and carta["by"] == "register"
+    assert "utente di collaudo" in carta["it"] and "non metterci dati veri" in carta["it"].lower()
+    assert "debole per scelta" in carta["it"] and "trial user" in carta["en"]
 
 
 @pytest.mark.parametrize("valore,acceso", [("", False), ("0", False), ("false", False),
                                            ("off", False), ("no", False), ("1", True),
                                            ("yes", True), ("forse", True)])
-def test_un_valore_che_non_si_capisce_accende(valore, acceso):
-    assert trial.on({trial.VAR: valore}) is acceso
+def test_la_variabile_di_prima_si_riconosce_per_dirla(valore, acceso):
+    assert trial.retired_var_set({trial.VAR: valore}) is acceso
 
 
 @pytest.fixture()
@@ -330,38 +346,45 @@ def silenzio_rimesso():
     logging.disable(logging.NOTSET)
 
 
-def test_il_modo_collaudo_si_vede_nel_preflight(monkeypatch, capsys, silenzio_rimesso):
+def test_il_collaudo_si_vede_nel_preflight(monkeypatch, capsys, silenzio_rimesso):
+    monkeypatch.setattr(people_module, "PEOPLE_STORE", people_module.InMemoryPeopleStore())
     assert preflight.declarations({}) == []
     detto = preflight.declarations({trial.VAR: "1"})
-    assert len(detto) == 1 and "TRIAL MODE" in detto[0] and "weak on purpose" in detto[0]
+    assert len(detto) == 1 and "IS SET AND DOES NOTHING" in detto[0]
+    _un_utente_di_collaudo()
+    detto = preflight.declarations({})
+    assert len(detto) == 1 and "TRIAL USERS: 1 active" in detto[0]
     monkeypatch.setattr(preflight, "problems", lambda environ=None: [])
-    monkeypatch.setenv(trial.VAR, "1")
+    monkeypatch.delenv(trial.VAR, raising=False)
+    for name in ("EM_PEOPLE_DIR", "EM_ACL_DIR", "EM_SNAPSHOT_DIR", "EM_NODE_KIND"):
+        monkeypatch.delenv(name, raising=False)
     assert preflight.main() == 0
     err = capsys.readouterr().err
-    assert "preflight: declared — TRIAL MODE" in err and "configuration complete" in err
+    assert "preflight: declared — TRIAL USERS" in err and "configuration complete" in err
     # …e anche quando il nodo non parte
     monkeypatch.setattr(preflight, "problems", lambda environ=None: ["manca qualcosa (finto)"])
     assert preflight.main() == 2
-    assert "declared — TRIAL MODE" in capsys.readouterr().err
+    assert "declared — TRIAL USERS" in capsys.readouterr().err
 
 
-def test_il_modo_collaudo_si_vede_nella_console():
+def test_il_collaudo_si_vede_nella_console():
     # fra i controlli del nodo che la console mostra, per ogni tipo di nodo
     for kind in ("field", "institutional", "personal", ""):
-        env = {trial.VAR: "1", "EM_NODE_KIND": kind}
-        codici = [c["code"] for c in node_kind.checks(env)]
-        assert codici[0] == "trial-mode", kind
-    assert "trial-mode" not in [c["code"] for c in node_kind.checks({"EM_NODE_KIND": "field"})]
+        env = {"EM_NODE_KIND": kind}
+        codici = [c["code"] for c in node_kind.checks(env, trial_users=2)]
+        assert codici[0] == "trial-users", kind
+    assert "trial-users" not in [c["code"] for c in node_kind.checks({"EM_NODE_KIND": "field"})]
     # e l'avviso fisso: la console lo legge da /v1/node e lo mette sotto la barra
     js = (REPO / "app/node_admin/console.js").read_text(encoding="utf-8")
-    assert "told?.trial?.on" in js and 'note.id = "trial-mode"' in js
+    assert "told?.trial?.on" in js and 'note.id = "trial-users"' in js
     assert 'getElementById("node-bar")?.after(note)' in js
     css = (REPO / "app/node_admin/console.css").read_text(encoding="utf-8")
-    assert ".trial-mode" in css
+    assert ".trial-users" in css
 
 
 def test_l_iscrizione_in_collaudo_lo_ricorda(tre, monkeypatch):
     e, _ = _gemella(tre)
-    monkeypatch.setenv(trial.VAR, "1")
+    with tre["campo"].attivo():
+        _un_utente_di_collaudo(ANNA)
     r = _iscrivi(tre, "campo", CARLA, _codice(e, CARLA))
     assert r.status_code == 200 and r.json()["trial"]["on"] is True

@@ -6,11 +6,11 @@ prima di toccarle e tenute qui:
 
 1. **la porta del nodo di prova** — il Pi si dichiarava istituzionale, e un
    istituzionale non dà password da campo (regola del 19 dic); lì ORCID non c'è
-   e non ci sarà. Decisione di E.D.: il Pi si dichiara NODO DI PROVA
-   (`EM_NODE_TRIAL`), e un istituzionale di prova dà la password da campo, e lo
-   dice sulla carta (`trial.password_door`, `sign_in.regime: trial`), nella
-   console e nel preflight. Un istituzionale che non si dichiara di prova
-   continua a rifiutarla, come prima;
+   e non ci sarà. Prima decisione di E.D. (mattina): il Pi si dichiara NODO DI
+   PROVA (`EM_NODE_TRIAL`). Seconda (stesso giorno): non un modo ma UTENTI DI
+   COLLAUDO — la porta si apre per le persone segnate, e soltanto per loro, e
+   il nodo le conta e lo dice (`app/trial.py`). Un istituzionale senza utenti
+   di collaudo continua a rifiutarla, come prima;
 2. **le assenze viaggiano** — misurato: togliere una persona sul campo non
    arrivava all'istituzionale, la fusione aggiungeva soltanto. Ora chi manda
    dice chi ha tolto (`acl.removed`), e chi riceve toglie solo chi gli era
@@ -53,68 +53,86 @@ DI_PROVA = {"EM_NODE_KIND": "institutional", "EM_NODE_TRIAL": "1"}
 # ══════════════════════════════════════════════════════════════════════════════
 # 1 · LA PORTA DEL NODO DI PROVA
 # ══════════════════════════════════════════════════════════════════════════════
+#
+# Riscritte il 1 gennaio 2027 con la seconda decisione del giorno (gli utenti di
+# collaudo, `tests/test_gli_utenti_di_collaudo.py`): la porta non è più una
+# proprietà del nodo dichiarata da `EM_NODE_TRIAL`, è un segno sulla persona.
+# Quello che queste prove tenevano resta tenuto — la regola del 19 dicembre
+# intatta, il proprietario del Pi che entra, le persone finte rifiutate — con
+# la porta aperta dal segno e non dalla variabile.
 
-def test_un_istituzionale_che_non_si_dichiara_di_prova_rifiuta_la_password_come_prima():
+@pytest.fixture()
+def registro(monkeypatch):
+    monkeypatch.setattr(people, "PEOPLE_STORE", people.InMemoryPeopleStore())
+    return people.registry()
+
+
+def _segna(reg, orcid, why="collaudo del Pi"):
+    persona = reg.get(orcid) or people.Person(orcid, "E.D.", "user", added_by=DEV)
+    persona.trial_at, persona.trial_by, persona.trial_why = people._now(), DEV, why
+    reg.put(persona)
+
+
+def test_un_istituzionale_senza_utenti_di_collaudo_rifiuta_la_password_come_prima(registro):
     """La regola del 19 dicembre, intatta."""
     assert node_kind.gives_field_passwords(ISTITUZIONALE) is False
-    assert node_kind.trial_password_door(ISTITUZIONALE) is False
+    assert trial.door_open(ISTITUZIONALE) is False
     way, why = people.password_way(ED, environ=ISTITUZIONALE)
     assert way is None and "institutional node gives no field passwords" in why
+    assert f"/v1/admin/people/{ED}/trial" in why
     carta = field_entry.declaration(ISTITUZIONALE)
     assert carta["regime"] == "orcid" and "trial" not in carta
-    assert trial.card(ISTITUZIONALE) == {"on": False}
-    assert not any(c["code"] == "trial-password-door" for c in node_kind.checks(ISTITUZIONALE))
+    assert trial.card(ISTITUZIONALE) == {"on": False, "count": 0}
+    assert not any(c["code"] == "trial-users" for c in node_kind.checks(ISTITUZIONALE))
 
 
-@pytest.mark.parametrize("spento", ["", "0", "false", "no", "off"])
-def test_il_collaudo_spento_non_apre_niente(spento):
-    env = {**ISTITUZIONALE, "EM_NODE_TRIAL": spento}
+@pytest.mark.parametrize("acceso", ["1", "yes", "forse"])
+def test_em_node_trial_non_apre_piu_niente(registro, acceso):
+    """Prima apriva la porta a chiunque; dal 1 gennaio 2027 non decide niente."""
+    env = {**ISTITUZIONALE, "EM_NODE_TRIAL": acceso}
     assert node_kind.gives_field_passwords(env) is False
     assert field_entry.declaration(env)["regime"] == "orcid"
+    assert people.password_way(ED, environ=env)[0] is None
 
 
-def test_un_istituzionale_di_prova_da_la_password_e_lo_dice(monkeypatch):
-    assert node_kind.gives_field_passwords(DI_PROVA) is True
-    assert node_kind.trial_password_door(DI_PROVA) is True
-    # la porta si apre; la regola delle tre vie resta: una persona aggiunta
-    # sapendo chi è, senza ORCID, passa come «dichiarata»
-    monkeypatch.setattr(people, "PEOPLE_STORE", people.InMemoryPeopleStore())
-    reg = people.registry()
-    reg.put(people.Person(ED, "E.D.", "user", added_by=DEV, added_at=people._now(),
-                          unverified_at=people._now()))
-    way, why = people.password_way(ED, environ=DI_PROVA)
-    assert (way, why) == ("declared", "")
-    # …e chi non è nel registro non passa per il solo fatto che il nodo è di prova
-    way, why = people.password_way(BEA, environ=DI_PROVA)
-    assert way is None and "neither way holds" in why
+def test_un_istituzionale_con_un_utente_di_collaudo_gli_da_la_password_e_lo_dice(registro):
+    _segna(registro, ED)
+    assert node_kind.gives_field_passwords(ISTITUZIONALE) is False   # per tutti gli altri
+    assert trial.door_open(ISTITUZIONALE) is True
+    assert people.password_way(ED, environ=ISTITUZIONALE) == ("trial", "")
+    # …e chi non è segnato non passa per il solo fatto che un altro lo è
+    registro.put(people.Person(BEA, "Bea", "user", unverified_at=people._now()))
+    way, why = people.password_way(BEA, environ=ISTITUZIONALE)
+    assert way is None and "institutional node gives no field passwords" in why
     # come si firma qui: detto, con la sua parola
-    carta = field_entry.declaration(DI_PROVA)
+    carta = field_entry.declaration(ISTITUZIONALE)
     assert carta["regime"] == "trial" and carta["trial"] is True and not carta["by_name"]
-    assert "di prova" in carta["it"] and "trial node" in carta["en"]
+    assert carta["trial_users"] == 1 and carta["trial_min_length"] == field_entry.FIELD_MIN_LENGTH
     assert carta["min_length"] == field_entry.STANDARD_MIN_LENGTH
-    card = trial.card(DI_PROVA)
-    assert card["on"] is True and card["password_door"] is True
-    assert "proprietario entra" in card["it"] and "owner enters" in card["en"]
-    checks = {c["code"]: c for c in node_kind.checks(DI_PROVA)}
-    assert checks["trial-password-door"]["level"] == "warn"
-    assert "EM_NODE_TRIAL" in checks["trial-password-door"]["it"]
-    assert "field-password door" in trial.preflight_line(DI_PROVA)
+    card = trial.card(ISTITUZIONALE)
+    assert card["on"] is True and card["count"] == 1 and card["password_door"] is True
+    assert "soltanto quelle" in card["it"] and "only them" in card["en"]
+    checks = {c["code"]: c for c in node_kind.checks(ISTITUZIONALE, trial_users=1)}
+    assert checks["trial-users"]["level"] == "bad"
+    assert any("only they, get the node's password door" in r
+               for r in trial.preflight_lines(ISTITUZIONALE))
 
 
-def test_un_nodo_da_campo_in_collaudo_resta_come_era():
-    """Il collaudo su un nodo da campo non apre niente di nuovo: lì la porta c'era."""
-    env = {"EM_NODE_KIND": "field", "EM_NODE_TRIAL": "1"}
-    assert node_kind.trial_password_door(env) is False
+def test_un_nodo_da_campo_con_utenti_di_collaudo_resta_come_era(registro):
+    """Sul campo la porta c'era già: il segno non apre niente di nuovo."""
+    _segna(registro, ED)
+    env = {"EM_NODE_KIND": "field"}
+    assert trial.door_open(env) is False
     assert field_entry.declaration(env)["regime"] == "field"
     assert "password_door" not in trial.card(env)
-    assert "field-password door" not in trial.preflight_line(env)
 
 
-def test_le_persone_di_prova_restano_rifiutate_anche_su_un_istituzionale_di_prova():
-    """Il nodo di prova apre la porta del proprietario, non quella delle persone
+def test_le_persone_di_prova_restano_rifiutate_su_un_istituzionale():
+    """La porta del collaudo è per persone vere segnate, non per le persone
     finte: quella regola dell'istituzionale non cambia."""
-    env = {**DI_PROVA, "EM_ALLOW_TEST_PEOPLE": "1"}
+    env = {**ISTITUZIONALE, "EM_ALLOW_TEST_PEOPLE": "1"}
     assert people.test_people_allowed(env) is False
+    assert people.valid_orcid(people.test_orcid(1), environ=env) is None
 
 
 @pytest.fixture()
@@ -140,26 +158,31 @@ def nodo(monkeypatch):
     return {"c": TestClient(main_module.app), "be": be}
 
 
-def test_la_rotta_della_password_segue_la_dichiarazione(nodo, monkeypatch):
+def test_la_rotta_della_password_segue_il_segno(nodo, monkeypatch):
+    monkeypatch.setattr(people, "PEOPLE_STORE", people.InMemoryPeopleStore())
     monkeypatch.setenv("EM_OPERATORS", DEV)
     nodo["be"](DEV)
     monkeypatch.setenv("EM_NODE_KIND", "institutional")
-    monkeypatch.delenv("EM_NODE_TRIAL", raising=False)
+    monkeypatch.setenv("EM_NODE_TRIAL", "1")     # non conta più niente
+    people.registry().put(people.Person(ED, "E.D.", "user", added_by=DEV))
     r = nodo["c"].post(f"/v1/admin/people/{ED}/password", headers=AUTH,
                        json={"password": "una-finta-lunga"})
-    assert r.status_code == 409 and "EM_NODE_TRIAL=1" in r.json()["detail"]
+    assert r.status_code == 409 and f"/v1/admin/people/{ED}/trial" in r.json()["detail"]
     carta = nodo["c"].get("/v1/node").json()
     assert carta["field_passwords"] is False and carta["sign_in"]["regime"] == "orcid"
-    # dichiarato di prova: la porta non rifiuta più per il tipo di nodo
-    monkeypatch.setenv("EM_NODE_TRIAL", "1")
+    assert carta["trial"] == {"on": False, "count": 0}
+    # segnato: la porta non rifiuta più per il tipo di nodo, per lui soltanto
+    r = nodo["c"].post(f"/v1/admin/people/{ED}/trial", headers=AUTH,
+                       json={"why": "il proprietario del Pi", "i_confirm_trial_user": True})
+    assert r.status_code == 200, r.text
     r = nodo["c"].post(f"/v1/admin/people/{ED}/password", headers=AUTH,
                        json={"password": "una-finta-lunga"})
     assert r.status_code != 409 or "institutional" not in r.json()["detail"]
     carta = nodo["c"].get("/v1/node").json()
-    assert carta["field_passwords"] is True
+    assert carta["field_passwords"] is False
     assert carta["trial"]["on"] is True and carta["trial"]["password_door"] is True
     assert carta["sign_in"]["regime"] == "trial"
-    assert nodo["c"].get("/v1/auth-config").json()["field_password"] is True
+    assert nodo["c"].get("/v1/auth-config").json()["trial"]["count"] == 1
 
 
 # ══════════════════════════════════════════════════════════════════════════════

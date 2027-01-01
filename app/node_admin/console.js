@@ -740,22 +740,32 @@ async function askForToken() {
   await enter(me);
 }
 
-//: IL MODO COLLAUDO (29 dic 2026, `app/trial.py`): un avviso fisso sotto la
-//: barra, su ogni pannello, finché il nodo lo dichiara (`/v1/node` → `trial`).
-//: Le parole sono del nodo, in italiano e in inglese: l'italiano a chi legge in
-//: italiano, l'inglese a tutti gli altri.
+//: GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027, `app/trial.py`; prima il «modo
+//: collaudo» di `EM_NODE_TRIAL`): un avviso fisso sotto la barra, su ogni
+//: pannello, grosso e rosso, finché il registro ha utenti di collaudo
+//: (`/v1/node` → `trial`, il numero). Non si chiude: si spegne togliendo le
+//: persone o il loro segno (Persone). Le parole sono del nodo, in italiano e
+//: in inglese: l'italiano a chi legge in italiano, l'inglese a tutti gli altri.
 let TRIAL = null;
 function paintTrial() {
-  let note = document.getElementById("trial-mode");
+  let note = document.getElementById("trial-users");
   if (!TRIAL) { note?.remove(); return; }
   if (!note) {
     note = document.createElement("div");
-    note.id = "trial-mode";
-    note.className = "trial-mode";
-    note.setAttribute("role", "status");
+    note.id = "trial-users";
+    note.className = "trial-users";
+    note.setAttribute("role", "alert");
     document.getElementById("node-bar")?.after(note);
   }
   note.textContent = (LOCALE === "it" ? TRIAL.it : TRIAL.en) || TRIAL.en || "";
+}
+
+/** Dopo un segno messo o tolto (Persone): il nodo riconta, l'avviso segue. */
+export async function refreshTrial() {
+  factsOnce = null;
+  const told = await nodeFacts();
+  TRIAL = told?.trial?.on ? told.trial : null;
+  paintTrial();
 }
 
 /** The chrome, repainted in the active language. */

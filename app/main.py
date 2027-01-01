@@ -830,6 +830,10 @@ class AuthConfig(BaseModel):
     #: …and the shortest password it accepts: 4 on a field node, 8 elsewhere —
     #: the same number `GET /v1/node` declares in `sign_in`
     password_min_length: int = 8
+    #: GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027, `app/trial.py`): lo stesso
+    #: blocco della carta — `{on, count}`, e le frasi quando `on` — perché anche
+    #: la porta del nodo e l'editor lo dipingano rosso. Il numero, mai i nomi
+    trial: Dict[str, Any] = Field(default_factory=lambda: {"on": False, "count": 0})
 
 
 @v1_public.get("/auth-config", summary="How to sign in to this node: realm, client and endpoints", response_model=AuthConfig, tags=["meta"])
@@ -875,6 +879,7 @@ def auth_config() -> AuthConfig:
         field_password=node_kind_module.gives_field_passwords(),
         field_sign_in=field_entry_module.is_field() and field_entry_module.signin().configured(),
         password_min_length=field_entry_module.min_length(),
+        trial=trial_module.card(),
     )
 
 
@@ -1130,15 +1135,21 @@ class NodeOffers(BaseModel):
     #: deposita. I dati sono pseudonimi, non anonimi. Senza `gpu`: se il motore
     #: di ARC gira su una GPU è configurazione di ARC, e il nodo non lo sa
     voice: Dict[str, Any] = Field(default_factory=dict)
-    #: IL MODO COLLAUDO (29 dic 2026, `app/trial.py`): `{"on": false}`, o
-    #: `{"on": true, "it", "en", "set_by"}` — questo nodo è in collaudo, le
-    #: password sono deboli per scelta, non metterci dati veri. Pubblico
-    #: apposta: StratiField e chi guarda da fuori lo devono sapere prima di
-    #: entrare, non dopo
-    trial: Dict[str, Any] = Field(default_factory=lambda: {"on": False})
+    #: GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027, `app/trial.py`; fino a quel
+    #: giorno il «modo collaudo» di `EM_NODE_TRIAL`, che non decide più niente):
+    #: `{"on": false, "count": 0}`, o `{"on": true, "count": n, "by": "register",
+    #: "it", "en", "password_door"?}` — il nodo CONTA nel suo registro le
+    #: persone segnate come utenti di collaudo (e gli iD di prova) e lo dice.
+    #: Il numero sì, i nomi no: la carta la legge chiunque. `password_door`:
+    #: un istituzionale, dove quelle persone e soltanto quelle entrano con la
+    #: password del nodo. Pubblico apposta: StratiField e chi guarda da fuori
+    #: lo devono sapere prima di entrare, non dopo
+    trial: Dict[str, Any] = Field(default_factory=lambda: {"on": False, "count": 0})
     #: IL REGIME D'ACCESSO (E.D., 29 dic 2026, `app/field_entry.py`):
     #: `{regime: field|standard|orcid|trial, min_length, by_name, it, en}` (`trial`, con
-    #: `trial: true`: un istituzionale che si dichiara di prova, 1 gen 2027). Su un nodo
+    #: `trial: true`, `trial_users` e `trial_min_length`: un istituzionale con
+    #: utenti di collaudo, 1 gen 2027; `trial_users`/`trial_min_length` anche
+    #: su un nodo standard che ne ha). Su un nodo
     #: da campo le password hanno almeno 4 caratteri e si entra anche col
     #: nome: il nodo lo DICHIARA, perché una firma vale quanto la porta da cui
     #: è entrata. Lo stesso blocco viaggia nella ricevuta del gemellaggio
@@ -7439,6 +7450,15 @@ class PersonOut(BaseModel):
     #: the entry was created by an ORCID sign-in, not by a person: it keeps the
     #: name and nothing else (not accredited, not «on the node»)
     added_at_sign_in: Optional[str] = None
+    #: UTENTE DI COLLAUDO (E.D., 1 gen 2027, `app/trial.py`): segnato dal gestore
+    #: (`trial`: `{at, by, why}`), o un iD di prova, che lo è per definizione
+    #: (`trial: {"by_definition": true}`). Password più corta, e su un
+    #: istituzionale la porta della password per lui soltanto
+    trial_user: bool = False
+    trial: Optional[Dict[str, Any]] = None
+    #: il minimo della password di QUESTA persona: quello del nodo, o quello
+    #: del campo per un utente di collaudo (`field_entry.min_length_for`)
+    password_min_length: int = 8
     keycloak: Optional[KeycloakFacts] = None
     notes: List[str] = Field(default_factory=list)
 
@@ -7454,6 +7474,8 @@ class PeopleOut(BaseModel):
     you: Optional[str] = None
     #: how many people in each state of `PersonOut.verification`
     verification: Dict[str, int] = Field(default_factory=dict)
+    #: quanti utenti di collaudo (E.D., 1 gen 2027): lo stesso numero della carta
+    trial_users: int = 0
     #: the sentence the register says beside a person not verified: it
     #: discourages, it does not forbid (E.D., 26 Dec 2026)
     unverified_note: str = people_module.UNVERIFIED_NOTE
@@ -7550,7 +7572,21 @@ def _person_view(orcid: str, person: Optional["people_module.Person"], acls: Dic
         presented_declared_at=person.presented_declared_at if person else None,
         corrected_to=person.corrected_to if person else None,
         name_from=person.name_from if person else None,
-        added_at_sign_in=person.added_at_sign_in if person else None)
+        added_at_sign_in=person.added_at_sign_in if person else None,
+        trial_user=people_module.is_trial_user(person),
+        trial=_trial_view(person),
+        password_min_length=(field_entry_module.FIELD_MIN_LENGTH
+                             if people_module.is_trial_user(person)
+                             else field_entry_module.min_length()))
+
+
+def _trial_view(person: Optional["people_module.Person"]) -> Optional[Dict[str, Any]]:
+    if not people_module.is_trial_user(person):
+        return None
+    if person.trial_at:
+        return {"at": person.trial_at, "by": person.trial_by, "why": person.trial_why,
+                "by_definition": people_module.is_test_orcid(person.orcid)}
+    return {"by_definition": True}
 
 
 def _super_count(register: Dict[str, Any]) -> int:
@@ -7668,7 +7704,8 @@ def node_people(request: Request, keycloak: bool = False) -> PeopleOut:
     return PeopleOut(people=out, keycloak=kc.describe(), keycloak_ready=kc.configured(),
                      create_policy=people_module.create_policy(),
                      test_people=people_module.test_people_allowed(), you=caller,
-                     verification=counts)
+                     verification=counts,
+                     trial_users=sum(1 for p in out if p.trial_user))
 
 
 @v1.put("/admin/people/{orcid}", summary="Add a person by ORCID, or change their name or profile (operators)",
@@ -7835,22 +7872,27 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
     sentence instead of a silence — an operator who tries deserves to be told
     where that password belongs, which is the field node.
 
-    **…unless it declares itself a trial node** (`EM_NODE_TRIAL`, E.D., 1 Jan
-    2027): a node that stands in for an institutional one without being it —
-    the Pi of the tests, where ORCID is not and will not be configured — gives
-    the field password, and says so on its card (`trial.password_door`,
-    `sign_in.regime: trial`), in its console and in its preflight."""
+    **…except to its TRIAL USERS** (E.D., 1 Jan 2027, `app/trial.py`): a node
+    that stands in for an institutional one without being it — the Pi of the
+    tests, where ORCID is not and will not be configured — gives a password to
+    the people its manager marked as trial users (`POST
+    /v1/admin/people/{orcid}/trial`), and to nobody else. It counts them and
+    says so on its card (`trial`, `sign_in.regime: trial`), in its console and
+    in its preflight. A trial user's password may be as short as the field's,
+    on any node: the weak password belongs to the person, not to the node."""
     caller = _require_operator(request)
-    if not node_kind_module.gives_field_passwords():
+    key = accredited_module.normalize(orcid) or ""
+    if not node_kind_module.gives_field_passwords() and not people_module.is_trial_user(
+            people_module.registry().get(key)):
         raise HTTPException(status_code=409, detail=(
             "this node declares itself institutional, and an institutional node gives no "
             "field passwords: people sign in with ORCID here. The field password belongs to "
             "the field node, which gives it to the people who leave for the campaign (People, "
             "on that node). If this node really is a field node, declare it: EM_NODE_KIND=field. "
-            "If it only stands in for an institutional node (a test node without ORCID), "
-            "declare it a trial node: EM_NODE_TRIAL=1."))
-    key = accredited_module.normalize(orcid) or ""
-    problem = keycloak_admin.password_problem(body.password)
+            "If it only stands in for an institutional node (a test node without ORCID), mark "
+            "the people who test it as trial users (POST /v1/admin/people/{orcid}/trial): the "
+            "door opens for them only, and the node says so.").replace("{orcid}", key))
+    problem = keycloak_admin.password_problem(body.password, orcid=key)
     if problem:
         raise HTTPException(status_code=400, detail=problem)
     kc = keycloak_admin.admin()
@@ -7882,6 +7924,147 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
     if way == "declared":
         out["verification"] = "unverified"
         out["note"] = people_module.UNVERIFIED_NOTE
+    return out
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027) — un segno sulla persona, non un modo
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# Le ragioni sono in `app/trial.py`. Qui il gesto: segnare una persona del
+# registro come utente di collaudo, con un perché e la conferma nel corpo, e
+# togliere il segno. Tutti e due restano nel registro degli eventi.
+
+
+class TrialMarkIn(BaseModel):
+    #: perché questa persona è un utente di collaudo («collaudo del Pi, gennaio
+    #: 2027»): resta nel registro accanto al segno, e nel registro degli eventi
+    why: str = ""
+    #: la conferma esplicita, come `i_answer_for_this_id` per il codice
+    #: d'iscrizione: senza, niente viene segnato. Su un istituzionale vero
+    #: segnare un utente di collaudo apre una porta
+    i_confirm_trial_user: bool = False
+
+
+def _trial_answer(key: str, person: Optional["people_module.Person"]) -> Dict[str, Any]:
+    view = _person_view(key, person, _all_acls(), groups().all(), _listed_ids(),
+                        people_module.trusted_node_names())
+    return {"person": view.model_dump(), "node": trial_module.card()}
+
+
+@v1.post("/admin/people/{orcid}/trial", summary="Mark a person as a trial user (operators)",
+         tags=["node"],
+         responses={400: {"description": "no reason, or no explicit confirmation: nothing was marked"},
+                    404: {"description": "the person is not in this node's register"},
+                    409: {"description": "the iD was corrected: mark the right one"}})
+def node_mark_trial_user(orcid: str, body: TrialMarkIn, request: Request) -> Dict[str, Any]:
+    """Segna una persona come UTENTE DI COLLAUDO (E.D., 1 gen 2027).
+
+    Tre conseguenze, e soltanto queste: la sua password può essere corta come
+    quella del campo, su ogni nodo; su un istituzionale la porta della password
+    si apre per lei (e per gli altri utenti di collaudo) soltanto; il nodo la
+    conta e lo dice sulla carta, nella console, nel preflight, in
+    `/v1/auth-config` e nel `host_info` delle stanze.
+
+    Chiede un perché (`why`) e la conferma esplicita (`i_confirm_trial_user`).
+    La persona deve essere nel registro (Persone → Aggiungi). Un iD di prova è
+    utente di collaudo per definizione: la risposta lo dice e non scrive niente."""
+    caller = _require_operator(request)
+    key = accredited_module.normalize(orcid) or ""
+    reg = people_module.registry()
+    person = reg.get(key)
+    if person is None:
+        raise HTTPException(status_code=404, detail=(
+            f"{key or orcid} is not in this node's register: add the person first (People, "
+            f"PUT /v1/admin/people/{key or orcid}), then mark them"))
+    if person.corrected_to:
+        raise HTTPException(status_code=409, detail=(
+            f"{key} was corrected to {person.corrected_to}: mark the right iD"))
+    why = (body.why or "").strip()
+    if not why:
+        raise HTTPException(status_code=400, detail=(
+            "say why this person is a trial user (`why`): it stays beside the mark. Nothing "
+            "was marked"))
+    if not body.i_confirm_trial_user:
+        door = (" On this institutional node the mark opens the node's password door for "
+                "this person." if node_kind_module.kind() == "institutional" else "")
+        raise HTTPException(status_code=400, detail=(
+            "marking a trial user needs an explicit confirmation (`i_confirm_trial_user`: "
+            f"true): their password may be weak on purpose, and the node says so.{door} "
+            "Nothing was marked"))
+    out = _trial_answer(key, person)
+    if people_module.is_test_orcid(key) and not person.trial_at:
+        out["note"] = ("a test iD (0000-0000-…) is a trial user by definition: nothing was "
+                       "written")
+        return out
+    before = person.trial_why if person.trial_at else None
+    person.trial_at = people_module._now()
+    person.trial_by = caller
+    person.trial_why = why
+    reg.put(person)
+    people_module.log_event("person.trial_marked", by=caller, orcid=key, why=why,
+                            node_kind=node_kind_module.kind(),
+                            **({"before": before} if before else {}))
+    out = _trial_answer(key, person)
+    out["marked"] = True
+    return out
+
+
+@v1.delete("/admin/people/{orcid}/trial", summary="Remove the trial-user mark from a person (operators)",
+           tags=["node"],
+           responses={404: {"description": "the person is not in this node's register"},
+                      409: {"description": "a test iD is a trial user by definition"}})
+def node_unmark_trial_user(orcid: str, request: Request) -> Dict[str, Any]:
+    """Toglie il segno di utente di collaudo (E.D., 1 gen 2027).
+
+    Da quel momento la persona ha il minimo di password del nodo, e su un
+    istituzionale la porta della password per lei si chiude: nel server (il
+    nodo non le dà più una password) e nel realm — il server toglie la password
+    dal suo account Keycloak, perché una password già data aprirebbe ancora la
+    pagina del realm. Su un altro nodo la password resta, e la risposta dice
+    che potrebbe essere più corta del minimo del nodo.
+
+    Un iD di prova è utente di collaudo per definizione: si toglie la persona
+    (`DELETE /v1/admin/people/{orcid}`)."""
+    caller = _require_operator(request)
+    key = accredited_module.normalize(orcid) or ""
+    reg = people_module.registry()
+    person = reg.get(key)
+    if person is None:
+        raise HTTPException(status_code=404, detail=f"{key or orcid} is not in this node's register")
+    if people_module.is_test_orcid(key):
+        raise HTTPException(status_code=409, detail=(
+            f"{key} is a test iD, a trial user by definition: take the person off the node "
+            f"(DELETE /v1/admin/people/{key})"))
+    if not person.trial_at:
+        out = _trial_answer(key, person)
+        out["unmarked"] = False
+        out["note"] = "this person was not marked as a trial user: nothing changed"
+        return out
+    person.trial_at = person.trial_by = person.trial_why = None
+    reg.put(person)
+    kc_note = ""
+    if node_kind_module.kind() == "institutional":
+        kc = keycloak_admin.admin()
+        kc_note = ("Keycloak is not reachable from the server: remove this person's password "
+                   "in the realm by hand, or it still opens the realm's page")
+        if kc.configured():
+            try:
+                user = kc.user(key)
+                gone = kc.remove_password(user["id"]) if user else 0
+                kc_note = (f"password removed from the account ({gone})" if gone
+                           else "no password on the account")
+            except keycloak_admin.KeycloakError as exc:
+                kc_note = (f"Keycloak: {exc} — remove this person's password in the realm by "
+                           "hand, or it still opens the realm's page")
+    else:
+        kc_note = ("the password stays: it may be shorter than this node's minimum "
+                   f"({field_entry_module.min_length()}), give a new one if it is")
+    people_module.log_event("person.trial_unmarked", by=caller, orcid=key,
+                            node_kind=node_kind_module.kind(), keycloak=kc_note)
+    out = _trial_answer(key, person)
+    out["unmarked"] = True
+    out["keycloak"] = kc_note
     return out
 
 
@@ -10367,7 +10550,17 @@ def node_kind_report(request: Request) -> Dict[str, Any]:
         public_base=ho.public_base(), kc_configured=kc_configured,
         kc_alive=kc_alive, kc_why=kc_why,
         trusted_nodes=len(transfer_module.trusted()),
-        test_people_on=people_module.test_people_switch(), node_name=node_name())
+        test_people_on=people_module.test_people_switch(), node_name=node_name(),
+        trial_users=_trial_count())
+
+
+def _trial_count() -> int:
+    """Quanti utenti di collaudo ha il registro; 0 se non si legge (la carta lo
+    dice per conto suo, `trial.card`)."""
+    try:
+        return trial_module.count()
+    except (OSError, ValueError):
+        return 0
 
 
 class ModelOut(BaseModel):
@@ -11488,7 +11681,7 @@ def enrol(body: EnrolIn) -> Dict[str, Any]:
     key = accredited_module.normalize(body.orcid) or ""
     if not people_module.valid_orcid(key):
         raise HTTPException(status_code=400, detail=f"{body.orcid!r} is not an ORCID iD")
-    problem = keycloak_admin.password_problem(body.password)
+    problem = keycloak_admin.password_problem(body.password, orcid=key)
     if problem:
         raise HTTPException(status_code=400, detail=f"choose {problem}")
     kc = keycloak_admin.admin()
@@ -11526,8 +11719,9 @@ def enrol(body: EnrolIn) -> Dict[str, Any]:
                            "way": done["result"],
                            "next": ("sign in on this node with your iD and the password you just "
                                     "chose. The code is spent: it works nowhere else")}
-    if trial_module.on():
-        out["trial"] = trial_module.card()
+    told = trial_module.card()
+    if told["on"]:
+        out["trial"] = told
     return out
 
 
@@ -11647,8 +11841,8 @@ def field_sign_in(body: FieldSignInIn):
                 "detail": ("the password you typed was given by the manager of this node and is "
                            "temporary: choose your own (`new_password`), and sign in with it from "
                            "now on"),
-                "must_choose": True, "min_length": field_entry_module.min_length()})
-        problem = keycloak_admin.password_problem(body.new_password)
+                "must_choose": True, "min_length": field_entry_module.min_length_for(orcid)})
+        problem = keycloak_admin.password_problem(body.new_password, orcid=orcid)
         if problem:
             raise HTTPException(status_code=400, detail=f"choose {problem}")
         if body.new_password == body.password:
@@ -11683,8 +11877,9 @@ def field_sign_in(body: FieldSignInIn):
     out: Dict[str, Any] = {"orcid": orcid, "name": person.name if person else "",
                            **field_entry_module.tokens_out(payload),
                            "refresh_at": "POST /v1/field-sign-in/refresh"}
-    if trial_module.on():
-        out["trial"] = trial_module.card()
+    told = trial_module.card()
+    if told["on"]:
+        out["trial"] = told
     return out
 
 

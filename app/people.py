@@ -113,6 +113,22 @@ def test_orcid(n: int) -> str:
     return f"{digits[0:4]}-{digits[4:8]}-{digits[8:12]}-{digits[12:16]}"
 
 
+def is_trial_user(person: Optional["Person"]) -> bool:
+    """UN UTENTE DI COLLAUDO (E.D., 1 gen 2027): una persona del registro segnata
+    dal gestore (`trial_at`), o con un iD di prova (`0000-0000-…`), che lo è per
+    definizione. Un alias corretto non conta: la persona vive all'iD giusto."""
+    if person is None or person.corrected_to:
+        return False
+    return bool(person.trial_at) or is_test_orcid(person.orcid)
+
+
+def trial_users(register: Optional[Dict[str, "Person"]] = None) -> List["Person"]:
+    """Gli utenti di collaudo del registro, in ordine di iD. Letti, non creduti:
+    la dichiarazione del nodo è questo numero (`app/trial.py`)."""
+    people = register if register is not None else registry().all()
+    return [people[k] for k in sorted(people) if is_trial_user(people[k])]
+
+
 class Person:
     """One person the node knows. Data, with the iD normalised."""
 
@@ -128,7 +144,9 @@ class Person:
                  added_at_sign_in: Optional[str] = None,
                  presented_how: Optional[str] = None,
                  presented_declared_by: Optional[str] = None,
-                 presented_declared_at: Optional[str] = None) -> None:
+                 presented_declared_at: Optional[str] = None,
+                 trial_at: Optional[str] = None, trial_by: Optional[str] = None,
+                 trial_why: Optional[str] = None) -> None:
         self.orcid = normalize(orcid) or ""
         self.name = str(name or "").strip()
         self.profile = profile if profile in PROFILES else "user"
@@ -182,11 +200,22 @@ class Person:
         self.presented_how = presented_how or None
         self.presented_declared_by = normalize(presented_declared_by)
         self.presented_declared_at = presented_declared_at or None
+        #: UTENTE DI COLLAUDO (E.D., 1 gen 2027): il gestore l'ha segnato con un
+        #: gesto esplicito, con un perché (`trial_why`), chi (`trial_by`) e
+        #: quando (`trial_at`). Vale una password più corta di quella del nodo
+        #: e, su un istituzionale, la porta della password per lui soltanto; il
+        #: nodo conta questi segni e lo dice (`app/trial.py`). Si toglie
+        #: togliendo il segno o la persona. Un iD di prova (`0000-0000-…`) è
+        #: utente di collaudo per definizione, senza segno (`is_trial_user`)
+        self.trial_at = trial_at or None
+        self.trial_by = normalize(trial_by) if trial_by else None
+        self.trial_why = str(trial_why).strip() if trial_why else None
 
     _FIELDS = ("verified_by", "verified_at", "orcid_verified_at", "unverified_at",
                "unverified_by", "presented_by", "presented_at", "corrected_to",
                "corrected_at", "corrected_by", "name_from", "added_at_sign_in",
-               "presented_how", "presented_declared_by", "presented_declared_at")
+               "presented_how", "presented_declared_by", "presented_declared_at",
+               "trial_at", "trial_by", "trial_why")
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "Person":
@@ -548,19 +577,28 @@ def password_way(orcid: Optional[str], *, linked_here: bool = False,
     * `declared` — the node manager added the person knowingly without a
       network (`unverified`): discouraged, never forbidden — the person works,
       and is marked «not verified» until the reconciliation;
-    * `test` — a test iD on a node that allows test people.
+    * `test` — a test iD on a node that allows test people;
+    * `trial` — a person the node manager marked as a TRIAL USER (E.D., 1 Jan
+      2027): on an institutional node this is the only way, and only for them.
 
     When none holds, `why_not` says what is missing and how to get it."""
     from . import node_kind
     key = normalize(orcid) or ""
-    if not node_kind.gives_field_passwords(environ):
+    person = registry().get(key)
+    marked = person is not None and bool(person.trial_at) and not person.corrected_to
+    if not node_kind.gives_field_passwords(environ) and not marked:
+        # E.D., 1 Jan 2027: on an institutional node the door opens for the
+        # TRIAL USERS only — a mark on a person, not a switch of the node
         return None, ("this node declares itself institutional, and an institutional node gives "
-                      "no field passwords: people sign in with ORCID here (a node that only "
-                      "stands in for an institutional one declares itself a trial node, "
-                      "EM_NODE_TRIAL, and then gives them)")
+                      "no field passwords: people sign in with ORCID here. A node that only "
+                      "stands in for an institutional one (a test node without ORCID) gives "
+                      "one to the people its manager marks as trial users (POST "
+                      f"/v1/admin/people/{key}/trial), and to nobody else")
     if is_test_orcid(key) and test_people_allowed(environ):
         return "test", ""
-    person = registry().get(key)
+    if marked:
+        # the manager answered for this person, with a reason, and confirmed it
+        return "trial", ""
     names = trusted_node_names()
     state = verification(person, trusted=names, linked_here=linked_here)
     if state == "orcid":

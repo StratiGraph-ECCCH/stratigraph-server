@@ -8,7 +8,7 @@
  * when one is refused. A password typed here goes to the node once and is shown
  * nowhere, ever.
  */
-import { api, confirmTyped, escapeHtml, fieldPasswords, nodeFacts, register } from "../console.js";
+import { api, confirmTyped, escapeHtml, fieldPasswords, nodeFacts, refreshTrial, register } from "../console.js";
 import { PROFILE_WORD, button, chips, drawer, head, profileChip, tag, toast } from "../kit.js";
 import { t } from "../i18n.js";
 
@@ -22,6 +22,7 @@ async function render(root) {
   data.field_passwords = await fieldPasswords();
   //: il minimo lo dichiara il nodo (`sign_in` su `/v1/node`): 4 sul campo, 8 altrove
   data.password_min = (await nodeFacts())?.sign_in?.min_length || 8;
+  data.kind = (await nodeFacts())?.kind || "";
   const people = data.people || [];
   root.innerHTML = "";
   const add = button(t("people.add"), () => addDialog(data, root), "pri");
@@ -35,6 +36,9 @@ async function render(root) {
   facts.push(data.keycloak_ready ? t("people.fact.keycloak.up")
     : t("people.fact.keycloak.down"));
   if (data.test_people) facts.push(t("people.fact.testAllowed"));
+  //: GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027): il numero, detto anche qui;
+  //: l'avviso grosso e rosso sta sotto la barra, su ogni pannello
+  if (data.trial_users) facts.push(t("people.fact.trial", { n: data.trial_users }));
   const note = document.createElement("p");
   note.className = "k-note";
   note.textContent = facts.join(" · ");
@@ -42,21 +46,24 @@ async function render(root) {
 
   const counts = { all: people.length };
   for (const p of people) counts[p.profile] = (counts[p.profile] || 0) + 1;
+  counts.trial = people.filter((p) => p.trial_user).length;
   root.appendChild(chips([
     ["all", t("people.filter.all"), counts.all],
     ["super", PROFILE_WORD().super, counts.super || 0],
     ["creator", PROFILE_WORD().creator, counts.creator || 0],
     ["user", PROFILE_WORD().user, counts.user || 0],
+    ...(counts.trial ? [["trial", t("people.filter.trial"), counts.trial]] : []),
   ], filter, (k) => { filter = k; void render(root); }));
 
   const wrap = document.createElement("div");
   wrap.className = "k-tw";
-  const list = people.filter((p) => filter === "all" || p.profile === filter);
+  const list = people.filter((p) => filter === "all" || p.profile === filter
+    || (filter === "trial" && p.trial_user));
   wrap.innerHTML = `<table class="k-table"><thead><tr>
       <th>${t("people.col.person")}</th><th>${t("people.col.profile")}</th>
       <th>${t("people.col.signin")}</th><th class="num">${t("people.col.rooms")}</th><th>${t("people.col.groups")}</th></tr></thead>
     <tbody>${list.map((p) => `<tr class="k-click" tabindex="0" data-orcid="${escapeHtml(p.orcid)}">
-      <td class="k-title"><b>${escapeHtml(p.name || t("people.noName"))}${p.test ? " " + tag(t("people.tag.test"), "och") : ""}</b><small>${escapeHtml(p.orcid)}</small></td>
+      <td class="k-title"><b>${escapeHtml(p.name || t("people.noName"))}${p.test ? " " + tag(t("people.tag.test"), "och") : ""}${p.trial_user ? " " + tag(t("people.tag.trial"), "warn") : ""}</b><small>${escapeHtml(p.orcid)}</small></td>
       <td>${profileChip(p.profile)}${p.profile_source === "deployment" ? ` <span class="k-faint" title="${escapeHtml(t("people.profile.fromDeployment"))}">⚙</span>` : ""}</td>
       <td>${signin(p, data.field_passwords)}</td>
       <td class="num">${p.rooms}</td>
@@ -122,6 +129,8 @@ function describe(e) {
     case "person.put": return t("people.log.profile", { who, profile: PROFILE_WORD()[e.profile] || e.profile });
     case "person.remove": return t("people.log.removed", { who });
     case "person.password": return t("people.log.password", { who });
+    case "person.trial_marked": return t("people.log.trialMarked", { who });
+    case "person.trial_unmarked": return t("people.log.trialUnmarked", { who });
     case "room.rescue": return t("people.log.rescue", { room: e.room, owner: e.owner });
     default: return `${e.kind} ${who}`;
   }
@@ -174,12 +183,16 @@ function openPerson(p, data, root) {
   drawer({
     title: p.name || p.orcid,
     subtitle: p.orcid,
-    chips: profileChip(p.profile) + (p.test ? " " + tag(t("people.tag.test"), "och") : ""),
+    chips: profileChip(p.profile) + (p.test ? " " + tag(t("people.tag.test"), "och") : "")
+      + (p.trial_user ? " " + tag(t("people.tag.trial"), "warn") : ""),
     onClose: () => void render(root),
     tabs: [
       ["profile", t("people.tab.profile"), (b, d) => tabProfile(b, d, p, data)],
-      ...(data.field_passwords === false ? []
+      //: su un istituzionale la porta della password è aperta per gli utenti di
+      //: collaudo soltanto (E.D., 1 gen 2027): la linguetta c'è per loro
+      ...(data.field_passwords === false && !p.trial_user ? []
         : [["password", t("people.tab.password"), (b) => tabPassword(b, p, data)]]),
+      ...(p.registered ? [["trial", t("people.tab.trial"), (b, d) => tabTrial(b, d, p, data)]] : []),
       ["rooms", t("people.tab.rooms"), (b) => tabRooms(b, p)],
       ["remove", t("people.tab.remove"), (b, d) => tabRemove(b, d, p, data)],
     ],
@@ -215,11 +228,11 @@ function tabPassword(body, p, data) {
   const k = p.keycloak || {};
   const why = !data.keycloak_ready ? t("people.password.noKeycloak")
     : !k.exists ? t("people.password.noAccount")
-    : (!k.orcid_linked && !p.test) ? t("people.password.neverOrcid")
+    : (!k.orcid_linked && !p.test && !p.trial_user) ? t("people.password.neverOrcid")
     : "";
   body.innerHTML = `<p class="k-note">${escapeHtml(t("people.password.why"))}</p>
     ${why ? `<p class="k-note bad">${escapeHtml(why)}</p>` : `
-    <div class="k-form"><input id="k-pw1" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("people.password.min", { min: data.password_min || 8 }))}">
+    <div class="k-form"><input id="k-pw1" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("people.password.min", { min: p.password_min_length || data.password_min || 8 }))}">
       <input id="k-pw2" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("people.password.again"))}"></div>
     <p class="k-faint">${escapeHtml(k.password ? t("people.password.exists") : t("people.password.none"))}</p>`}`;
   if (why) return;
@@ -232,6 +245,38 @@ function tabPassword(body, p, data) {
       toast(t("people.password.done"));
     } catch (error) { toast(error.message, "bad"); }
   }, "pri"));
+}
+
+/** UTENTE DI COLLAUDO (E.D., 1 gen 2027): il segno, con un perché e la
+ *  conferma esplicita; tolto con un clic. La regola è del server
+ *  (`POST|DELETE /v1/admin/people/{orcid}/trial`): qui si offre il gesto. */
+function tabTrial(body, drawerCtl, p, data) {
+  const tr = p.trial || {};
+  const institutional = data.kind === "institutional";
+  body.innerHTML = `<p class="k-note">${escapeHtml(t("people.trial.why"))}</p>
+    ${tr.by_definition ? `<p class="k-note">${escapeHtml(t("people.trial.byDefinition"))}</p>` : ""}
+    ${tr.at ? `<p class="k-note bad">${escapeHtml(t("people.trial.marked", { at: String(tr.at).replace("T", " ").slice(0, 16), by: tr.by || "—", why: tr.why || "" }))}</p>` : ""}
+    ${!p.trial_user ? `<div class="k-form"><label for="k-trial-why">${escapeHtml(t("people.trial.reason"))}</label><input id="k-trial-why" autocomplete="off"></div>
+      <label class="k-li"><span>${escapeHtml(t("people.trial.confirm"))}${institutional ? `<small>${escapeHtml(t("people.trial.confirmDoor"))}</small>` : ""}</span><input type="checkbox" id="k-trial-ok"></label>` : ""}`;
+  const after = async (msg) => { toast(msg); await refreshTrial(); drawerCtl.close(); };  // close → render
+  if (!p.trial_user) {
+    body.appendChild(button(t("people.trial.mark"), async () => {
+      const why = body.querySelector("#k-trial-why").value.trim();
+      const ok = body.querySelector("#k-trial-ok").checked;
+      if (!why || !ok) { toast(t("people.trial.needWhy"), "bad"); return; }
+      try {
+        await api.post(`/admin/people/${encodeURIComponent(p.orcid)}/trial`, { why, i_confirm_trial_user: true });
+        await after(t("people.trial.done"));
+      } catch (error) { toast(error.message, "bad"); }
+    }, "warn"));
+  } else if (tr.at && !tr.by_definition) {
+    body.appendChild(button(t("people.trial.unmark"), async () => {
+      try {
+        const out = await api.del(`/admin/people/${encodeURIComponent(p.orcid)}/trial`);
+        await after(t("people.trial.undone") + (out.keycloak ? ` · ${out.keycloak}` : ""));
+      } catch (error) { toast(error.message, "bad"); }
+    }, "pri"));
+  }
 }
 
 function tabRooms(body, p) {

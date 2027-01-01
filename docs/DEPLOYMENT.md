@@ -22,7 +22,7 @@ decides it.
 |---|---|---|
 | `personal` | one person's computer (also `EM_NODE_PROFILE=personal`) | the quietest defaults; nothing to manage |
 | `field` | the Field Computing Node, often offline | warns while the trust list is empty (the team cannot arrive) and while test people are on |
-| `institutional` | an institution's node, public name, ORCID sign-in | **refuses test people** whatever else says so, and gives no field passwords (nor offers one at its entrance) |
+| `institutional` | an institution's node, public name, ORCID sign-in | **refuses test people** whatever else says so, and gives no field passwords (nor offers one at its entrance) — except to the people its manager marks as **trial users** (1 Jan 2027), which it counts and declares in red |
 | *(unset)* | `node` | works, and the console asks for the kind to be declared |
 
 Where each road sets it:
@@ -749,7 +749,8 @@ deployment has to fill.
 | `EM_OPERATOR_ROLE` | `em-operator` | the realm role that also makes an operator |
 | `EM_CREATOR_ROLE` | `em-creator` | the realm role that makes a creator, who may open rooms |
 | `EM_CREATE_POLICY` | `editors` | who may create rooms and groups: `editors` (creators only) or `anyone` |
-| `EM_ALLOW_TEST_PEOPLE` | off | lets the test people in; an institutional node refuses them anyway |
+| `EM_ALLOW_TEST_PEOPLE` | off | lets the test people in; an institutional node refuses them anyway. Whether the node is «in trial» is no longer a variable: it is the number of trial users in its register (`docs/NODE-ADMIN-API.md`, «Trial users») |
+| `EM_NODE_TRIAL` | — | **retired on 1 Jan 2027, does nothing.** If it is still set, the preflight and the console say to remove it. A node that had it on is, from that version, a plain node of its kind |
 | `EM_ACCREDITED_FILE` | unset | the list of accredited people, applied to profiles and teams at every start |
 | `EM_CORPUS_CURATORS`, `EM_CORPUS_OPEN` | empty / unset | who reads the whole DTC corpus — see *Variables worth knowing* |
 

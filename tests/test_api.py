@@ -346,6 +346,9 @@ def test_the_openapi_schema_is_served():
                       ("DELETE", "/v1/problems/consent"),
                       ("PUT", "/v1/admin/people/{orcid}"),
                       ("DELETE", "/v1/admin/people/{orcid}"),
+                      #: togliere il segno di utente di collaudo (E.D., 1 gen
+                      #: 2027): su un istituzionale richiude la porta
+                      ("DELETE", "/v1/admin/people/{orcid}/trial"),
                       ("PUT", "/v1/admin/rooms/{room_id}/owner"),
                       ("PUT", "/v1/admin/trusted-nodes/{name}"),
                       ("DELETE", "/v1/admin/trusted-nodes/{name}"),

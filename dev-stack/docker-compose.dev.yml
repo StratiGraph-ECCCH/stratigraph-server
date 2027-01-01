@@ -969,9 +969,11 @@ services:
       EM_NODE_NAME: "${EM_NODE_NAME:-}"
       # che nodo è (app/node_kind.py): personal | field | institutional
       EM_NODE_KIND: "${EM_NODE_KIND:-field}"
-      # il modo collaudo (app/trial.py, 29 dic 2026): vuoto = spento. Acceso,
-      # la console, il preflight e /v1/node dicono che le password sono deboli
-      # per scelta e che sul nodo non vanno dati veri
+      # il modo collaudo di prima (app/trial.py): dal 1 gen 2027 NON FA PIU'
+      # NIENTE — il collaudo si dichiara segnando le persone come utenti di
+      # collaudo (console, Persone), e il nodo le conta. Passata ancora solo
+      # perche', se e' rimasta nel tuo .env, il preflight e la console ti dicano
+      # di toglierla; vuota = niente da dire
       EM_NODE_TRIAL: "${EM_NODE_TRIAL:-}"
       # l'ingresso col nome sul nodo da campo (app/field_entry.py, 29 dic 2026):
       # il nodo chiede il token a Keycloak col SUO client riservato, em-server,

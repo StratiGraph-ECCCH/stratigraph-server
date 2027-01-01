@@ -389,12 +389,15 @@ a.nav-item.nav-out { text-decoration: none; color: var(--sg-muted); }
   #panel { min-width: 0; padding-left: 12px; padding-right: 12px; }
 }
 
-/* IL MODO COLLAUDO (29 dic 2026): fisso sotto la barra, su ogni pannello —
-   non si chiude, perché si spegne solo togliendo EM_NODE_TRIAL dal nodo. I
-   colori sono quelli del tema (l'avviso del kit), nessun colore nominato qui. */
-.trial-mode { margin: 0; padding: 8px 16px; font-weight: 600; font-size: .92rem;
-  color: var(--sg-text); background: var(--sg-surface);
-  border-bottom: 1px solid var(--sg-line); border-left: 6px solid var(--sg-warn); }
+/* GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027): fisso sotto la barra, su ogni
+   pannello, grosso e rosso («bello rosso, grosso, in modo tale che uno si
+   ricorda di spegnerli») — non si chiude, perché si spegne solo togliendo le
+   persone o il loro segno. Il rosso è quello del tema (l'avviso grave del kit,
+   lo stesso del toast `bad`), e il testo nel bianco sporco della tavolozza, uguale nei due temi: nessun
+   colore nominato qui. */
+.trial-users { margin: 0; padding: 14px 18px; font-weight: 700; font-size: 1.15rem;
+  line-height: 1.35; color: var(--sg-off-white); background: var(--sg-warn);
+  border-bottom: 3px solid color-mix(in srgb, var(--sg-warn) 70%, var(--sg-text)); }
 
 /* ENTRARE COL TELEFONO (29 dic 2026, `app/field_entry.py`). Tre cose, tutte
    per uno schermo stretto e per le dita, nessun colore nominato qui:

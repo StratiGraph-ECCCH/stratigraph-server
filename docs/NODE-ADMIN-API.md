@@ -59,9 +59,11 @@ who had just created a room and owned it: same `403`.
 (`EM_NODE_KIND`) and what that kind of node still lacks. The checks are advice,
 in Italian and English, at three levels (`bad`, `warn`, `info`); the two rules
 behind them are both about an institutional node: it refuses test people, and
-it gives no field passwords — unless it declares itself a trial node
-(`EM_NODE_TRIAL`, E.D., 1 Jan 2027; see «An institutional trial node» below),
-and then the check `trial-password-door` says so.
+it gives no field passwords — except to the people marked as **trial users**
+(E.D., 1 Jan 2027; see «Trial users» below). The first check, on every kind of
+node, is `trial-users` when the register has any (`bad` on an institutional
+node, `warn` elsewhere); `trial-var-retired` says that `EM_NODE_TRIAL` is still
+set and does nothing.
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" $NODE/v1/admin/node-kind
@@ -179,7 +181,8 @@ names `dev-stack/offline-password.sh`; and an error from Keycloak itself is a
 answers `409`, because an institutional node gives no field passwords — its
 people sign in with ORCID, and the field password belongs to the field node.
 The `409` names the way out for a node that only stands in for an
-institutional one: declare it a trial node (`EM_NODE_TRIAL=1`), below.
+institutional one: mark the people who test it as trial users
+(`POST /v1/admin/people/{orcid}/trial`, below) — the door opens for them only.
 
 **Taking someone off.** `DELETE /v1/admin/people/{orcid}` takes the person out
 of the register, of every room where they hold a role of their own, of every
@@ -670,52 +673,91 @@ A person who is not in the ticket, or whose code expired or closed, gets the
 password by hand as before (`POST /v1/admin/people/{orcid}/password`).
 A new ticket from the institutional node brings new codes, used or not.
 
-## Trial mode, declared and visible (E.D., 29 Dec 2026)
+## Trial users (E.D., 1 Jan 2027)
 
-During the trial phase the personal passwords are predictable by choice. So
-that this does not survive the trial by distraction, the node declares it:
-`EM_NODE_TRIAL` (empty, `0`, `false`, `no`, `off` → off; anything else → on,
-because a notice too many is seen and corrected, a missing one is seen by
-nobody). On, it shows in three places, with words for a person:
+From 29 December 2026 to 1 January 2027 the trial was a MODE of the node,
+`EM_NODE_TRIAL`: a variable that declared «weak passwords by choice» and, from
+the morning of 1 January, opened the field-password door of an institutional
+node to anybody. E.D.'s decision the same day: **trial users, not a trial
+mode**. A mode is configuration — invisible until somebody reads it, and its
+meaning can change under whoever turned it on (it did, in three days). A user
+is a thing: it sits in a list, it is seen, it is deleted, and deleting it is a
+gesture. Measured before the change: a node with the switches on and no test
+people shouted anyway, and a node whose switches were turned off after test
+people were created was silent while those people stayed in the register.
 
-* **the console**: a fixed notice under the bar, on every panel — «Questo nodo
-  è in modo collaudo: le password sono deboli per scelta, non metterci dati
-  veri.» — and the first line of the node's checks (`trial-mode`);
-* **the preflight**: `preflight: declared — TRIAL MODE …`, whether the node
-  starts or not;
-* **the node's card**: `GET /v1/node` → `trial: {on, it, en, set_by}`, so that
-  StratiField and whoever looks from outside know before signing in. Off:
-  `trial: {on: false}`.
+**The mark.** A person in the register is marked by the node manager:
 
-It changes no rule but one: not the minimum length of a password, and no door
-except on an institutional node (next section). A
-successful `POST /v1/enrol` on a node in trial mode repeats the card's `trial`.
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"why": "collaudo del Pi, gennaio 2027", "i_confirm_trial_user": true}' \
+  $NODE/v1/admin/people/0000-0002-1825-0097/trial
+```
 
-### An institutional trial node (E.D., 1 Jan 2027)
+`why` is required and stays beside the mark (`trial_at`, `trial_by`,
+`trial_why` in `people.json`); `i_confirm_trial_user: true` is required, like
+`i_answer_for_this_id` for an enrolment code — without it `400` and nothing is
+marked. `404` for a person not in the register (add them first), `409` for a
+corrected iD, operators only. The answer is `{person, node, marked}`: the
+person as `GET /v1/admin/people` shows them, and the node's `trial` block. A
+test iD (`0000-0000-…`) is a trial user **by definition**: the answer says so
+and writes nothing. Both gestures are in the node's log
+(`person.trial_marked` with `why`, `person.trial_unmarked`).
 
-The Pi of the tests stands in for the CNR node without being it, and ORCID is
-not configured there and will not be. Declared `institutional`, nobody could
-open the room delivered to it: the owner had no ORCID and no field password,
-and the operator was not a member. E.D.'s decision: **such a node declares
-itself a trial node**, and there the owner enters by the field door.
+`DELETE /v1/admin/people/{orcid}/trial` removes the mark. On an institutional
+node it also removes the person's password from their Keycloak account (a
+password already given would still open the realm's page): the answer says
+what happened in `keycloak`, and when Keycloak is not reachable it says to
+remove it by hand. On any other node the password stays, and the answer says it
+may be shorter than the node's minimum. A test iD answers `409`: take the
+person off the node instead. Taking a person off the node
+(`DELETE /v1/admin/people/{orcid}`) takes the mark with them, and disables the
+account as always.
 
-`EM_NODE_KIND=institutional` with `EM_NODE_TRIAL` on: the node gives field
-passwords (`POST /v1/admin/people/{orcid}/password`, `POST /v1/enrol`), with
-the same three ways as a field node (ORCID here, attested, or added knowingly
-as not verified: `PUT /v1/admin/people/{orcid}` with `{"unverified": true}`),
-at least 8 characters, no sign-in by name. Test people stay refused. It says
-so everywhere it says «trial»: the card (`trial.password_door: true`,
-`sign_in.regime: "trial"`, `field_passwords: true`), the console (the fixed
-notice, and the check `trial-password-door`), the preflight line. The door is
-tied to the declaration on purpose: there is no separate switch that opens a
-password door on a node that calls itself the real one, and removing
-`EM_NODE_TRIAL` closes it. An institutional node that does not declare itself a
-trial node refuses the field password as before (rule of 19 Dec 2026).
+**Three consequences, and only these.**
 
-Opening the Templu Mare room on the Pi, then: declare the trial, recreate the
-server container (a restart reuses the old variables), add the owner as not
-verified in People if the register does not know them, give the password,
-sign in.
+1. *The weak password belongs to the person, not the node.* A trial user's
+   password may be as short as the field's (4 characters) on any node; for
+   everybody else the node's minimum stands. `GET /v1/admin/people` says
+   `password_min_length` for each person.
+2. *On an institutional node the password door opens for trial users only.*
+   `POST /v1/admin/people/{orcid}/password` gives them a password with the way
+   `trial`; for anybody else the rule of 19 December is intact (`409`). The
+   three ways of the field (ORCID here, attested, declared) do not open it on
+   an institutional node: only the mark does. `POST /v1/enrol` and the sign-in
+   by name stay field-only. This replaces the «institutional trial node» of the
+   morning of 1 January: the door is no longer a property of the node.
+3. *The node counts them and says so.* Not a switch to believe: a number read
+   in the register. On the card (`GET /v1/node` → `trial: {on, count, by, it,
+   en, password_door?}` — the number, never the names, because anybody reads
+   the card), in `/v1/auth-config` (`trial`, same block), in the `host_info` of
+   every room (`trial`, same block, so that the editor can paint it red), in the
+   preflight (`preflight: declared — TRIAL USERS: n active …`, counted in the
+   register the environment names), and in the console: a fixed notice under
+   the bar on every panel, big and red, the first check of the node
+   (`trial-users`), and in People a «trial user» tag, a filter, and the tab
+   «Utente di collaudo» with the mark, the reason and the confirmation. The
+   names live where people already live: the console and
+   `GET /v1/admin/people` (`trial_user`, `trial: {at, by, why, by_definition}`,
+   `trial_users`).
+
+`EM_ALLOW_TEST_PEOPLE` stays what it is — the switch that allows fictitious iDs
+— and an institutional node still refuses them. So on the Pi the trial users
+are **real people with their own iD**, marked, not test iDs.
+
+**`EM_NODE_TRIAL` decides nothing.** It opens no door and declares nothing. If
+it is still set, the preflight (`EM_NODE_TRIAL IS SET AND DOES NOTHING …`) and
+the console (check `trial-var-retired`) say so, so that no node stays convinced
+it has a notice it no longer has. A node that had it on — for the notice, or
+for the door — is, from this version, a plain node of its kind.
+
+Opening the Templu Mare room on the Pi, then: the Pi stays
+`EM_NODE_KIND=institutional` (and `EM_NODE_TRIAL` can go); add the owner and
+whoever tests in People if the register does not know them, mark each as a
+trial user with the reason, give the password (4 characters are enough), sign
+in at the realm's page with the iD and that password. The day the Pi becomes
+a real node, delete those users — or remove the mark — and the door closes by
+itself.
 (The shorter password of a field node, below, is a rule of every field node,
 trial or not, and is declared on its own.)
 

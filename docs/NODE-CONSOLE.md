@@ -106,7 +106,7 @@ now points one way (module → shell) and `boot()` runs after they have register
 | --- | --- | --- |
 | `home.js` | `GET /v1/rooms`, `GET /v1/whoami` | the rooms you have a role in, and creating one — the one panel a person who is not an operator sees |
 | `rooms.js` | `GET /v1/admin/rooms` | every room on the node, `implicit` ones included, with members, roles, invitation links and the lifecycle: archive, trash, a new owner |
-| `people.js` | `GET /v1/admin/people` | who the node knows, their profile and field password, and the node's log |
+| `people.js` | `GET /v1/admin/people`, `POST|DELETE /v1/admin/people/{orcid}/trial` | who the node knows, their profile and field password, the **trial users** (1 Jan 2027: a red «trial user» tag, a filter, and the tab «Utente di collaudo» — the mark with a reason and an explicit confirmation, or removing it; on an institutional node the password tab appears for them only), and the node's log |
 | `groups.js` | `GET /v1/groups` | the teams, and the rooms where each holds a role |
 | `permissions.js` | `GET /v1/admin/people`, `GET /v1/admin/rooms`, `GET /v1/groups` | who holds which role in which room, read only |
 | `sincronizzazione.js` | `GET /v1/admin/twinning`, `GET /v1/admin/sync/auto`, `GET /v1/rooms/{id}/sync-plan`, `GET /v1/admin/people` | the pair of nodes, said from the node you are on (institutional: «Add a field node», with the estimate before leaving; field: «Connect this node to the centre», with what the centre keeps for it, the room here and there, the time at the measured speed, and «Bring everything here now»; undeclared: both sides, as before): issuing and importing the twinning ticket (the fingerprint big, the receipt), the gestures by hand — the key, the trust list, the address, the test knock and the people package (`people_package.js`: «Trasferimenti» until 28 Dec 2026, whose address `#transfers` lands here), the policies (with the clock of this node in words — how far off it was against which node and when, or that it is not known — and, on a field page, the window offered only after a first round with its peer: 28 Dec 2026), what is where per room read now from the plan (safe there, only here, in transit, nowhere, to take), «send now» with the plan first, and the people verified, not verified and reconciled |
@@ -114,6 +114,21 @@ now points one way (module → shell) and `boot()` runs after they have register
 | `trash.js` | `GET /v1/admin/trash` | the rooms and files in the trash, until when, and taking them back |
 | `health.js` | `GET /v1/admin/health`, `GET /v1/admin/node-kind` | per-service state with latency, what the bucket holds, the versions in view, and what the node's kind still lacks |
 | `ai_feedback.js` | `GET, PUT /v1/admin/ai-feedback`, `POST /v1/admin/ai-feedback/export` | «AI feedback» (1 Jan 2027): the node's switch and which mechanisms it collects (what the card tells the clients), per mechanism how many thumbs up and down and the share, the trend per version (engine, engine version, phrasebook), the latest comments, and the export for the phrasebook task force or ARC — the feedback, and the recordings it names only where consent is on, with the room. Pseudonymous: a speaker code, never an ORCID (`docs/AI-FEEDBACK.md`) |
+
+### The trial users, big and red (E.D., 1 Jan 2027)
+
+«Ci sono gli utenti collaudo attivi, bello rosso, grosso, in modo tale che uno
+si ricorda di spegnerli.» While the register holds trial users (`GET /v1/node`
+→ `trial.on`, a number the node counts, `app/trial.py`), every panel carries a
+fixed notice right under the bar (`#trial-users`, `role="alert"`): white on the
+theme's warning red, larger and heavier than the text around it, in the
+node's own words (Italian to whoever reads Italian, English to everybody
+else). It cannot be closed: it goes away when the last trial user does —
+deleted, or their mark removed in People, after which the console re-reads the
+card (`refreshTrial`) and the notice follows. The node's checks (Health) open
+with `trial-users`, and with `trial-var-retired` when `EM_NODE_TRIAL` is still
+set: that variable, the «trial mode» of 29 Dec 2026 – 1 Jan 2027, does nothing
+any more, and the notice of that mode is gone with it.
 
 ### Declared, and deliberately not built
 

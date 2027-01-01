@@ -352,6 +352,8 @@ Two operations depend on optional libraries: `POST /v1/export-ttl` needs
 | `PUT /v1/admin/people/{orcid}` | Add a person by ORCID, or change their name or profile (operators) *(node)* | yes |
 | `DELETE /v1/admin/people/{orcid}` | Take a person off the node (operators) *(node)* | yes |
 | `POST /v1/admin/people/{orcid}/password` | Set or reset a person's local password (operators) *(node)* | yes |
+| `POST /v1/admin/people/{orcid}/trial` | Mark a person as a trial user (operators) *(node)* | yes |
+| `DELETE /v1/admin/people/{orcid}/trial` | Remove the trial-user mark from a person (operators) *(node)* | yes |
 | `PUT /v1/admin/rooms/{room_id}/owner` | Give a room nobody can manage a new owner (operators) *(node)* | yes |
 | `GET /v1/admin/health` | The node's services, and how they are doing (operators) *(node)* | yes |
 | `POST /v1/admin/rooms/{room_id}/archive` | Archive any room of the node (operators) *(node)* | yes |

@@ -2700,21 +2700,30 @@ withdrawn. It is a **draft** (`status: "draft"`, `approved: false`): the final
 wording goes through the project's ethics work and CNR's data protection
 officer.
 
-**Trial mode on the card** (29 Dec 2026). `GET /v1/node` also carries `trial`:
-`{"on": false}`, or `{"on": true, "it", "en", "set_by": "EM_NODE_TRIAL"}` — this node is
-in trial mode, the passwords are weak on purpose, put no real data on it. On an
-institutional node it also carries `"password_door": true` (1 Jan 2027): a node
-that stands in for an institutional one without being it gives the field
-password there, because it has no ORCID, and says so in the same sentences. A client
-shows it before the sign-in. The whole story, with the enrolment code that lets a
-person choose their password on a field node (`POST /v1/enrol`), is in
-`docs/NODE-ADMIN-API.md`.
+**Trial users on the card** (E.D., 1 Jan 2027; until that day the «trial mode»
+of `EM_NODE_TRIAL`, which now does nothing). `GET /v1/node` also carries
+`trial`: `{"on": false, "count": 0}`, or `{"on": true, "count": n, "by":
+"register", "it", "en"}` — the node COUNTS in its register the people marked
+as trial users (and the test iDs, trial users by definition) and says so:
+weak passwords on purpose, put no real data on it. The number, never the names.
+On an institutional node it also carries `"password_door": true`: there those
+people, and only them, sign in with a password of the node instead of ORCID. A
+register that cannot be read turns it on with `count: null`. The same block is
+in `GET /v1/auth-config` (`trial`) and in the `host_info` of every room
+(`host_info.trial`), so that a sign-in page and the editor paint it red before
+anybody works. A client shows it before the sign-in. The mark
+(`POST|DELETE /v1/admin/people/{orcid}/trial`, with a reason and
+`i_confirm_trial_user: true`) and the whole story are in
+`docs/NODE-ADMIN-API.md` («Trial users»).
 
 **The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
 `sign_in`: `{"regime": "field" | "standard" | "orcid" | "trial", "min_length", "by_name",
-"it", "en"}` (`trial`, with `"trial": true`, since 1 Jan 2027: an institutional
-node declared a trial node, `EM_NODE_TRIAL` — it gives passwords of its own,
-and what is signed there came in through that door, not through ORCID). On a node that declares itself a field node (`EM_NODE_KIND=field`)
+"it", "en"}` (`trial`, with `"trial": true`, `trial_users` and
+`trial_min_length`, since 1 Jan 2027: an institutional node with trial users —
+ORCID for everybody, a password of the node for them only, and what they sign
+came in through that door, not through ORCID; a standard node with trial users
+carries `trial_users` and `trial_min_length` too: 4 characters for them, on
+purpose). On a node that declares itself a field node (`EM_NODE_KIND=field`)
 passwords need at least **4** characters (8 elsewhere) and people may sign in
 with their **name** instead of their iD: the node declares it, because a
 signature is worth the door it came in by. `GET /v1/auth-config` repeats the two

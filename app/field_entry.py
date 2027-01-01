@@ -98,12 +98,32 @@ def min_length(environ: Optional[Dict[str, str]] = None) -> int:
     return FIELD_MIN_LENGTH if is_field(environ) else STANDARD_MIN_LENGTH
 
 
+def min_length_for(orcid: Optional[str], environ: Optional[Dict[str, str]] = None) -> int:
+    """Il minimo per QUESTA persona (E.D., 1 gen 2027): la password debole è della
+    persona, non del nodo. Un utente di collaudo (`people.is_trial_user`) ha il
+    minimo del campo su ogni nodo; tutti gli altri quello del nodo."""
+    n = min_length(environ)
+    if n <= FIELD_MIN_LENGTH or not orcid:
+        return n
+    from . import people
+    try:
+        person = people.registry().get(people.normalize(orcid) or "")
+    except (OSError, ValueError):
+        return n
+    return FIELD_MIN_LENGTH if people.is_trial_user(person) else n
+
+
 # ── 3 · la dichiarazione ─────────────────────────────────────────────────────
 
 def declaration(environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Il blocco `sign_in`: con che regime d'accesso si entra qui. Sempre
     presente, sulla carta e nella ricevuta del gemellaggio."""
     n = min_length(environ)
+    from . import trial
+    try:
+        testers = trial.count(environ)
+    except (OSError, ValueError):
+        testers = 0
     if is_field(environ):
         return {"regime": "field", "min_length": n, "by_name": True,
                 "it": (f"Nodo da campo: le password devono avere almeno {n} caratteri, perché "
@@ -112,22 +132,34 @@ def declaration(environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
                 "en": (f"Field node: passwords need at least {n} characters, because they are "
                        "typed many times a day on a phone, on the site's own network. What is "
                        "signed here came in through this door.")}
-    if node_kind.trial_password_door(environ):
-        # E.D., 1 Jan 2027: an institutional node declared a trial node. It says
-        # so here too, because a signature is worth the door it came through.
+    if node_kind.kind(environ) == "institutional" and testers:
+        # E.D., 1 Jan 2027: an institutional node with TRIAL USERS. ORCID for
+        # everybody, the node's password for them only — said here too,
+        # because a signature is worth the door it came through.
         return {"regime": "trial", "min_length": n, "by_name": False, "trial": True,
-                "it": (f"Nodo istituzionale di prova: qui ORCID non c'è, e il nodo dà password "
-                       f"sue, di almeno {n} caratteri. Quello che si firma qui è entrato da "
-                       "questa porta, non da ORCID."),
-                "en": (f"Institutional trial node: there is no ORCID here, and the node gives "
-                       f"passwords of its own, of at least {n} characters. What is signed here "
-                       "came in through this door, not through ORCID.")}
+                "trial_users": testers, "trial_min_length": FIELD_MIN_LENGTH,
+                "it": (f"Nodo istituzionale con {testers} utenti di collaudo: si entra con ORCID, "
+                       "e soltanto gli utenti di collaudo entrano con una password del nodo, di "
+                       f"almeno {FIELD_MIN_LENGTH} caratteri. Quello che firmano loro è entrato "
+                       "da questa porta, non da ORCID."),
+                "en": (f"Institutional node with {testers} trial users: people sign in with "
+                       "ORCID, and only the trial users sign in with a password of the node, of "
+                       f"at least {FIELD_MIN_LENGTH} characters. What they sign came in through "
+                       "this door, not through ORCID.")}
     gives = node_kind.gives_field_passwords(environ)
-    return {"regime": "standard" if gives else "orcid", "min_length": n, "by_name": False,
-            "it": (f"Le password di questo nodo hanno almeno {n} caratteri." if gives else
-                   "Su questo nodo si entra con ORCID: non dà password sue."),
-            "en": (f"Passwords on this node have at least {n} characters." if gives else
-                   "On this node people sign in with ORCID: it gives no passwords of its own.")}
+    out = {"regime": "standard" if gives else "orcid", "min_length": n, "by_name": False,
+           "it": (f"Le password di questo nodo hanno almeno {n} caratteri." if gives else
+                  "Su questo nodo si entra con ORCID: non dà password sue."),
+           "en": (f"Passwords on this node have at least {n} characters." if gives else
+                  "On this node people sign in with ORCID: it gives no passwords of its own.")}
+    if testers and gives:
+        # gli utenti di collaudo hanno il minimo del campo anche qui
+        out["trial_users"] = testers
+        out["trial_min_length"] = FIELD_MIN_LENGTH
+        out["it"] += (f" I {testers} utenti di collaudo ne hanno almeno {FIELD_MIN_LENGTH}, per "
+                      "scelta.")
+        out["en"] += (f" Its {testers} trial users have at least {FIELD_MIN_LENGTH}, on purpose.")
+    return out
 
 
 def preflight_line(environ: Optional[Dict[str, str]] = None) -> str:

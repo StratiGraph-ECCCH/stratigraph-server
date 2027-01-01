@@ -296,6 +296,18 @@ A development node can hold **test people**: iDs in the range ORCID never issues
 exist only where `EM_ALLOW_TEST_PEOPLE` is on — the dev stack — and never on a
 real node. The console's *Test people…* creates several at once.
 
+**Trial users** (E.D., 1 Jan 2027). A test iD is a trial user by definition,
+and so is any real person the node manager marks as one (People → the person →
+*Utente di collaudo*, or `POST /v1/admin/people/{orcid}/trial` with a reason
+and `i_confirm_trial_user: true`). A trial user may have a password as short as
+the field's on any node, and on an institutional node — which refuses test iDs
+— the node's password door opens for trial users and for nobody else: that is
+how the Pi of the tests, with no ORCID, lets its tester in. Neither a profile
+nor a room role: the mark gives no capability, only a weaker way in. The node
+counts them and says so everywhere, in red, until they are deleted or the mark
+is removed. It replaced `EM_NODE_TRIAL`, a node-wide «trial mode» that now does
+nothing (`docs/NODE-ADMIN-API.md`, «Trial users»).
+
 For the real sign-in flow with fictitious researchers, the dev realm points at
 ORCID's sandbox (`sandbox.orcid.org`): register a sandbox client and a few
 sandbox accounts, add their iDs on the node, and they sign in with ORCID exactly

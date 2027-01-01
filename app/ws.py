@@ -156,6 +156,15 @@ def _lapsed(member, *, now: Optional[float] = None) -> bool:
 # su una sessione già scaduta.
 
 
+def _trial_at_the_door() -> Dict[str, Any]:
+    """Il blocco `trial` della carta; una lettura caduta non ferma la porta."""
+    from . import trial
+    try:
+        return trial.card()
+    except Exception:  # noqa: BLE001 — la porta della stanza non cade per un avviso
+        return {"on": True, "count": None}
+
+
 def _session_at_the_door(member) -> Optional[Dict[str, Any]]:
     """`host_info.session`: il passo e il tetto, o None per un token del realm."""
     if not member.session_id:
@@ -781,6 +790,12 @@ async def room_socket(websocket: WebSocket, room_id: str,
                             # un token del realm. Ogni passo arriva poi come
                             # frame `session_renewed`.
                             "session": _session_at_the_door(member),
+                            # GLI UTENTI DI COLLAUDO (E.D., 1 gen 2027,
+                            # `app/trial.py`): lo stesso blocco della carta del
+                            # nodo — `{on, count}` e le frasi — perché l'editor
+                            # lo dipinga rosso dentro la stanza. Il numero, mai
+                            # i nomi
+                            "trial": _trial_at_the_door(),
                             "layout_limits": _layout_limits(),
                             # CHI TIENE UN `.blend` (31 ott 2026): questa
                             # stanza conosce il verbo `hold`, e quanto dura
