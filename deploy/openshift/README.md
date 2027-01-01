@@ -39,9 +39,11 @@ whose house gives identity and storage but no database.
 
 **Stay logged in on this computer** (1 Jan 2027). The realm's sign-in page has
 a box, empty by default; ticked, the session lasts 14 days, browser closed or
-not. `components/keycloak-nostro` starts Keycloak with `--features=scripts` and
-mounts the optional ConfigMap `stratigraph-kc-providers`, which carries the
-small authenticator that makes the box travel through ORCID:
+not. `components/keycloak-nostro` mounts the optional ConfigMap
+`stratigraph-kc-providers`, which carries the small compiled Java authenticator
+that makes the box travel through ORCID. It is a file and nothing more: no
+preview feature of Keycloak is switched on (the first version, in JavaScript,
+needed `--features=scripts`; it is gone):
 
     oc create configmap stratigraph-kc-providers \
       --from-file=em-remember.jar=dev-stack/keycloak/providers/em-remember.jar

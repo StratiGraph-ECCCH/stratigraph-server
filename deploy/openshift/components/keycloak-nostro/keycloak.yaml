@@ -25,10 +25,11 @@ spec:
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:24.0.4
-          # `--features=scripts`: l'autenticatore di «Resta collegato» dopo
-          # ORCID (1 gen 2027, `app/stay_logged_in.py`), dal ConfigMap
-          # facoltativo `stratigraph-kc-providers` montato sotto
-          args: ["start-dev", "--import-realm", "--http-port=8080", "--features=scripts"]
+          # l'autenticatore di «Resta collegato» dopo ORCID (1 gen 2027,
+          # `app/stay_logged_in.py`) arriva dal ConfigMap facoltativo
+          # `stratigraph-kc-providers` montato sotto: è Java, e Keycloak lo
+          # carica senza nessuna funzione d'anteprima
+          args: ["start-dev", "--import-realm", "--http-port=8080"]
           ports:
             - name: http
               containerPort: 8080

@@ -2918,8 +2918,10 @@ sessions (`POST /users/{id}/logout` on the realm, because Keycloak's
 `reset-password` alone leaves them open — measured on 24.0.4). Keycloak does
 not carry the box through an external provider, so a page that sends people
 straight to ORCID shows the box **before** leaving and, ticked, adds
-`em_remember=1` to the authorization request; a small authenticator in the
-flow the realm runs after every ORCID sign-in carries it to the session. The
+`em_remember=1` to the authorization request; a small compiled Java
+authenticator (`em-remember`, one file in Keycloak's `providers/` folder, no
+preview feature) in the flow the realm runs after every ORCID sign-in carries
+it to the session. The
 node declares what its realm does: `GET /v1/node` → `sign_in.remember_days`
 (14; 0 when the realm has no box; `null` when the node cannot read its realm)
 and `sign_in.remember_orcid` (the box travels through ORCID); `GET

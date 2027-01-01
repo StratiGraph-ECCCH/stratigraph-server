@@ -2,11 +2,11 @@
 """«Resta collegato su questo computer», provato su un Keycloak vero e usa-e-getta.
 
 MICRO-angolo-6, 1 gennaio 2027. Non tocca la pila: vuole un Keycloak 24.0.4
-suo, con il jar e la funzione `scripts`, per esempio
+suo, con il jar (Java: nessuna funzione d'anteprima), per esempio
 
     docker create --name kc-resta -p 127.0.0.1:18090:8080 \\
       -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=solo-per-prova \\
-      quay.io/keycloak/keycloak:24.0.4 start-dev --http-port=8080 --features=scripts
+      quay.io/keycloak/keycloak:24.0.4 start-dev --http-port=8080
     docker cp dev-stack/keycloak/providers/em-remember.jar kc-resta:/opt/keycloak/providers/
     docker start kc-resta
     SMOKE_KC=http://127.0.0.1:18090 SMOKE_KC_ADMIN_PASSWORD=solo-per-prova \\

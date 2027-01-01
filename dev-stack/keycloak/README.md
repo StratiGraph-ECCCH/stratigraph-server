@@ -148,14 +148,36 @@ instead of 1800 s).
 the ORCID button is a link, the box never travels, the session is born short).
 So the door shows the box **before** leaving for ORCID and, ticked, adds
 `em_remember=1` to the request; Keycloak keeps extra request parameters as
-client notes (`client_request_param_em_remember`), and a four-line JavaScript
-authenticator, `providers/em-remember.jar` (sources in `providers/em-remember/`,
-rebuilt byte for byte by `providers/build_em_remember.py`), run by the flow
-`em remember after orcid` that the ORCID provider runs after every sign-in
-(`postBrokerLoginFlowAlias`), sets the note the password form would have set.
-Keycloak 24 loads a JavaScript provider only with the **preview feature
-`scripts`**: the compose file starts Keycloak with `--features=scripts` and
-mounts the jar.
+client notes (`client_request_param_em_remember`), and a small **Java**
+authenticator, `providers/em-remember.jar` (id `em-remember`, sources in
+`providers/em-remember/`), run by the flow `em remember after orcid` that the
+ORCID provider runs after every sign-in (`postBrokerLoginFlowAlias`), sets the
+note the password form would have set. Keycloak loads it from
+`/opt/keycloak/providers/` like any provider: **no preview feature** is needed
+(the first version, 1 Jan 2027, was JavaScript and needed `--features=scripts`;
+it is gone). The compose file mounts the jar. At start Keycloak logs
+`KC-SERVICES0047: em-remember … is implementing the internal SPI
+authenticator`: every home-made authenticator gets that warning, and it means
+the jar is tied to the Keycloak version it was compiled against (24.0.4).
+
+**How the jar is made.** `providers/build_em_remember.py` compiles the two
+classes in Docker, with nothing installed on the machine: `javac --release 17`
+from `eclipse-temurin:17.0.11_9-jdk`, pinned by digest (the same Java 17.0.11
+that runs inside Keycloak 24.0.4), against the Keycloak jars copied out of
+`quay.io/keycloak/keycloak:24.0.4` itself, so no Maven and no dependency from
+elsewhere. It packs the archive with fixed dates and a fixed order, and writes
+inside it the SHA-256 of every source: two builds give the same jar byte for
+byte, and anybody can check the binary in this public repository against its
+sources.
+
+```bash
+python3 dev-stack/keycloak/providers/build_em_remember.py           # compile, rewrite the jar
+python3 dev-stack/keycloak/providers/build_em_remember.py --verify  # compile, compare byte for byte
+python3 dev-stack/keycloak/providers/build_em_remember.py --check   # no Java: the sources' digests
+```
+
+When Keycloak moves past 24.0.4, change `KC_IMAGE` and `KC_JARS` in the
+builder to the new version, rebuild, and run the smoke below.
 
 **Why that flow is NOT in this file.** Measured: a realm imported with that flow
 and without the jar imports cleanly and then **breaks every ORCID sign-in**
@@ -183,27 +205,51 @@ allowed to change the realm (`manage-realm`), not only users.
 ```bash
 # 1 · the box for passwords, now, without restarting anything
 docker exec -w /srv/em-server em-dev-server python -m app.stay_logged_in --apply
-# 2 · the box through ORCID: Keycloak with the jar and --features=scripts.
-#     This Keycloak has no data volume: recreating it re-imports the realm
-#     (people made in the console are lost, see below). When you decide to:
+# 2 · the box through ORCID: Keycloak recreated with the jar mounted (no
+#     preview feature). This Keycloak has no data volume: recreating it
+#     re-imports the realm (people made in the console are lost, see below).
+#     When you decide to:
 cd dev-stack && docker compose --env-file .env.dev -f docker-compose.dev.yml \
   up -d --force-recreate --no-build keycloak
 docker exec -w /srv/em-server em-dev-server python -m app.stay_logged_in --apply
 ```
 
+That plain `up` mounts the committed realm and the `em.localhost` address. If
+the stack was started as `./fcn-up.sh <HOST>` (the Mac on 1 Jan 2027 was
+`192.168.1.214`: `docker inspect em-dev-keycloak` shows which realm file is
+mounted), render that realm again and pass the same two values, or Keycloak
+comes back with the wrong address. Measured with `docker-compose config`: this
+gives the running container's command, address and realm, plus the jar.
+
+```bash
+cd dev-stack
+python3 render_realm.py --host 192.168.1.214 --porta 8443 \
+  --out keycloak/realm-em-dev.192.168.1.214.json
+REALM_FILE=./keycloak/realm-em-dev.192.168.1.214.json \
+OIDC_PUBLIC_ORIGIN=https://192.168.1.214:8443 \
+  docker-compose --env-file .env.dev -f docker-compose.dev.yml \
+  up -d --force-recreate --no-deps --no-build keycloak
+docker exec -w /srv/em-server em-dev-server python -m app.stay_logged_in --apply
+```
+
+(`docker-compose`, the Homebrew binary: on this Mac `docker compose` is not
+installed, see `platform.sh`.)
+
 **A field node** (`fcn-up.sh`, Keycloak data on the `keycloak_field_data`
 volume, so people and passwords survive a recreate): after `git pull`,
 
 ```bash
-./fcn-up.sh                                   # recreates Keycloak with the jar and the feature
+./fcn-up.sh                                   # recreates Keycloak with the jar mounted
 docker exec -w /srv/em-server em-dev-server python -m app.stay_logged_in --apply
 ```
 
 **The CNR node** (its Keycloak is run by the house; instructions only):
 
-1. add `em-remember.jar` to `/opt/keycloak/providers/` and start Keycloak with
-   `--features=scripts` (or `kc.sh build --features=scripts` on an optimized
-   image). Without this step the box works for passwords only, and that is safe;
+1. add `em-remember.jar` to `/opt/keycloak/providers/` and restart Keycloak
+   (on an optimized image, run `kc.sh build` once more first, as for any
+   provider). **No preview feature** is needed. The jar is compiled against
+   Keycloak 24.0.4: on another version, rebuild it (see «How the jar is made»).
+   Without this step the box works for passwords only, and that is safe;
 2. run the step with an account allowed to manage the realm:
    `EM_KC_ADMIN_URL=https://…/auth EM_KC_REALM=<realm> EM_KC_ADMIN_USER=… EM_KC_ADMIN_PASSWORD=… python -m app.stay_logged_in --apply`;
 3. or by hand in the admin console: *Realm settings → Sessions*: «SSO Session

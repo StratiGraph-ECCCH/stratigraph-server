@@ -93,6 +93,23 @@ The QR that opens the *enrolment page* must not be confused with the QR each
 room shows under *On the phone* in *Your rooms*: that one opens StratiField
 inside the room, for somebody who is already signed in.
 
+### «Stay logged in on this computer», and the one file it needs
+
+The sign-in page has a box, empty by default: ticked, the session lasts
+fourteen days on that browser, closed or not; «Sign out» ends it. For people
+who sign in with a password this is a setting of the realm and nothing more.
+For people who come through ORCID, Keycloak needs **one file** in its
+`/opt/keycloak/providers/` folder, `em-remember.jar`, a small compiled Java
+authenticator that ships with the server (`dev-stack/keycloak/providers/`).
+No preview feature of Keycloak has to be switched on. After putting the file
+there and restarting Keycloak, run `python -m app.stay_logged_in --apply` once
+from the server; if the file is ever missing, the same command detaches it, so
+that signing in with ORCID keeps working, only without the long session. The
+node's card says what holds: `sign_in.remember_orcid`. On a house's Keycloak
+the file is the house's to install:
+[the realm's README](../dev-stack/keycloak/README.md) has the commands and the
+clicks.
+
 ### A field node does not talk to ORCID, and that is not a fault
 
 A field node is not registered with ORCID. It has no fixed address and no

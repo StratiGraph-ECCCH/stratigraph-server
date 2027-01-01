@@ -12,6 +12,13 @@ sue sorgenti, la pila e OpenShift che lo caricano, il piano del passo
 ripetibile, la carta e `/v1/auth-config`, le sessioni chiuse da una password
 nuova o da una persona tolta, la casella sulla porta della console (in Chrome
 senza testa). La prova su un Keycloak vero è `dev-stack/smoke_resta_collegato.py`.
+
+MICRO «l'autenticatore in Java» (1 gen 2027): il jar non è più JavaScript ma
+Java, e la pila e OpenShift non accendono più `--features=scripts`. Sono
+cambiate qui soltanto le prove che guardavano dentro il jar o quella funzione,
+e il realm finto, che risponde come 24.0.4 col jar in Java (`providerId` in
+chiaro); tutto il resto è com'era. Le prove nuove sono in
+`tests/test_l_autenticatore_in_java.py`.
 """
 
 from __future__ import annotations
@@ -95,33 +102,36 @@ def _builder():
 
 
 def test_IL_JAR_E_LA_COPIA_DELLE_SUE_SORGENTI():
-    b = _builder()
-    assert (PROVIDERS / "em-remember.jar").read_bytes() == b.build()
-    assert b.build() == b.build(), "sempre uguale"
+    # senza Java: le impronte delle sorgenti dentro il jar. La costruzione byte
+    # per byte, che chiede Docker, è in test_l_autenticatore_in_java.py
+    assert _builder().check()
 
 
 def test_IL_JAR_FA_UNA_COSA_SOLA():
     z = zipfile.ZipFile(io.BytesIO((PROVIDERS / "em-remember.jar").read_bytes()))
-    assert sorted(z.namelist()) == ["META-INF/keycloak-scripts.json", "em-remember.js"]
-    meta = json.loads(z.read("META-INF/keycloak-scripts.json"))
-    assert [a["fileName"] for a in meta["authenticators"]] == ["em-remember.js"]
-    assert "script-" + meta["authenticators"][0]["fileName"] == stay.PROVIDER
-    js = z.read("em-remember.js").decode()
-    assert f'"client_request_param_{stay.PARAM}"' in js
-    assert 'setAuthNote("remember_me", "true")' in js
-    assert "realm.isRememberMe()" in js
-    assert "context.success()" in js
-    assert "getUser" not in js and "failure" not in js, "non decide chi entra"
+    assert [n for n in z.namelist() if n.endswith(".class")] == [
+        "org/stratigraph/keycloak/EmRememberAuthenticator.class",
+        "org/stratigraph/keycloak/EmRememberAuthenticatorFactory.class"]
+    src = PROVIDERS / "em-remember" / "org" / "stratigraph" / "keycloak"
+    java = (src / "EmRememberAuthenticator.java").read_text(encoding="utf-8")
+    factory = (src / "EmRememberAuthenticatorFactory.java").read_text(encoding="utf-8")
+    assert f'ID = "{stay.PROVIDER}"' in factory
+    assert f'"client_request_param_{stay.PARAM}"' in java
+    assert 'REMEMBER_ME = "remember_me"' in java
+    assert "session.setAuthNote(REMEMBER_ME, \"true\")" in java
+    assert "context.getRealm().isRememberMe()" in java
+    assert "context.success()" in java
+    assert "getUser" not in java and "failure" not in java, "non decide chi entra"
 
 
 def test_LA_PILA_E_OPENSHIFT_CARICANO_IL_JAR():
     compose = (REPO / "dev-stack" / "docker-compose.dev.yml").read_text()
-    assert "- --features=scripts" in compose
+    assert "- --features=scripts" not in compose, "Java: nessuna funzione d'anteprima"
     assert ("./keycloak/providers/em-remember.jar:/opt/keycloak/providers/em-remember.jar:ro"
             in compose)
     kc = (REPO / "deploy" / "openshift" / "components" / "keycloak-nostro"
           / "keycloak.yaml").read_text()
-    assert '"--features=scripts"' in kc
+    assert "--features=scripts" not in kc
     assert "stratigraph-kc-providers" in kc and "optional: true" in kc
     # un subPath con il ConfigMap assente diventa una cartella col nome del jar
     assert "subPath: em-remember.jar" not in kc
@@ -168,7 +178,7 @@ def test_I_GIORNI_SI_SCELGONO():
 def test_SENZA_IL_JAR_LA_CASELLA_VALE_PER_LA_PASSWORD_E_SI_DICE():
     p = stay.plan(_state(provider=False))
     assert [c["what"] for c in p["changes"]] == ["realm", "label", "label"]
-    assert any("--features=scripts" in n for n in p["notes"])
+    assert any("no preview feature" in n for n in p["notes"])
 
 
 def test_AGGANCIATO_SENZA_IL_JAR_SI_STACCA():
@@ -197,13 +207,17 @@ def test_IL_PASSO_SPENTO_SI_ACCENDE():
 
 
 def test_IL_PASSO_SI_RICONOSCE_COME_LO_SCRIVE_KEYCLOAK():
-    """Misurato su 24.0.4: nome in base32 in `providerId`, in chiaro in
-    `authenticationConfig`."""
-    assert stay.is_our_step({"providerId": "ONRXE2LQOQWWK3JNOJSW2ZLNMJSXELTKOM"})
-    assert stay.is_our_step({"providerId": "x", "authenticationConfig": stay.PROVIDER})
+    """Misurato su 24.0.4. Il passo in Java: `providerId` in chiaro. Quello in
+    JavaScript della prima versione: nome in base32 in `providerId`, in chiaro
+    in `authenticationConfig`."""
     assert stay.is_our_step({"providerId": stay.PROVIDER})
+    assert not stay.is_our_step({"providerId": "ONRXE2LQOQWWK3JNOJSW2ZLNMJSXELTKOM"})
+    assert stay.is_old_script_step({"providerId": "ONRXE2LQOQWWK3JNOJSW2ZLNMJSXELTKOM"})
+    assert stay.is_old_script_step({"providerId": "x",
+                                    "authenticationConfig": stay.OLD_SCRIPT_PROVIDER})
     assert not stay.is_our_step({"providerId": "auth-cookie"})
-    assert not stay.is_our_step({"providerId": "!!"})
+    assert not stay.is_old_script_step({"providerId": "auth-cookie"})
+    assert not stay.is_old_script_step({"providerId": "!!"})
 
 
 # ═══ il passo ripetibile: farlo ══════════════════════════════════════════════
@@ -222,8 +236,7 @@ class _FintoRealm:
             return 200, list(self.steps)
         if method == "POST" and path.endswith("/executions/execution"):
             self.steps.append({"id": "e1", "requirement": "DISABLED",
-                               "providerId": "ONRXE2LQOQWWK3JNOJSW2ZLNMJSXELTKOM",
-                               "authenticationConfig": stay.PROVIDER})
+                               "providerId": stay.PROVIDER})
             return 201, None
         if method == "PUT" and path.endswith("/executions"):
             self.steps[0]["requirement"] = body["requirement"]

@@ -24,9 +24,12 @@ dopo si ripeteva la password.
   (misurato: la sessione nasce corta anche con la casella spuntata, perché il
   pulsante del fornitore è un collegamento e non manda il modulo). La porta del
   nodo e EMStudio mettono la casella PRIMA di mandare a ORCID e la passano come
-  `em_remember=1` (`PARAM`); un autenticatore di poche righe
-  (`dev-stack/keycloak/providers/em-remember.jar`), nel flusso che il realm
-  fa girare dopo ogni accesso con ORCID, la porta alla sessione. Senza il
+  `em_remember=1` (`PARAM`); un autenticatore di poche righe in Java
+  (`dev-stack/keycloak/providers/em-remember.jar`, sorgenti accanto), nel
+  flusso che il realm fa girare dopo ogni accesso con ORCID, la porta alla
+  sessione. Keycloak lo carica da `/opt/keycloak/providers` senza nessuna
+  funzione d'anteprima (MICRO «l'autenticatore in Java», 1 gen 2027: prima era
+  JavaScript e chiedeva `--features=scripts`). Senza il
   parametro la sessione resta corta: nessuna durata lunga per tutti.
 * **Uscire** («Esci dal nodo») cancella il ricordo su quel browser (lo fa il
   realm); **una password cambiata** o **una persona tolta** chiudono tutte le
@@ -76,8 +79,12 @@ DAYS = 14
 PARAM = "em_remember"
 #: il flusso che il realm fa girare dopo ogni accesso con ORCID
 FLOW_ALIAS = "em remember after orcid"
-#: l'autenticatore del jar, come Keycloak lo chiama
-PROVIDER = "script-em-remember.js"
+#: l'autenticatore del jar, come Keycloak lo chiama (`EmRememberAuthenticatorFactory.ID`)
+PROVIDER = "em-remember"
+#: il nome della prima versione, in JavaScript (angolo-6, 1 gen 2027): un passo
+#: così in un flusso si toglie, perché senza `--features=scripts` Keycloak non
+#: lo trova più e il flusso dopo ORCID si romperebbe
+OLD_SCRIPT_PROVIDER = "script-em-remember.js"
 #: l'etichetta della casella nella pagina del realm. Keycloak 24 ne disegna una
 #: sola e la scappa: la riga «spuntala solo su un computer tuo» sta lì dentro
 LABELS = {
@@ -91,17 +98,24 @@ DAY = 86400
 # ── che cosa c'è ─────────────────────────────────────────────────────────────
 
 def is_our_step(execution: Dict[str, Any]) -> bool:
-    """Il passo del jar in un elenco di `…/executions`.
+    """Il passo del jar in un elenco di `…/executions`: `providerId` in chiaro
+    (misurato su 24.0.4 col jar in Java). Nasce DISABLED anche lui: `apply` lo
+    accende."""
+    return execution.get("providerId") == PROVIDER
+
+
+def is_old_script_step(execution: Dict[str, Any]) -> bool:
+    """Il passo della prima versione in JavaScript.
 
     Misurato su 24.0.4: un autenticatore in JavaScript compare col nome
     codificato in base32 in `providerId` (`ONRXE2LQ…` = `script-em-remember.js`)
-    e col nome in chiaro in `authenticationConfig`; e nasce DISABLED. Cercarlo
-    solo per `providerId` in chiaro lo lasciava spento senza dirlo."""
-    if PROVIDER in (execution.get("providerId"), execution.get("authenticationConfig")):
+    e col nome in chiaro in `authenticationConfig`."""
+    if OLD_SCRIPT_PROVIDER in (execution.get("providerId"),
+                               execution.get("authenticationConfig")):
         return True
     raw = str(execution.get("providerId") or "")
     try:
-        return base64.b32decode(raw + "=" * (-len(raw) % 8)).decode() == PROVIDER
+        return base64.b32decode(raw + "=" * (-len(raw) % 8)).decode() == OLD_SCRIPT_PROVIDER
     except (binascii.Error, ValueError, UnicodeDecodeError):
         return False
 
@@ -122,15 +136,19 @@ def look(kc: keycloak_admin.KeycloakAdmin) -> Dict[str, Any]:
     s, flows = kc._api("GET", "/authentication/flows")
     flow = any(f.get("alias") == FLOW_ALIAS for f in (flows or [])) if s == 200 else False
     steps: List[str] = []
+    old = False
     if flow:
         q = urllib.parse.quote(FLOW_ALIAS, safe="")
         s, ex = kc._api("GET", f"/authentication/flows/{q}/executions")
+        ex = (ex or []) if s == 200 else []
         # il passo conta solo se è acceso (REQUIRED): spento è come assente
         steps = [PROVIDER if is_our_step(e) and e.get("requirement") == "REQUIRED"
-                 else (e.get("providerId") or "") for e in (ex or [])] if s == 200 else []
+                 else OLD_SCRIPT_PROVIDER if is_old_script_step(e)
+                 else (e.get("providerId") or "") for e in ex]
+        old = any(is_old_script_step(e) for e in ex)
     s, idp = kc._api("GET", f"/identity-provider/instances/{urllib.parse.quote(kc.orcid_idp)}")
     return {"realm": realm, "texts": texts, "provider": bool(provider), "flow": flow,
-            "flow_steps": steps, "idp": idp if s == 200 and isinstance(idp, dict) else None,
+            "flow_steps": steps, "old_script_step": old, "idp": idp if s == 200 and isinstance(idp, dict) else None,
             "idp_alias": kc.orcid_idp}
 
 
@@ -164,14 +182,17 @@ def plan(state: Dict[str, Any], days: int = DAYS) -> Dict[str, Any]:
             notes.append("the authenticator is not loaded and the ORCID provider pointed at it: "
                          "detached, because signing in with ORCID comes before remembering")
         notes.append(f"ORCID: the authenticator «{PROVIDER}» is not loaded in this Keycloak, so "
-                     "the box does not travel through ORCID yet. Start Keycloak with "
-                     "--features=scripts and dev-stack/keycloak/providers/em-remember.jar in "
-                     "/opt/keycloak/providers, then run this again")
+                     "the box does not travel through ORCID yet. Put "
+                     "dev-stack/keycloak/providers/em-remember.jar in /opt/keycloak/providers "
+                     "(no preview feature is needed), restart Keycloak, then run this again")
     else:
         if not state.get("flow"):
             changes.append({"what": "flow", "alias": FLOW_ALIAS})
-        elif PROVIDER not in (state.get("flow_steps") or []):
+        elif PROVIDER not in (state.get("flow_steps") or []) or state.get("old_script_step"):
             changes.append({"what": "flow-step", "alias": FLOW_ALIAS})
+            if state.get("old_script_step"):
+                notes.append("the flow still had the JavaScript step of the first version: "
+                             "replaced by the Java one")
         other = (idp.get("postBrokerLoginFlowAlias") or "").strip()
         if other and other != FLOW_ALIAS:
             notes.append(f"the ORCID provider already runs another flow after sign-in («{other}»): "
@@ -213,6 +234,12 @@ def apply(kc: keycloak_admin.KeycloakAdmin, changes: List[Dict[str, Any]]) -> Li
                                    "(em_remember=1). StratiGraph, 1 Jan 2027"})
                 _ok(status, "creating the flow")
             status, execs = kc._api("GET", f"/authentication/flows/{q}/executions")
+            # la prima versione, in JavaScript: senza `--features=scripts`
+            # Keycloak non la trova più, e un passo che manca rompe il flusso
+            for e in [e for e in (execs or []) if is_old_script_step(e)]:
+                status, _ = kc._api("DELETE", f"/authentication/executions/{e['id']}")
+                _ok(status, "removing the JavaScript step of the first version")
+                done.append("removed the JavaScript step of the first version")
             if not any(is_our_step(e) for e in (execs or [])):
                 status, _ = kc._api("POST", f"/authentication/flows/{q}/executions/execution",
                                     {"provider": PROVIDER})
