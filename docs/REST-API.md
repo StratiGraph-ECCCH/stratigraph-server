@@ -2253,6 +2253,22 @@ The peer receives on three doors signed like `/v1/sync/ask`:
   somebody connected is not merged (409, try again), and a room that is in
   this node's trash is refused (409) until it is restored here.
 
+  **The absences travel** (1 Jan 2027). The envelope's `acl` is `{"owner",
+  "members": {orcid: role}, "removed": {orcid: {"at", "by"}}}`: `removed` names
+  who was taken out of the room on the sending node (never somebody who is in
+  it). The receiving node fills presences as before — an owner when it has
+  none, a member it gives no role — and marks each such grant as come from
+  the sender. A person in `removed` is taken out here **only when their grant
+  here came from that same node with a delivery and nobody here touched it
+  since**; a person the receiving node added on its own is never named by the
+  sender and stays, and a person named whose grant here is this node's own
+  (given here, or arrived before 1 Jan 2027, when nothing recorded where a
+  grant came from) stays too and is reported. A person taken out on the
+  receiving node does not come back with a fill. The answer says it in
+  `people`: `{"added": [orcid], "taken_out": [orcid], "kept": [{"orcid",
+  "why"}], "not_readded": [orcid]}`. A sender older than this sends no
+  `removed`, and then nobody is taken out: nobody knows.
+
 `GET`/`PUT /v1/admin/sync/auto` (operators) is policy 1: `{"enabled": true,
 "peer": "cnr", "rooms": ["scavo-2026"], "every": 300}` knocks every `every`
 seconds (never fewer than 30) and delivers when the peer answers; `"enabled": false` switches it off
@@ -2645,14 +2661,19 @@ officer.
 
 **Trial mode on the card** (29 Dec 2026). `GET /v1/node` also carries `trial`:
 `{"on": false}`, or `{"on": true, "it", "en", "set_by": "EM_NODE_TRIAL"}` — this node is
-in trial mode, the passwords are weak on purpose, put no real data on it. A client
+in trial mode, the passwords are weak on purpose, put no real data on it. On an
+institutional node it also carries `"password_door": true` (1 Jan 2027): a node
+that stands in for an institutional one without being it gives the field
+password there, because it has no ORCID, and says so in the same sentences. A client
 shows it before the sign-in. The whole story, with the enrolment code that lets a
 person choose their password on a field node (`POST /v1/enrol`), is in
 `docs/NODE-ADMIN-API.md`.
 
 **The sign-in regime on the card** (29 Dec 2026). `GET /v1/node` carries
-`sign_in`: `{"regime": "field" | "standard" | "orcid", "min_length", "by_name",
-"it", "en"}`. On a node that declares itself a field node (`EM_NODE_KIND=field`)
+`sign_in`: `{"regime": "field" | "standard" | "orcid" | "trial", "min_length", "by_name",
+"it", "en"}` (`trial`, with `"trial": true`, since 1 Jan 2027: an institutional
+node declared a trial node, `EM_NODE_TRIAL` — it gives passwords of its own,
+and what is signed there came in through that door, not through ORCID). On a node that declares itself a field node (`EM_NODE_KIND=field`)
 passwords need at least **4** characters (8 elsewhere) and people may sign in
 with their **name** instead of their iD: the node declares it, because a
 signature is worth the door it came in by. `GET /v1/auth-config` repeats the two

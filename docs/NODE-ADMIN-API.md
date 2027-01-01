@@ -59,7 +59,9 @@ who had just created a room and owned it: same `403`.
 (`EM_NODE_KIND`) and what that kind of node still lacks. The checks are advice,
 in Italian and English, at three levels (`bad`, `warn`, `info`); the two rules
 behind them are both about an institutional node: it refuses test people, and
-it gives no field passwords.
+it gives no field passwords — unless it declares itself a trial node
+(`EM_NODE_TRIAL`, E.D., 1 Jan 2027; see «An institutional trial node» below),
+and then the check `trial-password-door` says so.
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" $NODE/v1/admin/node-kind
@@ -176,6 +178,8 @@ names `dev-stack/offline-password.sh`; and an error from Keycloak itself is a
 `502`. On a node declared `institutional` none of this is reached: the route
 answers `409`, because an institutional node gives no field passwords — its
 people sign in with ORCID, and the field password belongs to the field node.
+The `409` names the way out for a node that only stands in for an
+institutional one: declare it a trial node (`EM_NODE_TRIAL=1`), below.
 
 **Taking someone off.** `DELETE /v1/admin/people/{orcid}` takes the person out
 of the register, of every room where they hold a role of their own, of every
@@ -666,8 +670,35 @@ nobody). On, it shows in three places, with words for a person:
   StratiField and whoever looks from outside know before signing in. Off:
   `trial: {on: false}`.
 
-It changes no rule: not the minimum length of a password, not a door. A
+It changes no rule but one: not the minimum length of a password, and no door
+except on an institutional node (next section). A
 successful `POST /v1/enrol` on a node in trial mode repeats the card's `trial`.
+
+### An institutional trial node (E.D., 1 Jan 2027)
+
+The Pi of the tests stands in for the CNR node without being it, and ORCID is
+not configured there and will not be. Declared `institutional`, nobody could
+open the room delivered to it: the owner had no ORCID and no field password,
+and the operator was not a member. E.D.'s decision: **such a node declares
+itself a trial node**, and there the owner enters by the field door.
+
+`EM_NODE_KIND=institutional` with `EM_NODE_TRIAL` on: the node gives field
+passwords (`POST /v1/admin/people/{orcid}/password`, `POST /v1/enrol`), with
+the same three ways as a field node (ORCID here, attested, or added knowingly
+as not verified: `PUT /v1/admin/people/{orcid}` with `{"unverified": true}`),
+at least 8 characters, no sign-in by name. Test people stay refused. It says
+so everywhere it says «trial»: the card (`trial.password_door: true`,
+`sign_in.regime: "trial"`, `field_passwords: true`), the console (the fixed
+notice, and the check `trial-password-door`), the preflight line. The door is
+tied to the declaration on purpose: there is no separate switch that opens a
+password door on a node that calls itself the real one, and removing
+`EM_NODE_TRIAL` closes it. An institutional node that does not declare itself a
+trial node refuses the field password as before (rule of 19 Dec 2026).
+
+Opening the Templu Mare room on the Pi, then: declare the trial, recreate the
+server container (a restart reuses the old variables), add the owner as not
+verified in People if the register does not know them, give the password,
+sign in.
 (The shorter password of a field node, below, is a rule of every field node,
 trial or not, and is declared on its own.)
 
@@ -1392,7 +1423,7 @@ they are listed here so the console's whole API is on one page.
 | endpoint | what it does |
 |---|---|
 | `GET /v1/admin/whoami` | Am I an operator? — `200` for everybody |
-| `GET /v1/admin/rooms` | Every room on the node, declared or not, archived or not |
+| `GET /v1/admin/rooms` | Every room on the node, declared or not, archived or not; `your_role` is the operator's own role in each (null where they have none — since 1 Jan 2027, before it said `owner` everywhere) |
 | `POST /v1/admin/rooms/{room_id}/archive` | Archive any room of the node |
 | `GET /v1/admin/storage` | What the node holds, and what does not line up |
 | `GET /v1/admin/assets/orphans` | Assets a room's deletion left with no room |

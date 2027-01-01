@@ -112,6 +112,16 @@ def declaration(environ: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
                 "en": (f"Field node: passwords need at least {n} characters, because they are "
                        "typed many times a day on a phone, on the site's own network. What is "
                        "signed here came in through this door.")}
+    if node_kind.trial_password_door(environ):
+        # E.D., 1 Jan 2027: an institutional node declared a trial node. It says
+        # so here too, because a signature is worth the door it came through.
+        return {"regime": "trial", "min_length": n, "by_name": False, "trial": True,
+                "it": (f"Nodo istituzionale di prova: qui ORCID non c'è, e il nodo dà password "
+                       f"sue, di almeno {n} caratteri. Quello che si firma qui è entrato da "
+                       "questa porta, non da ORCID."),
+                "en": (f"Institutional trial node: there is no ORCID here, and the node gives "
+                       f"passwords of its own, of at least {n} characters. What is signed here "
+                       "came in through this door, not through ORCID.")}
     gives = node_kind.gives_field_passwords(environ)
     return {"regime": "standard" if gives else "orcid", "min_length": n, "by_name": False,
             "it": (f"Le password di questo nodo hanno almeno {n} caratteri." if gives else

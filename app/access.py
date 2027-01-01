@@ -126,7 +126,9 @@ class Acl:
 
     def __init__(self, owner: Optional[str] = None,
                  members: Optional[Dict[str, Any]] = None,
-                 groups: Optional[Dict[str, Any]] = None) -> None:
+                 groups: Optional[Dict[str, Any]] = None,
+                 removed: Optional[Dict[str, Any]] = None,
+                 arrived: Optional[Dict[str, Any]] = None) -> None:
         self.owner = _norm(owner)
         self.members: Dict[str, Role] = {}
         for orcid, role in (members or {}).items():
@@ -143,17 +145,73 @@ class Acl:
             parsed = parse_role(role)
             if parsed and name:
                 self.groups[str(name)] = parsed
+        #: THE ABSENCES (E.D., 1 Jan 2027): who was taken out of this room, when
+        #: and by whom — `{orcid: {at, by, via?}}`. Kept so a delivery can carry
+        #: them: an access list that only lists who is in cannot tell «taken
+        #: out» from «never known», and a fusion that only adds keeps on the
+        #: institutional node the person the field took out. Cleared when the
+        #: person is given a role again. `via`: the node the removal came from.
+        self.removed: Dict[str, Dict[str, Any]] = {}
+        for orcid, note in (removed or {}).items():
+            key = _norm(orcid)
+            if key:
+                self.removed[key] = dict(note) if isinstance(note, dict) else {}
+        #: WHERE A GRANT CAME FROM, on the node that received it: `{orcid: node}`
+        #: for a member a delivery from that node wrote here, and nobody here has
+        #: touched since. Only such a member follows that node's removal; one
+        #: given a role here, or of before 1 Jan 2027, stays — never travels.
+        self.arrived: Dict[str, str] = {}
+        for orcid, node in (arrived or {}).items():
+            key = _norm(orcid)
+            if key and node:
+                self.arrived[key] = str(node)
 
     @classmethod
     def from_dict(cls, raw: Optional[Dict[str, Any]]) -> "Acl":
         raw = raw or {}
         return cls(owner=raw.get("owner"), members=raw.get("members"),
-                   groups=raw.get("groups"))
+                   groups=raw.get("groups"), removed=raw.get("removed"),
+                   arrived=raw.get("arrived"))
 
     def as_dict(self) -> Dict[str, Any]:
-        return {"owner": self.owner,
-                "members": {k: v.value for k, v in sorted(self.members.items())},
-                "groups": {k: v.value for k, v in sorted(self.groups.items())}}
+        out: Dict[str, Any] = {
+            "owner": self.owner,
+            "members": {k: v.value for k, v in sorted(self.members.items())},
+            "groups": {k: v.value for k, v in sorted(self.groups.items())}}
+        # written only when there is something to say: an ACL of before
+        # 1 Jan 2027 reads and writes back byte for byte the same
+        if self.removed:
+            out["removed"] = {k: dict(v) for k, v in sorted(self.removed.items())}
+        if self.arrived:
+            out["arrived"] = dict(sorted(self.arrived.items()))
+        return out
+
+    def take_out(self, orcid: Optional[str], *, by: Optional[str] = None,
+                 at: Optional[str] = None, via: Optional[str] = None) -> bool:
+        """Take a member out AND remember it (1 Jan 2027). True when they were
+        a member. The absence is written even when they were not: «this person
+        has no grant here» is the state asked for, and a delivery must carry it."""
+        key = _norm(orcid)
+        if not key or key == self.owner:
+            return False
+        was = self.members.pop(key, None) is not None
+        self.arrived.pop(key, None)
+        import datetime as _dt
+        note: Dict[str, Any] = {
+            "at": at or _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "by": by}
+        if via:
+            note["via"] = via
+        self.removed[key] = note
+        return was
+
+    def granted_here(self, orcid: Optional[str]) -> None:
+        """A role given on THIS node: the person is no longer absent, and the
+        grant is this node's own (it no longer follows the node it came from)."""
+        key = _norm(orcid)
+        if key:
+            self.removed.pop(key, None)
+            self.arrived.pop(key, None)
 
     def role_for(self, orcid: Optional[str],
                  groups_of: Optional[Callable[[str], Iterable[str]]] = None

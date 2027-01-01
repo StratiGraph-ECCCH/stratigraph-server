@@ -26,7 +26,10 @@ What the kind CHANGES, and nothing more:
   `EM_ALLOW_TEST_PEOPLE` is on, because a fictitious person with a password on a
   public node is a door;
 * an **institutional** node gives no field passwords, and does not offer one at
-  its entrance (E.D., 19 Dec 2026) — see `gives_field_passwords()`;
+  its entrance (E.D., 19 Dec 2026) — see `gives_field_passwords()` — UNLESS it
+  declares itself a TRIAL node (`EM_NODE_TRIAL`, E.D., 1 Jan 2027): a node that
+  stands in for an institutional one without being it (the Pi of the tests)
+  says so, and then its owner enters by the field door;
 * everything else is ADVICE: `checks()` lists what is missing for this kind, in
   sentences, and the console shows it. A node is never stopped by advice.
 
@@ -84,7 +87,22 @@ def gives_field_passwords(environ: Optional[Dict[str, str]] = None) -> bool:
     and so does an undeclared node, which goes on working as it did — the
     console already asks its manager to declare the kind.
     """
-    return kind(environ) != "institutional"
+    if kind(environ) != "institutional":
+        return True
+    # E.D., 1 Jan 2027: an institutional node that DECLARES itself a trial node
+    # (`EM_NODE_TRIAL`, `app/trial.py`) gives the field password. The door is
+    # tied to the declaration on purpose: it cannot open without the node saying
+    # «trial» on its card, in its console and in its preflight — no separate
+    # switch that opens a password door on a node that calls itself the real one.
+    from . import trial
+    return trial.on(environ)
+
+
+def trial_password_door(environ: Optional[Dict[str, str]] = None) -> bool:
+    """An institutional node whose field-password door is open only because it
+    declares itself a trial node (E.D., 1 Jan 2027)."""
+    from . import trial
+    return kind(environ) == "institutional" and trial.on(environ)
 
 
 def _check(level: str, code: str, it: str, en: str) -> Dict[str, str]:
@@ -153,6 +171,16 @@ def checks(environ: Optional[Dict[str, str]] = None, *, public_base: str = "",
                           f"Usually the admin password changed and EM_KC_ADMIN_PASSWORD did not; "
                           f"recreate the container, because a restart reuses the old variables."))
     if k == "institutional":
+        if trial.on(environ):
+            out.append(_check("warn", "trial-password-door",
+                              "Questo nodo istituzionale si dichiara di prova, e per questo dà password "
+                              "sue: il proprietario entra con la porta del campo, perché qui ORCID non "
+                              f"c'è. Su un nodo istituzionale vero togli {trial.VAR}: la porta si chiude "
+                              "con la dichiarazione.",
+                              "This institutional node declares itself a trial node, and so it gives "
+                              "passwords of its own: the owner enters by the field door, because there is "
+                              f"no ORCID here. On a real institutional node remove {trial.VAR}: the door "
+                              "closes with the declaration."))
         if test_people_on:
             out.append(_check("bad", "test-people-refused",
                               "EM_ALLOW_TEST_PEOPLE è acceso, ma su un nodo istituzionale le persone di prova "

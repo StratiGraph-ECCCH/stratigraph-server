@@ -1137,7 +1137,8 @@ class NodeOffers(BaseModel):
     #: entrare, non dopo
     trial: Dict[str, Any] = Field(default_factory=lambda: {"on": False})
     #: IL REGIME D'ACCESSO (E.D., 29 dic 2026, `app/field_entry.py`):
-    #: `{regime: field|standard|orcid, min_length, by_name, it, en}`. Su un nodo
+    #: `{regime: field|standard|orcid|trial, min_length, by_name, it, en}` (`trial`, con
+    #: `trial: true`: un istituzionale che si dichiara di prova, 1 gen 2027). Su un nodo
     #: da campo le password hanno almeno 4 caratteri e si entra anche col
     #: nome: il nodo lo DICHIARA, perché una firma vale quanto la porta da cui
     #: è entrata. Lo stesso blocco viaggia nella ricevuta del gemellaggio
@@ -5366,8 +5367,10 @@ async def set_member(room_id: str, orcid: str, body: MemberIn,
         previous = acl.owner
         acl.owner = target
         acl.members.pop(target, None)
+        acl.granted_here(target)
         if previous and previous != target:
             acl.members[previous] = Role.ADMIN
+            acl.granted_here(previous)
         # the study carries its owner too (that is where an owner belongs), so
         # the header follows the ACL rather than drifting behind it
         header = room.document.setdefault("header", {})
@@ -5379,6 +5382,9 @@ async def set_member(room_id: str, orcid: str, body: MemberIn,
                 status_code=403,
                 detail="the owner cannot be demoted; transfer the room first")
         acl.members[target] = wanted
+        # a role given HERE: not absent any more, and this node's own grant
+        # (it stops following the node it arrived from, 1 Jan 2027)
+        acl.granted_here(target)
     save_acl(room_id, acl)
     return _members_view(room_id, acl, role)
 
@@ -5489,7 +5495,7 @@ async def remove_room_group(room_id: str, group_id: str,
 async def remove_member(room_id: str, orcid: str, request: Request) -> Members:
     """Revoke a role. Removing somebody who has none is not an error — the
     requested state (this person has no grant here) is the state that results."""
-    acl, _room, role, _who = await _acting_role(room_id, request)
+    acl, _room, role, who = await _acting_role(room_id, request)
     target = orcid.strip()
     if acl.owner == target:
         raise HTTPException(status_code=403,
@@ -5498,7 +5504,9 @@ async def remove_member(room_id: str, orcid: str, request: Request) -> Members:
     refusal = may_assign(role, acl.members.get(target), None)
     if refusal:
         raise HTTPException(status_code=403, detail=refusal)
-    acl.members.pop(target, None)
+    # …and REMEMBERED (1 Jan 2027): the absence travels with the room, so the
+    # node that receives it takes the person out too (`_receive_room`)
+    acl.take_out(target, by=who)
     save_acl(room_id, acl)
     return _members_view(room_id, acl, role)
 
@@ -7778,7 +7786,7 @@ def node_remove_person(orcid: str, request: Request) -> PersonRemoved:
         if acl.owner == key:
             owned.append(room_id)
         if key in acl.members:
-            del acl.members[key]
+            acl.take_out(key, by=caller)      # remembered: it travels (1 Jan 2027)
             save_acl(room_id, acl)
             left.append(room_id)
     gone_from = []
@@ -7820,14 +7828,22 @@ def node_set_password(orcid: str, body: PasswordIn, request: Request) -> Dict[st
     under a public name has no reason to keep a second door. The entrance of
     such a node offers ORCID alone, and this route says the same thing with a
     sentence instead of a silence — an operator who tries deserves to be told
-    where that password belongs, which is the field node."""
+    where that password belongs, which is the field node.
+
+    **…unless it declares itself a trial node** (`EM_NODE_TRIAL`, E.D., 1 Jan
+    2027): a node that stands in for an institutional one without being it —
+    the Pi of the tests, where ORCID is not and will not be configured — gives
+    the field password, and says so on its card (`trial.password_door`,
+    `sign_in.regime: trial`), in its console and in its preflight."""
     caller = _require_operator(request)
     if not node_kind_module.gives_field_passwords():
         raise HTTPException(status_code=409, detail=(
             "this node declares itself institutional, and an institutional node gives no "
             "field passwords: people sign in with ORCID here. The field password belongs to "
             "the field node, which gives it to the people who leave for the campaign (People, "
-            "on that node). If this node really is a field node, declare it: EM_NODE_KIND=field."))
+            "on that node). If this node really is a field node, declare it: EM_NODE_KIND=field. "
+            "If it only stands in for an institutional node (a test node without ORCID), "
+            "declare it a trial node: EM_NODE_TRIAL=1."))
     key = accredited_module.normalize(orcid) or ""
     problem = keycloak_admin.password_problem(body.password)
     if problem:
@@ -9043,20 +9059,14 @@ async def _receive_room(payload: Dict[str, Any], *, sender: str,
 
     acl = load_acl(room_id)
     told = payload.get("acl") or {}
-    acl_changed = False
-    if not acl.owner and told.get("owner"):
-        acl.owner = str(told["owner"])
-        acl_changed = True
-    for orcid, role in (told.get("members") or {}).items():
-        key = str(orcid)
-        if key and key != acl.owner and key not in acl.members:
-            try:
-                acl.members[key] = parse_role(str(role))
-                acl_changed = True
-            except Exception:      # noqa: BLE001 — a role this node does not know
-                continue
+    acl_changed, people_report = _merge_people(acl, told, sender=sender)
     if acl_changed:
         save_acl(room_id, acl)
+    if people_report["taken_out"] or people_report["kept"] or people_report["not_readded"]:
+        _sync_log.info("room %s from %s: people taken out %s, kept %s, not re-added %s",
+                       room_id, sender, people_report["taken_out"],
+                       [k["orcid"] for k in people_report["kept"]],
+                       people_report["not_readded"])
 
     primary = descriptor.primary_ref
     live = registry.peek(room_id)
@@ -9080,8 +9090,78 @@ async def _receive_room(payload: Dict[str, Any], *, sender: str,
     _sync_log.info("room from %s: %s (created=%s, in transit %d)", sender,
                    room_id, created, marked)
     return {"room_id": room_id, "created": created, "acl_filled": acl_changed,
+            "people": people_report,
             "absent": len(absent), "in_transit": marked, "in_transit_closed": closed,
             "report": report}
+
+
+def _merge_people(acl: Acl, told: Dict[str, Any], *, sender: str
+                  ) -> Tuple[bool, Dict[str, Any]]:
+    """The people of a room that arrived, merged into this node's access list.
+    → `(changed, report)`; the report goes back to the sender as `people`.
+
+    **Presences only fill** (as before): an owner arrives when this node has
+    none, a member when this node gives them no role — and the grant is marked
+    as come from `sender` (`acl.arrived`).
+
+    **Absences travel** (E.D., 1 Jan 2027). The sender names who it took out
+    (`acl.removed`). A person taken out there is taken out HERE when, and only
+    when, their grant here came from that same node with a delivery and nobody
+    here touched it since. That is how «taken out» is told from «never known»,
+    measured on the Pi of the tests: the field only names people it took out,
+    so a person the institutional node added on its own is never named — and a
+    person named whose grant here is this node's own (given here, or arrived
+    before 1 Jan 2027, when nothing recorded where a grant came from) STAYS,
+    and is reported in `kept` with the reason: better a person to take out by
+    hand than a fusion that takes out the wrong one.
+
+    **A person taken out HERE does not come back with a fill**: the one who
+    manages the room on this node decides who enters it here. Reported in
+    `not_readded`; a manager here gives the role again if it is wanted."""
+    changed = False
+    report: Dict[str, Any] = {"added": [], "taken_out": [], "kept": [], "not_readded": []}
+    if not acl.owner and told.get("owner"):
+        acl.owner = str(told["owner"])
+        acl.members.pop(acl.owner, None)
+        acl.removed.pop(acl.owner, None)
+        changed = True
+    gone = told.get("removed") if isinstance(told.get("removed"), dict) else {}
+    for orcid, role in (told.get("members") or {}).items():
+        key = str(orcid)
+        if not key or key == acl.owner or key in acl.members or key in gone:
+            continue
+        parsed = parse_role(str(role))
+        if parsed is None or parsed is Role.OWNER:      # a role this node does not know
+            continue
+        if key in acl.removed and not acl.removed[key].get("via"):
+            report["not_readded"].append(key)
+            continue
+        acl.members[key] = parsed
+        acl.removed.pop(key, None)
+        if sender:
+            acl.arrived[key] = sender
+        report["added"].append(key)
+        changed = True
+    for orcid, note in gone.items():
+        key = str(orcid)
+        if not key or key == acl.owner:
+            continue
+        note = note if isinstance(note, dict) else {}
+        if key not in acl.members:
+            continue
+        came_from = acl.arrived.get(key)
+        if sender and came_from == sender:
+            acl.take_out(key, by=note.get("by"), at=note.get("at"), via=sender)
+            report["taken_out"].append(key)
+            changed = True
+        else:
+            report["kept"].append({"orcid": key, "why": (
+                f"taken out at «{sender or 'the sender'}», kept here: their role here was "
+                f"given on this node or arrived from «{came_from}»" if came_from else
+                f"taken out at «{sender or 'the sender'}», kept here: this node does not know "
+                "where their role came from (given here, or arrived before 1 Jan 2027). "
+                "A manager of the room here takes them out by hand if they must go")})
+    return changed, report
 
 
 # ── in transit (policy 4): announced by the sender, closed by the bytes ──────
@@ -9206,7 +9286,12 @@ class _LocalSource:
                 "container_refs": list(descriptor.container_refs),
                 "created_by": descriptor.created_by,
                 "acl": {"owner": acl.owner,
-                        "members": {k: v.value for k, v in acl.members.items()}},
+                        "members": {k: v.value for k, v in acl.members.items()},
+                        # LE ASSENZE (1 gen 2027): chi è stato tolto qui, perché
+                        # chi riceve lo tolga anche lì — mai chi è dentro
+                        "removed": {k: {f: v.get(f) for f in ("at", "by") if v.get(f)}
+                                    for k, v in acl.removed.items()
+                                    if k not in acl.members and k != acl.owner}},
                 "document": self.document}
 
 
@@ -12108,11 +12193,21 @@ async def node_rooms(request: Request) -> List[RoomOut]:
     they have a grant in, an operator sees the node. Same shape, so a console and
     a room panel render the same object.
 
+    **`your_role` is the operator's OWN role in each room** (1 Jan 2027), the one
+    `GET /v1/rooms` would give them — or null. Until then it said `owner` for
+    every room: on the Pi of the tests the console showed «your role: owner» and
+    an «Add» button to an operator who was not even a member, and the button
+    answered «managing members needs admin or owner». Seeing a room is the
+    node's reach; working in it is the room's grant (E.D., 30 Oct 2026). In dev
+    mode it is still `owner`, because there `authorize` says so too.
+
     Snapshot-only rooms (never declared, from before the register) are included
     with `implicit: true`: they are exactly what an operator needs to see, since
     they are the ones nobody has titled or claimed.
     """
     _require_operator(request)
+    orcid, dev_mode = _caller_identity(request)
+    expander = groups().expander()
     registry = rooms()
     ids = set(registry.rooms_store.ids())
     # `snapshot_store()`, never the imported name: binding it at import is the
@@ -12123,7 +12218,12 @@ async def node_rooms(request: Request) -> List[RoomOut]:
     if callable(snapshots):
         ids |= set(snapshots())
     ids |= set(registry.rooms())          # …and whatever is live right now
-    return [_describe_room(registry.descriptor(room_id), role=Role.OWNER,
+    def _role_here(room_id: str) -> Optional[Role]:
+        if dev_mode:
+            return Role.OWNER
+        return load_acl(room_id).role_for(orcid, groups_of=expander) if orcid else None
+
+    return [_describe_room(registry.descriptor(room_id), role=_role_here(room_id),
                            with_members=True) for room_id in sorted(ids)]
 
 

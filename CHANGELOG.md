@@ -28,6 +28,28 @@ Le voci nuove in cima. Il numero di versione lo mette il bump, non questo file.
 
 ### Cambiato
 
+- **La porta di un nodo istituzionale senza ORCID, e le persone tolte** (1 gen 2027, MICRO;
+  decisione di E.D. del 1 gennaio, dal collaudo della consegna di Templu Mare al Pi del 29
+  dicembre). Misurato prima: un istituzionale in collaudo rifiutava la password da campo
+  (`password_way` → «gives no field passwords»); una consegna con un membro in meno lasciava
+  quel membro sull'istituzionale (la fusione aggiungeva soltanto); `GET /v1/admin/rooms`
+  dava `your_role: owner` su ogni stanza a ogni operatore, e la console mostrava «il tuo
+  ruolo: proprietario» e «Aggiungi» a chi non era membro. Adesso: **un istituzionale che si
+  dichiara di prova** (`EM_NODE_TRIAL`) dà la password da campo, con le stesse tre vie e
+  senza persone di prova, e lo dice sulla carta (`trial.password_door`, `sign_in.regime:
+  trial`), nella console (controllo `trial-password-door`) e nel preflight; la porta è legata
+  alla dichiarazione, nessun interruttore a parte. Un istituzionale che non si dichiara di
+  prova rifiuta come prima. **Le assenze viaggiano**: l'elenco della stanza ricorda chi è
+  stato tolto (`removed`, con data e autore) e, sul nodo che riceve, da dove è arrivato ogni
+  membro (`arrived`); la consegna porta `acl.removed`, e chi riceve toglie solo chi gli era
+  arrivato da quel nodo e nessuno lì ha toccato. Chi l'istituzionale ha aggiunto per conto
+  suo resta; chi ha un ruolo di prima del 1 gennaio (provenienza non scritta) resta e si
+  dice (`people.kept` nella risposta di `POST /v1/sync/room`); chi è tolto sul nodo che
+  riceve non torna con la consegna (`people.not_readded`). Un ACL di prima si rilegge e si
+  riscrive uguale. **La console non mente**: `your_role` in `GET /v1/admin/rooms` è il ruolo
+  vero dell'operatore, o nullo. 22 prove nuove (`tests/test_la_porta_del_nodo_di_prova.py`).
+  REST-API, NODE-ADMIN-API, deploy README
+
 - **«Apri con EMStudio» dura finché si lavora, fino a otto ore** (1 gen 2027, MICRO;
   decisione di E.D. del 30 dicembre alle 10:05, punto 2 della nota della chat EMStudio).
   Misurato prima: la sessione nata dal biglietto d'ingresso (`emh_…`, registro in memoria)

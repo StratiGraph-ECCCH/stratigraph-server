@@ -555,7 +555,9 @@ def password_way(orcid: Optional[str], *, linked_here: bool = False,
     key = normalize(orcid) or ""
     if not node_kind.gives_field_passwords(environ):
         return None, ("this node declares itself institutional, and an institutional node gives "
-                      "no field passwords: people sign in with ORCID here")
+                      "no field passwords: people sign in with ORCID here (a node that only "
+                      "stands in for an institutional one declares itself a trial node, "
+                      "EM_NODE_TRIAL, and then gives them)")
     if is_test_orcid(key) and test_people_allowed(environ):
         return "test", ""
     person = registry().get(key)
